@@ -109,6 +109,7 @@ import { BarsRangeSummary } from './range/bars-lines.ts';
 import { deltaIds } from './delta/flows.ts';
 import { startDevice, onLayoutMode, isCoarse, isPhone, layoutMode, compactBar } from './device.ts';
 import './styles.css';
+import './lone-marks.css';
 import './guide/figure.css';
 import './levels-control.css';
 import './plus/key.css';

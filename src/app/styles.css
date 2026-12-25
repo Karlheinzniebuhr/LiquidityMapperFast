@@ -354,7 +354,7 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
 .toolbar .notice[hidden] { display: none; }
 /* A notice that only informs (the coin is not on the list) takes the theme's accent; one that reports a fault keeps the warning colour. */
 .notice.info { border-color: color-mix(in srgb, var(--ui) 45%, var(--line)); background: color-mix(in srgb, var(--ui) 12%, var(--panel)); }
-.toolbar .notice-close { margin-left: auto; width: 24px; height: 22px; --cross: 9px; }
+.toolbar .notice-close { margin-left: auto; width: 24px; height: 22px; }
 /* The notice that a newer version of the page is out (update-notice.ts). Under the bar (a phone): its words in balanced lines (two lines on a
    phone, never one word alone on the second), then Reload and a ✕ that keeps its width: a thinner ✕ beside Reload invited the wrong tap.
    What's new runs on after the words, as a link in their line, so it takes no width of its own. */
@@ -388,7 +388,7 @@ button.on { background: var(--text); color: var(--bg); border-color: var(--text)
 .statusbar .update-notice .update-say:has(.update-news:focus-visible) .update-text { display: none; }
 .statusbar .update-notice .notice-mark { width: 12px; height: 12px; }
 .statusbar .update-notice button.update-reload { min-height: 16px; height: 16px; padding: 0 6px; font-size: 11px; }
-.statusbar .update-notice button.notice-close { width: 18px; height: 16px; --cross: 8px; }
+.statusbar .update-notice button.notice-close { width: 18px; height: 16px; --lone: var(--lone-cross-8); }
 .update-notice[data-reloading="1"] button.update-reload { opacity: .75; cursor: progress; }
 /* While an update reload is starting, subtly dim the outgoing chart surface so a frozen transition snapshot never reads as live data. */
 html[data-hlm-updating="1"] main { opacity: .82; transition: opacity 80ms ease; }
@@ -450,7 +450,7 @@ html[data-layout="desktop"] .side-head > .pane-tools { position: static; flex: n
 html[data-layout="desktop"] .side-head > .side-break { display: block; order: 3; flex: 1 0 100%; height: 0; }
 html[data-layout="desktop"] .side-head > :not(.grip, strong, button.help, .pane-tools, .side-break) { order: 4; }
 html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { position: relative; width: 20px; height: 20px; min-height: 0; padding: 0; font-size: 0; line-height: 0; color: var(--muted); }
-html[data-layout] .pane-head .pane-x { --cross: 9px; }
+html[data-layout] .pane-head .pane-x { --lone: var(--lone-cross-9); }
 html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data):hover { color: var(--text); }
 /* A pane's Range button (range/tool.ts paneButton) before its menu: the dashed box the map's Select wears; lit in the accent while armed from it or showing its summary. */
 html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-range) { padding-right: calc(76px + var(--data-room, 0px)); }
@@ -529,7 +529,7 @@ html[data-bar="compact"] .toast { bottom: 76px; }
   html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > :is(.pane-range, .pane-max)) { padding-right: calc(140px + var(--data-room, 0px)); }
   html[data-layout="desktop"] .pane-head.has-tools:has(> .pane-tools > .pane-add:not([hidden])):has(> .pane-tools > .pane-range):has(> .pane-tools > .pane-max) { padding-right: calc(172px + var(--data-room, 0px)); }
   html[data-layout] .pane-head :is(.pane-x, .pane-more, .pane-range, .pane-max, .pane-add, .pane-data) { width: 30px; height: 30px; }
-  html[data-layout] .pane-head .pane-x { --cross: 12px; }
+  html[data-layout] .pane-head .pane-x { --lone: var(--lone-cross-12); }
   :is(.pane-more, .pane-range)::before { width: 18px; height: 18px; }
   :is(.pane-max, .pane-add, .pane-data)::before { width: 16px; height: 16px; }
   .edge-tab { font-size: 12px; }
@@ -992,7 +992,7 @@ dialog.guide::backdrop { background: rgba(8, 10, 14, .5);  }
 .guide-head h1 { margin: 0; font-size: 18px; letter-spacing: .01em; }
 .guide-head .sub { color: var(--muted); font-size: 12px; }
 .guide-head > div { flex: 1; min-width: 0; }
-.guide-x { width: 30px; height: 30px; border-radius: var(--radius); border: 0; background: transparent; color: var(--muted); --cross: 14px; --weight: 1.8px; }
+.guide-x { width: 30px; height: 30px; border-radius: var(--radius); border: 0; background: transparent; color: var(--muted); }
 .guide-x:hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
 .guide-jump { display: none; max-width: 52vw; }
 .guide-body { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; }
@@ -1378,10 +1378,8 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .news-text .plus-tag { margin-left: 0; }
 .news-soon { border-color: var(--ui); color: var(--ui); }
 .news-again { justify-self: start; margin-top: 8px; }
-/* The cross on a close button is two bars, not a typed ×: a font puts that character wherever its own metrics say, which is rarely the middle of the button. */
-:is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x) { position: relative; padding: 0; font-size: 0; line-height: 0; --cross: 10px; --weight: 1.6px; }
-:is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::before, :is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--cross); height: var(--weight); margin: calc(var(--weight) / -2) 0 0 calc(var(--cross) / -2); border-radius: 1px; background: currentColor; transform: rotate(45deg); }
-:is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::after { transform: rotate(-45deg); }
+/* The cross on a close button is drawn (lone-marks.css), not a typed ×: a font puts that character wherever its own metrics say, which is rarely the middle of the button. */
+:is(.panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x) { padding: 0; font-size: 0; line-height: 0; --lone: var(--lone-cross-10); }
 .panel-x { width: 24px; height: 24px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius); }
 .panel-x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
@@ -1805,7 +1803,7 @@ button.open { border-color: var(--ui); }
 .panel .grip { width: 18px; height: 22px; padding: 0; border: 0; border-radius: var(--radius); background: transparent radial-gradient(circle, color-mix(in srgb, var(--text) 62%, transparent) 1.5px, transparent 1.9px) center / 6px 6px repeat space; background-origin: content-box; background-clip: content-box; padding: 3px 4px; cursor: grab; touch-action: none; }
 .panel .grip:hover { background-color: color-mix(in srgb, var(--text) 8%, transparent); }
 .panel .grip:focus-visible { outline: 2px solid var(--ui); outline-offset: 1px; }
-.panel .srow .x { width: 24px; height: 22px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius); --cross: 9px; }
+.panel .srow .x { width: 24px; height: 22px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius); --lone: var(--lone-cross-9); }
 .panel .srow .x:hover { background: color-mix(in srgb, var(--ask) 14%, transparent); color: var(--ask); }
 .menu { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 220px; padding: 4px; overflow-y: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: 3px 3px 0 var(--shadow); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

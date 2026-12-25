@@ -29,7 +29,7 @@
 /* The Levels pop-up's rows stand 12 px from its edges: its title and × stand with them (the classic frame has a title bar of its own). */
 :where(html:not([data-frame="bevel"])) .lv-pop > .panel-head { padding-inline: 12px; }
 .panel-head h3 { font-size: 12px; font-weight: 700; letter-spacing: .02em; }
-.panel-x { width: 20px; height: 20px; --cross: 8px; --weight: 1.6px; }
+.panel-x { width: 20px; height: 20px; }
 .panel .srow .x:hover { color: var(--ask); }
 /* Flat by design, so the raised look of a button does not reach them: a menu row, a tab, a tool in a floating bar, a drag handle. */
 .menu-item, .dock-tab, .shot-bar button, .panel .grip { box-shadow: none; }
@@ -555,11 +555,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :where([data-frame="bevel"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):hover { background: var(--face); color: var(--text); border-color: transparent; }
 :where([data-frame="bevel"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x):active { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; }
 :root[data-frame="bevel"]:not([data-bar="compact"]) :is(.panel-x, .guide-x, .notice-close, .panel .srow .x) { width: 16px; height: 14px; flex: none; }
-:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x)::before {
-  content: ""; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 7px; margin: 0; border-radius: 0; transform: none; background: currentColor;
-  -webkit-mask: var(--bv-close) 0 0 / 8px 7px no-repeat; mask: var(--bv-close) 0 0 / 8px 7px no-repeat;
-}
-:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x)::after { content: none; }
+:root[data-frame="bevel"] :is(.panel-x, .guide-x, .notice-close, .panel .srow .x, .sheet-x) { --lone: var(--lone-bv-close); }
 
 /* ---- menus: the desktop's. A raised frame, flush under what opened it (menu.ts reads --menu-gap); rows 18 px high, lit in navy from edge to edge;
    the mark in a gutter at the left, a bullet beside the one chosen of a list (the desktop's mark for one choice among several, a check being for a
@@ -774,7 +770,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 }
 :root[data-frame="bevel"] .sheet-head h3, :root[data-frame="bevel"][data-bar="compact"] .panel-head h3 { font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--bar-text); }
 :root[data-frame="bevel"][data-bar="compact"] :is(.sheet-x, .panel-x) { width: 32px; height: 30px; min-height: 0; flex: none; border-radius: 0; }
-:root[data-frame="bevel"][data-bar="compact"] :is(.panel-x, .guide-x, .sheet-x, .panel .srow .x)::before { left: calc(50% - 8px); top: calc(50% - 7px); width: 16px; height: 14px; -webkit-mask-size: 16px 14px; mask-size: 16px 14px; }
+:root[data-frame="bevel"][data-bar="compact"] :is(.panel-x, .guide-x, .sheet-x, .panel .srow .x) { --lone: var(--lone-bv-close-2x); }
 :root[data-frame="bevel"][data-bar="compact"] .panel-body, :root[data-frame="bevel"] .sheet-body { background: var(--face); }
 :root[data-frame="bevel"][data-bar="compact"] .panel-tools { padding: 8px 14px; }
 :root[data-frame="bevel"] .sheet-sec-head { border-bottom: 1px solid var(--edge-lit); box-shadow: inset 0 -1px 0 var(--lo); margin-bottom: 8px; padding-bottom: 4px; }

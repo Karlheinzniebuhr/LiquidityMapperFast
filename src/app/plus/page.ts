@@ -16,6 +16,7 @@ import '../guide/figure.css';
 import './present.css';
 import './key.css';
 import '../levels-control.css';
+import '../lone-marks.css';
 import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';

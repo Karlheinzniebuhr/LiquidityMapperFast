@@ -1,0 +1,31 @@
+/*
+ * Marks that stand alone: the cross, the arrow or the gear that is all a button shows. Every one of them is drawn by the rule below.
+ *
+ * The browser moves the edges of each box to whole pixels of the screen, every box by itself. A mark laid in the middle of its button as a small
+ * box of its own ("left: 50%", a grid, a flex line, "margin: auto") is therefore in the middle only where the room left beside it is an even
+ * number of screen pixels: nearly always at 100 %, about half the time at 125 or 150 %, where the cross of a panel sat a pixel high and the next
+ * button's mark a pixel low. No offset mends that; it is right in one place and wrong in the next.
+ * So the mark is a picture as large as its button, which has the button's own edges and so its middle, and the mark's size is written inside it.
+ *
+ * To add a button that shows only a drawing:
+ *   1. name the button in the list below (a drawing made in code: `lone()` in ui/lone.ts, which adds the class `lone`);
+ *   2. say which drawing, at the size it is to have: `.my-key { --lone: var(--lone-cross-10); }`, and in a state or on a phone name another.
+ *   Give the drawing no size, place or transform of its own. A size not yet here: copy a line and change its x, y, width and height (half the
+ *   size, less where the drawing is not in the middle of its field: the bell hangs low in its own).
+ * `npm run buttons:check` opens the page at 150 % and measures them all. Chrome's simulated scale (its device toolbar) rounds differently and
+ * shows none of this: look at a screen set to 125 or 150 %, or start Chrome with --force-device-scale-factor=1.5.
+ */
+:root {
+  --lone-cross-8: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-2.3-2.3 2.3 2.3M2.3-2.3-2.3 2.3' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-cross-9: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-2.65-2.65 2.65 2.65M2.65-2.65-2.65 2.65' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-cross-10: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-3.01-3.01 3.01 3.01M3.01-3.01-3.01 3.01' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-cross-12: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-3.68-3.68 3.68 3.68M3.68-3.68-3.68 3.68' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-bv-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath transform='translate(-4.01 -3.51)' shape-rendering='crispEdges' d='M0 0h2v1h-2zM6 0h2v1h-2zM1 1h2v1h-2zM5 1h2v1h-2zM2 2h4v1h-4zM3 3h2v1h-2zM2 4h4v1h-4zM1 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM6 6h2v1h-2z'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-bv-close-2x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath transform='translate(-8.01 -7.01) scale(2)' shape-rendering='crispEdges' d='M0 0h2v1h-2zM6 0h2v1h-2zM1 1h2v1h-2zM5 1h2v1h-2zM2 2h4v1h-4zM3 3h2v1h-2zM2 4h4v1h-4zM1 5h2v1h-2zM5 5h2v1h-2zM0 6h2v1h-2zM6 6h2v1h-2z'/%3E%3C/svg%3E%3C/svg%3E");
+}
+/* A button placed by a rule of its own keeps that place; any other becomes what its mark is measured by. */
+:where(.lone, .panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x) { position: relative; }
+:where(.lone, .panel-x, .sheet-x, .guide-x, .notice-close, .panel .srow .x)::before {
+  content: "" !important; position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important; transform: none !important;
+  background: currentColor; -webkit-mask: var(--lone, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat !important; mask: var(--lone, linear-gradient(transparent, transparent)) center / 100% 100% no-repeat !important;
+}
