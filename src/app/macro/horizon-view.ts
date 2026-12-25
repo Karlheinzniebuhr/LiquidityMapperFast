@@ -123,7 +123,7 @@ export class HorizonView {
     const words = said.words.filter(w => !(slim && see && w.day)); setHidden(this.#name, !said.named); setHidden(this.#see, !see); setHidden(this.#words, !words.length); this.#words.replaceChildren(...words.map(w => el(w.lit ? 'b' : 'span', { textContent: w.text })));
   }
   #build(row: HTMLElement, slim: boolean): void {
-    const about = (at: HTMLElement): void => this.page.about(HORIZON, at), help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${t('Horizon')}`, tip: t('What this shows') }), off = el('button', { type: 'button', textContent: '×', ariaLabel: `${t('Remove')}: ${t('Horizon')}`, tip: t('Remove') });
+    const about = (at: HTMLElement): void => this.page.about(HORIZON, at), help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${t('Horizon')}`, tip: t('What this shows') }), off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: `${t('Remove')}: ${t('Horizon')}`, tip: t('Remove') });
     help.onclick = () => about(help); off.onclick = () => this.set(false); this.#see.textContent = t('See two years ahead'); row.classList.toggle('slim', slim);
     // On a phone the name opens the card, which holds the rest.
     if (slim) { const open = el('button', { type: 'button', class: 'mc-name', textContent: t('Horizon'), ariaLabel: `${t('What this shows')}: ${t('Horizon')}` }); open.onclick = () => about(open); this.#name.replaceChildren(open); } else this.#name.textContent = t('Horizon');

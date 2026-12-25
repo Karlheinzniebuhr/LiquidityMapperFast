@@ -36,6 +36,7 @@ import { toggleAuthor } from './author.ts';
 import { PLUS_NAME, togglePlus } from './plus/panel.ts';
 import { plusKey } from './plus/button.ts';
 import { shotKey, takePicture } from './screenshot/button.ts';
+import { lone } from './ui/lone.ts';
 import { plus } from './plus/pass.ts';
 import { plusPlaced } from './plus/config.ts';
 import { plusLit } from './plus/tiers.ts';
@@ -354,8 +355,6 @@ const isInner = (id: string): id is InnerControl => (INNER_CONTROLS as readonly 
 const LIQ_RANGE_TIP = t('Colour range: Auto, the amounts the shades stand for follow the view (kept while you drag the chart); Hold, they stay, so a shade keeps its amount as you move. Changing kinds, traders or the unit lets go.');
 const LIQ_RANGE_LOCAL_TIP = t('Local compares each level with the levels around it, so it has no range to hold.');
 const LIQ_RANGE_MOMENT_TIP = t('Each moment draws every snapshot against its own largest level, so it has no range to hold.');
-const LOCK_OPEN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg>';
-const LOCK_SHUT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const COLOUR_RANGE_TIP = t('Auto: the colour window follows the data (recomputed on recenter, market change, zoom and every 10 s). Off: it stays where it is.');
 /** The Liquidations map's level styles (liq-heat.ts `GLOWS`), each with what it does. */
 function styleWords(s: LevelStyle): { name: string; hint: string } {
@@ -1253,7 +1252,6 @@ export class Toolbar {
       onclick: () => { if (compactBar()) this.#openFeeds(); else this.#openVenueMenu(venues, this.#venueList); } }, this.#venuesLabel, this.#venuesCount);
     this.#heatScale.append(this.#heat.legend, this.#heat.contrast);
     this.#fillHeatControls();
-    this.#more.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg>';
     this.#more.onclick = () => this.#toggleSheet();
     this.#tapeTab.onchange = () => this.store.set({ phoneTapeTab: this.#tapeTab.checked });
     this.#awake.onchange = () => this.store.set({ keepAwake: this.#awake.checked });
@@ -2316,7 +2314,7 @@ export class Toolbar {
     const priceShown = state.show.candles, look = `${state.chartType}|${priceShown}`;
     if (this.#chartType.dataset.look !== look) {
       this.#chartType.dataset.look = look;
-      if (this.#chartType.dataset.type !== state.chartType) { this.#chartType.dataset.type = state.chartType; this.#chartType.replaceChildren(chartTypeGlyph(state.chartType)); }
+      if (this.#chartType.dataset.type !== state.chartType) { this.#chartType.dataset.type = state.chartType; lone(this.#chartType, chartTypeGlyph(state.chartType)); }
       this.#chartType.classList.toggle('on', priceShown);
       this.#chartType.setAttribute('aria-label', `${t('Chart type')}: ${chartChoiceName(chartChoiceOf(state.chartType, priceShown))}`);
       setTip(this.#chartType, priceShown ? `${chartTypeTip(state.chartType)} ${t('Click for the other ways to draw the price, or Hidden to take it off the map.')}`
@@ -2398,7 +2396,6 @@ export class Toolbar {
     if (this.#liqLock.hidden !== !liq) { this.#liqLock.hidden = !liq; heatDeckChanged = true; }
     this.#liqLock.disabled = noRange;
     if (heatDeckChanged && !compactBar()) { this.#fitted = null; this.#fit(); }
-    if (this.#liqLock.dataset.held !== String(held)) { this.#liqLock.dataset.held = String(held); this.#liqLock.innerHTML = held ? LOCK_SHUT : LOCK_OPEN; }
     this.#liqLock.setAttribute('aria-pressed', String(held));
     this.#liqLock.setAttribute('aria-label', t('Hold the colour range'));
     setTip(this.#liqLock, local ? LIQ_RANGE_LOCAL_TIP : moment ? LIQ_RANGE_MOMENT_TIP : held ? t('Held: each shade keeps its amount as you move the chart. Click to let the colours follow the view again.') : LIQ_RANGE_TIP);
@@ -2872,7 +2869,7 @@ export class Toolbar {
     for (const look of LIQ_LOOKS) cards.append(card(lookName(look.id), lookHint(look.id), this.#liqPicture(look.scale, m.style, false), () => { set(withLook(this.store.state.liqMap, look.scale)); rebuild(); },
       () => drawsAs(this.store.state.liqMap, look.scale), wide && look.scale.shading === 'local'));
     state.liqLooks.forEach((look, i) => {
-      const drop = el('button', { class: 'liq-look-x', type: 'button', textContent: '×', tip: t('Remove this look') });
+      const drop = el('button', { class: 'liq-look-x lone', type: 'button', tip: t('Remove this look') });
       drop.setAttribute('aria-label', t('Remove {name}', { name: look.name }));
       drop.onclick = () => { this.store.set({ liqLooks: this.store.state.liqLooks.filter((_, k) => k !== i) }); rebuild(); };
       cards.append(el('span', { class: 'liq-saved' }, card(look.name, t('Your look: {what}.', { what: savedWords(look) }), this.#liqPicture(look, look.style ?? m.style, false), () => { set(withLook(this.store.state.liqMap, look)); rebuild(); },

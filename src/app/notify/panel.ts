@@ -209,7 +209,7 @@ function bellRow(draw: DrawController, coin: string, d: Drawing, now: number, re
   how.value = d.alertOnce ? 'once' : 'every';
   how.disabled = d.locked;
   how.onchange = () => { draw.setBell(coin, d.id, { alertOnce: how.value === 'once' }); rerender(); };
-  const off = button('×', () => { draw.setBell(coin, d.id, { alert: false }); rerender(); }, t('Switch this bell off'), 'notify-bell-off');
+  const off = button('', () => { draw.setBell(coin, d.id, { alert: false }); rerender(); }, t('Switch this bell off'), 'notify-bell-off lone'); off.setAttribute('aria-label', t('Switch this bell off'));
   off.disabled = d.locked;
   return el('div', { class: 'notify-bell' }, name, how, off);
 }

@@ -226,7 +226,7 @@ export class MacroBar {
     const h = this.host, pick = this.#coinPick = el('select', { ariaLabel: t('Coin') }); for (const c of MACRO_COINS) pick.append(new Option(c, c)); pick.value = coin; pick.onchange = () => h.setCoin(pick.value as MacroCoin);
     // The phone's own list opens on a tap; what is seen is the live view's coin key, its name and its sign in the middle. Each browser sets a list's own letters and arrow where it likes.
     const face = this.#coinFace = el('button', { type: 'button', class: 'coin-btn', textContent: coin, tabIndex: -1, ariaHidden: 'true' });
-    const more = this.#key('⋯', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more');
+    const more = this.#key('', t('What the chart shows, drawing, your data and the guide'), b => this.#sheet(b), 'mc-more lone'); more.setAttribute('aria-label', t('What the chart shows, drawing, your data and the guide'));
     const phone = isHandset(), pinned = this.#pinned(coin), insts = (phone ? phoneOrder(pinned) : pinned).map(id => this.#instrument(id)), members = [h.compass(), h.horizon?.()?.button].filter(b => !!b) as HTMLButtonElement[]; insts.splice(phone && !h.compassOwn() ? PHONE_FIRST.length : 0, 0, ...members);
     const pen = this.#pen = el('button', { type: 'button', class: 'led-btn mc-pen', ariaLabel: t('Drawing tools') }, glyph('pen')); pen.onclick = () => h.toggleDraw();
     // Plus ends the first row, as it does the live view's.

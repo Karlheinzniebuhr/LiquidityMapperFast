@@ -18,7 +18,7 @@ interface Row { readonly days: number; readonly cells: readonly { readonly of: '
 
 export class HorizonFigure {
   readonly root = el('div', { class: 'mc-hundred' });
-  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play', textContent: '▶', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(FAR), step: '1', ariaLabel: t('Days after today') });
+  #canvas = el('canvas', { class: 'fig-canvas', role: 'img' }); #play = el('button', { type: 'button', class: 'fig-play lone', tip: t('Pause or play'), ariaLabel: t('Pause or play') }); #days = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: String(FAR), step: '1', ariaLabel: t('Days after today') });
   #table = el('div', { class: 'mc-held', role: 'table' }); #rows: Row[] = []; #fan: Fan = EXAMPLE; #record: HorizonRecord | null = null;
   #n = FAR; #rest = FAR; #frame = 0; #sized: ResizeObserver | null = null; #made: HorizonFile | null | undefined;
   constructor(private palette: () => Palette) {
@@ -43,10 +43,10 @@ export class HorizonFigure {
   get #far(): number { return reachIn(this.#fan); }
   get #marks(): readonly number[] { return this.#record?.rows.map(r => r.days) ?? MEASURED; }
   #run(from: number): void {
-    this.#stop(); let begun = 0; const start = from <= 0 ? 0 : [...Array(200).keys()].find(i => dayAt(i / 200, this.#marks, this.#far) >= from)! / 200 || 0; this.#play.textContent = '❚❚';
-    const step = (now: number): void => { begun ||= now; const u = start + (now - begun) / MS; this.#rest = dayAt(u, this.#marks, this.#far); this.#turn(this.#rest); if (u >= 1) { this.#frame = 0; this.#play.textContent = '▶'; } else this.#frame = requestAnimationFrame(step); }; this.#frame = requestAnimationFrame(step);
+    this.#stop(); let begun = 0; const start = from <= 0 ? 0 : [...Array(200).keys()].find(i => dayAt(i / 200, this.#marks, this.#far) >= from)! / 200 || 0; this.#play.dataset.state = 'on';
+    const step = (now: number): void => { begun ||= now; const u = start + (now - begun) / MS; this.#rest = dayAt(u, this.#marks, this.#far); this.#turn(this.#rest); if (u >= 1) { this.#frame = 0; this.#play.dataset.state = 'off'; } else this.#frame = requestAnimationFrame(step); }; this.#frame = requestAnimationFrame(step);
   }
-  #stop(): void { if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0; this.#play.textContent = '▶'; }
+  #stop(): void { if (this.#frame) cancelAnimationFrame(this.#frame); this.#frame = 0; this.#play.dataset.state = 'off'; }
   #turn(n: number): void { this.#n = n; const v = String(Math.round(n)); if (this.#days.value !== v) this.#days.value = v; this.#days.setAttribute('aria-valuetext', n >= 1 ? daysOn(Math.round(n)) : t('Today')); this.paint(); this.#write(); }
 
   /** Draw the day it is at. */

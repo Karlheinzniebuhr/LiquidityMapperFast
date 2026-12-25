@@ -17,7 +17,7 @@
 .px-brand b { font-weight: 700; }
 .px-brand span { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; }
 .px-x { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: 13px; }
-.px-x-mark { width: 12px; height: 12px; background: currentColor; clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%); }
+.px-x-mark { align-self: stretch; width: 12px; background: currentColor; -webkit-mask: var(--lone-cut-12) center / 100% 100% no-repeat; mask: var(--lone-cut-12) center / 100% 100% no-repeat; }
 /* Its own containing block: an unseen heading (.vh) placed in the sheet's made the sheet itself taller than it is, and something to scroll. */
 .px-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 40px; container: px / inline-size; }
 @media (min-width: 640px) { .px-sheet:not(.px-phone) .px-head { cursor: grab; touch-action: none; user-select: none; } }
@@ -52,6 +52,7 @@
   .px-body { padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .px-x { justify-content: center; width: 44px; min-height: 44px; padding: 0; }
   .px-x-text { display: none; }
+  .px-x-mark { flex: 1 1 auto; }
   .px-subscribe, .px-key .key-go, .px-key .key-show { min-height: 44px; }
   .px-key .key-in { height: 44px; }
   .px-access h2 { font-size: 20px; }
@@ -81,6 +82,7 @@
 .px-phone .px-brand b { font-size: 17px; }
 .px-phone .px-x { width: 44px; min-height: 44px; padding: 0; border-color: transparent; background: none; box-shadow: none; justify-content: center; }
 .px-phone .px-x-text { display: none; }
+.px-phone .px-x-mark { flex: 1 1 auto; }
 .px-phone .px-body { padding: 0 max(16px, env(safe-area-inset-right, 0px)) 28px max(16px, env(safe-area-inset-left, 0px)); }
 .px-phone .px-feat { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 22px; }
 .px-phone .px-feat .px-vis { order: -1; padding: 12px 12px 8px; }

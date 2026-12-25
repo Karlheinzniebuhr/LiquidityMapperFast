@@ -1709,7 +1709,7 @@ const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(
 export function createFigure(id: FigureId, caption: string): { root: HTMLElement; dispose(): void } {
   const scene = SCENES[id];
   const canvas = el('canvas', { class: 'fig-canvas', role: 'img', ariaLabel: caption });
-  const play = el('button', { type: 'button', class: 'fig-play', tip: t('Pause or play'), ariaLabel: t('Pause or play') });
+  const play = el('button', { type: 'button', class: 'fig-play lone', tip: t('Pause or play'), ariaLabel: t('Pause or play') });
   const scrub = el('input', { type: 'range', class: 'fig-scrub', min: '0', max: '1000', value: String(Math.round(scene.rest * 1000)), tip: t('Drag to scrub through the animation'), ariaLabel: t('Scrub the animation') });
   const hint = isCoarse() ? t('Tap the picture to see what each part is.') : t('Move the pointer over the picture.');
   const hover = el('div', { class: 'fig-hover', textContent: scene.describe ? hint : '' });
@@ -1727,7 +1727,7 @@ export function createFigure(id: FigureId, caption: string): { root: HTMLElement
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size.w, size.h);
     scene.draw(g, size.w, size.h, u, readTheme(), ptr);
     scrub.value = String(Math.round(u * 1000));
-    play.textContent = playing ? '❚❚' : '▶';
+    play.dataset.state = playing ? 'on' : 'off';
     if (scene.describe) hover.textContent = ptr ? scene.describe(size.w, size.h, ptr.x, ptr.y) ?? hint : hint;
   };
   const tick = (now: number): void => {
