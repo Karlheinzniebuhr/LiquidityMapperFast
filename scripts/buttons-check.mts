@@ -2,7 +2,7 @@
 // panels, and every button on the way that shows a drawing is looked at: how the drawing is laid, and by its pixels where it is.
 //
 //   npm run buttons:check                          the page in dist/ (build it first)
-//   npm run buttons:check -- <folder or address> [--scale 1.25] [--design retro95] [--theme light] [--only Macro]
+//   npm run buttons:check -- <folder or address> [--scale 1.25] [--design retro95] [--theme light] [--only Macro] [--at-once 4]
 //
 // src/app/lone-marks.css has the reason and the one way to draw such a mark. A button fails where its drawing is laid in another way (an <svg> in it,
 // a typed ×, a mask placed by hand), where it shows none, and where the drawing is off, measured twice. .github/workflows/pages.yml asks this of every
@@ -20,8 +20,8 @@ import { DESIGN_IDS } from '../src/app/look.ts';
 /** Screen pixels a drawing may be off the middle of its button: one laid by hand is off by a half or more wherever it is off at all. Beside words twice that: their line stands on whole pixels too. At 100 % a half, since a faint last row of a drawing is not counted. */
 const near = (alone: boolean, scale: number): number => Math.max(scale < 1.25 ? .5 : .4, scale / 4) * (alone ? 1 : 2);
 
-/** Seconds after which no further visit starts: a slow machine says what it left out, and passes. */
-const LONG = 240;
+/** On GitHub's machine four browsers at once, and after so many seconds no further visit starts: a slow one says what it left out, and passes. Here one at a time (`--at-once` says otherwise) and to the end, about six minutes: somebody works at this computer. */
+const LONG = process.env.CI ? 240 : Infinity, AT_ONCE = process.env.CI ? 4 : 1;
 
 /** Buttons not judged in full, and why: `none` of it, or only the drawing's `height`. A new one belongs in lone-marks.css, not here. */
 const KEPT: readonly { readonly button: string; readonly asks: 'none' | 'height'; readonly why: string }[] = [
@@ -331,7 +331,7 @@ async function main(args: readonly string[]): Promise<void> {
   const site = await serve(from), left = VISITS.filter(v => !only || v.name.includes(only)), all: Found[] = [], began = Date.now(), at = (): number => Math.round((Date.now() - began) / 1000), kept = args.filter((a, i) => (a.startsWith('--') ? a : args[i - 1] ?? '').startsWith('--') && ![a, args[i - 1]].includes('--only'));
   const visitApart = (v: Visit): Promise<Found | string> => new Promise(done => { const program = fork(process.argv[1]!, [site.address, '--visit', v.name, ...kept]); let told: Found | string = 'its program stopped'; program.on('message', m => { told = m as Found | string; }); program.on('exit', () => { done(told); }); });
   try {
-    await Promise.all(Array.from({ length: 4 }, async () => { for (let v = left.shift(); v; v = left.shift()) {
+    await Promise.all(Array.from({ length: Number(value('--at-once') ?? AT_ONCE) }, async () => { for (let v = left.shift(); v; v = left.shift()) {
       const f = at() > LONG ? `${at()} seconds have gone` : await visitApart(v); if (typeof f === 'string') { console.log(`::warning::Buttons: ${v.name} was not looked at (${f})`); continue; } all.push(f); console.log(`${v.name}: ${f.looked} buttons with a drawing, ${f.faults.length} wrong${f.hidden ? `, ${f.hidden} more out of sight and not measured` : ''} (${at()} s)`);
     } }));
   } finally { site.close(); }
