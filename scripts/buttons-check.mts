@@ -27,7 +27,10 @@ const LONG = 240;
 const KEPT: readonly { readonly button: string; readonly asks: 'none' | 'height'; readonly why: string }[] = [
   { button: '.fps-meter, .mc-lamps, .mc-inst, .led-btn:is(.mc-all, .mc-compass, .mc-horizon)', asks: 'none', why: 'a graph, or a meter with a face of its own' },
   { button: '.install-bar', asks: 'none', why: 'an arrow made of lamps' },
-  { button: ':root[data-frame="bevel"] .on', asks: 'none', why: 'Classic 95 moves what a pressed button shows by a pixel, as that desktop did' },
+  { button: '.bar-grip, .grip', asks: 'none', why: 'a hold: laid over a key of the bar, or a field of dots' },
+  { button: '.ar-stripe', asks: 'none', why: 'a picture that is drawn anew as the day goes on' },
+  { button: '.lv-cell', asks: 'none', why: 'a box to tick: the tick fills the box, and the key round it has no edge' },
+  { button: ':root[data-frame="bevel"] :is(.bar-collapse, .bar-expand)', asks: 'none', why: 'Classic 95\'s minimize and restore keys: their signs lie low and a little high, as that desktop had them' },
   { button: '.map-select, .map-draw, .map-draw-phone, .mc-pen', asks: 'height', why: 'a lamp stands before the drawing' },
   { button: '.waves-btn', asks: 'height', why: 'two waves that run sideways' },
   { button: '.bar-expand', asks: 'height', why: 'a strip as wide as the bar, its arrow at the end where the one that folds it is' },
@@ -36,50 +39,65 @@ const KEPT: readonly { readonly button: string; readonly asks: 'none' | 'height'
 ];
 
 interface Place { readonly name: string; readonly go?: string; readonly wait?: number; /** Then every button in here is pressed, one after the other. */ readonly press?: string }
+/** Screens held in the hand: their size in CSS pixels, and their scale. */
+const HELD = { phone: [412, 880, 3], sideways: [880, 412, 3], tablet: [1180, 820, 1.5] } as const;
 /** `plants`: first tries itself on buttons known to be right and wrong. */
-interface Visit { readonly name: string; readonly phone?: boolean; readonly plants?: boolean; readonly places: readonly Place[] }
+interface Visit { readonly name: string; readonly held?: keyof typeof HELD; /** Of the window, in CSS pixels: 1,716, Karl's, if not said. */ readonly width?: number; /** With a pass of every plan. */ readonly member?: boolean; readonly plants?: boolean; readonly places: readonly Place[] }
 /** What is pressed on a page: not the choice of a coin or a time frame, which opens nothing, and of a row of instruments one stands for all. */
 const show = (panes: string): string => `check.show({ ${panes} })`, ALL = ':is(button, [role="button"], summary):not(.seg:not(.map-layer, .cvd-views) > button:not(.chart-type), .mc-inst ~ .mc-inst)', macro = { go: `void views.go('macro')`, wait: 3500 };
+/** The longest and the most seen first: a slow machine leaves out the last. */
 const VISITS: readonly Visit[] = [
-  { name: 'Macro', places: [{ name: 'the chart', ...macro, press: `${ALL}:not(.mc-rail *)` }] },
+  { name: 'every design', places: DESIGN_IDS.map(id => ({ name: id, go: `check.wear('${id}'); ${show('footprint: false, stats: true, script: true, cvd: true, book: true')}`, wait: 500 })) },
   { name: 'the map', plants: true, places: [{ name: 'the page', press: ALL }] },
+  { name: 'a phone', held: 'phone', places: [
+    { name: 'the page', press: ALL },
+    ...[1, 2, 3, 4].map(i => ({ name: `tab ${i + 1}`, go: `check.press('.dock-tab', ${i})`, wait: 700, press: '.dock button, .pane-head button' })),
+  ] },
   { name: 'its panels', places: [
     { name: 'footprint, Bar stats, scripts', go: show('footprint: true, stats: true, script: true, cvd: true, book: true'), wait: 900, press: '.pane-head button, .stats-gear, .cvd-gear' },
     { name: 'depth, open interest, delta', go: show('footprint: false, depth: true, oi: true, delta: true, stats: false, script: false'), wait: 900, press: '.pane-head button' },
     { name: 'long/short, funding, large trades', go: show('depth: false, oi: false, delta: false, ls: true, funding: true, lt: true'), wait: 900, press: '.pane-head button' },
     { name: 'sizes', go: show('ls: false, funding: false, lt: false, sizes: true, stats: true'), wait: 900, press: '.pane-head button' },
   ] },
+  { name: 'a member\'s page', member: true, places: [{ name: 'the page', press: ALL }] },
   { name: 'its tools', places: [
     { name: 'the drawing tools', go: `check.press('.map-draw')`, wait: 500, press: '.draw-rail button' },
     { name: 'the replay', go: `check.press('.map-goto'); await wait(300); check.press(/Replay/)`, wait: 900 },
-    { name: 'an anchored VWAP', go: `store.set({ vwap: { ...store.state.vwap, on: true, anchors: [{ id: 'a1', time: Date.now() - 36e5, name: 'A' }] } }); check.press(/^Settings: VWAP/)` },
+    { name: 'an anchored VWAP', go: `store.set({ vwap: { ...store.state.vwap, on: true, anchors: { BTC: [{ id: 'a1', at: Date.now() - 36e5, slot: 0, color: '#ff8800' }] } } }); check.press(/^Settings: VWAP/)` },
+    { name: 'a Volume profile of sessions', go: `store.set({ traded: { ...store.state.traded, lines: ['sessions'], profiles: 'sessions' } }); check.press(/^Settings: Volume profile/)` },
+    { name: 'a saved look', go: `store.set({ layer: 'liquidation' }); await wait(300); check.press(/^Settings: Heatmap/); await wait(300); check.press('.liq-add'); await wait(150); check.press('.liq-save .primary')` },
     { name: 'a script', go: `check.press(/^Settings: Scripts/); await wait(600); check.press(/^Add|Use this|Add to/i)`, wait: 700 },
     { name: 'its text', go: `check.press(/^Settings: Scripts/); await wait(600); check.press(/^Edit|Open/i)`, wait: 600 },
     { name: 'the bar being arranged', go: `document.querySelector('.toolbar').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 700, clientY: 20 })); await wait(400); check.press(/Arrange|Edit|Customi[sz]e/i)`, wait: 800 },
-    { name: 'the screenshot tool', go: `check.press('.icon-btn[data-shortcut="screenshot"]')`, wait: 2500 },
+    { name: 'the screenshot tool', go: `check.press('.icon-btn[data-shortcut="screenshot"]'); await wait(2500); check.drag('.shot-stage')`, wait: 500 },
     { name: 'the Guide', go: `check.press(/^Guide/); await wait(1200); check.press('.guide-hit, .guide-link', 3); await wait(500); check.press('.guide-hit, .guide-link', 8); await wait(500); check.press('.guide-hit, .guide-link', 14)`, wait: 600 },
   ] },
+  { name: 'Macro', places: [{ name: 'the chart', ...macro, press: `${ALL}:not(.mc-rail *)` }] },
   { name: 'the tools of Macro', places: [
     { name: 'the chart', ...macro, press: '.mc-rail button' },
     { name: 'the Compass and the Horizon', go: `views.page.compass.set({ on: true }); views.page.horizon.show()`, wait: 1200 },
     { name: 'the tour', go: `void views.page.tour.take()`, wait: 2400 },
     { name: 'the course', go: `void views.page.course.take()`, wait: 2400 },
+    { name: 'a question of the course', go: `void views.page.course.take(); await wait(2400); check.press('.mc-course-go'); await wait(900); check.press('.mc-course-choice'); await wait(200); check.press('.mc-course-go')`, wait: 900 },
   ] },
-  { name: 'a phone', phone: true, places: [
-    { name: 'the page', press: ALL },
-    ...[1, 2, 3, 4].map(i => ({ name: `tab ${i + 1}`, go: `check.press('.dock-tab', ${i})`, wait: 700, press: '.dock button, .pane-head button' })),
-  ] },
-  { name: 'a phone with Macro', phone: true, places: [
+  { name: 'a phone with Macro', held: 'phone', places: [
     { name: 'the chart', ...macro, press: `${ALL}:not(.mc-pen)` },
     { name: 'the drawing tools', go: `check.press('.mc-pen')`, wait: 600, press: '.mc-rail button' },
   ] },
-  { name: 'every design', places: DESIGN_IDS.map(id => ({ name: id, go: `check.wear('${id}'); ${show('footprint: false, stats: true, script: true, cvd: true, book: true')}`, wait: 500 })) },
+  { name: 'the phone\'s other panes', held: 'phone', places: [
+    ...[0, 1, 2, 3, 4, 5].map(i => ({ name: `pane ${i + 1} of its tray`, go: `check.press('.dock-tab', 4); await wait(400); check.press('.dock-tile', ${i})`, wait: 700, press: '.pane-head button' })),
+  ] },
+  { name: 'a small window', width: 1280, places: [{ name: 'the page', press: '.deck-collapse-btn' }] },
+  { name: 'a tablet', held: 'tablet', places: [{ name: 'the page', press: '.more-btn, .flip-btn, .pane-head button' }] },
+  { name: 'a phone held sideways', held: 'sideways', places: [{ name: 'the page', press: '.more-btn, .dock-tab, .pane-head button' }] },
 ];
 
 type Box = readonly [left: number, top: number, right: number, bottom: number];
 type Off = readonly [right: number, down: number] | null;
-/** `low`: how far the line its words stand on is below its own middle (a heading that folds has more room above than below). */
-interface Button { kind: string; name: string; box: Box; low: number; alone: boolean; wrong: string; clear: boolean }
+/** What is asked of a drawing: its place both ways where it is all the button shows, up and `down` beside words, `across` over or under them. */
+type Asks = 'both' | 'down' | 'across';
+/** `aside`, `low`: how far right and down of its middle a button's own borders and padding put what it shows, in screen pixels: a heading with more room under it, a pressed key of Classic 95. */
+interface Button { kind: string; name: string; box: Box; aside: number; low: number; asks: Asks; wrong: string; clear: boolean }
 interface Picture { w: number; h: number; n: number; px: Buffer }
 
 /** Runs in the page once: `check`, which opens and leaves the places above, and says of every button on screen how its drawing is laid. */
@@ -89,33 +107,59 @@ function inPage(none: string, height: string): void {
   const all = (within: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(within)].filter(seen), frame = (): Promise<void> => new Promise(done => { requestAnimationFrame(() => done()); });
   const mask = (s: CSSStyleDeclaration): string => s.maskImage || s.getPropertyValue('-webkit-mask-image') || 'none', RULE = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\'%3E%3Csvg x=\'';
   const there = (s: CSSStyleDeclaration): boolean => s.content !== 'none' && s.content !== 'normal' && s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
-  /** A mask with a picture, a shape cut out, or a triangle made of borders. */
-  const drawn = (s: CSSStyleDeclaration): boolean => mask(s).includes('url(') || (s.clipPath !== 'none' && !s.clipPath.startsWith('inset')) || (s.width === '0px' && s.height === '0px' && parseFloat(s.borderLeftWidth) + parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth) > 4);
+  /** What a stylesheet writes on it: the words themselves, or one of its attributes. */
+  const typed = (e: Element, at: string): string => { const s = getComputedStyle(e, at), name = /^attr\(([\w-]+)\)$/.exec(s.content)?.[1]; return there(s) ? (name ? e.getAttribute(name) ?? '' : /^"(.+)"$/.exec(s.content)?.[1] ?? '').trim() : ''; };
+  /** One of the shared drawings in a box without a width or a height, where nothing of it shows: laid for a row in an upright key, or where nothing stretches it. */
+  const empty = (s: CSSStyleDeclaration): boolean => mask(s).startsWith(RULE) && !(parseFloat(s.width) >= 1 && parseFloat(s.height) >= 1);
+  /** Turned by neither a quarter nor a half: a corner of two borders, a cross of two bars. */
+  const askew = (s: CSSStyleDeclaration): boolean => { const [, a, b] = /^matrix\(([^,]+), ([^,]+)/.exec(s.transform) ?? []; return Math.abs(Number(a) * Number(b)) > .05; };
+  /** A mask with a picture, a shape cut out, a triangle made of borders, or something askew. */
+  const drawn = (s: CSSStyleDeclaration): boolean => askew(s) || mask(s).includes('url(') || (s.clipPath !== 'none' && !s.clipPath.startsWith('inset')) || (s.width === '0px' && s.height === '0px' && parseFloat(s.borderLeftWidth) + parseFloat(s.borderTopWidth) + parseFloat(s.borderBottomWidth) > 4);
+  const clear = (colour: string): boolean => /^rgba\(.*, 0\)$|\/ 0\)$/.test(colour), paints = (s: CSSStyleDeclaration): boolean => s.backgroundImage !== 'none' || !clear(s.backgroundColor) || (['Top', 'Right', 'Bottom', 'Left'] as const).some(side => parseFloat(s[`border${side}Width`]) > 0 && !clear(s[`border${side}Color`]));
+  /** Whether a button without words or a drawing shows something all the same: a colour, a bar, a lamp. */
+  const shows = (b: HTMLElement): boolean => !!(b.style.background || b.style.backgroundColor) || [b, ...b.querySelectorAll<HTMLElement>('*')].some(e => (e !== b && seen(e) && paints(getComputedStyle(e))) || ['::before', '::after'].some(at => { const p = getComputedStyle(e, at); return there(p) && paints(p); }));
+  /** The room a button keeps at its left beyond that at its right, in CSS pixels, where what it shows is meant for the middle and nothing stands in that room. A lamp at the side does; in an upright button it stands over or under the words. */
+  const pushed = (b: HTMLElement, css: CSSStyleDeclaration): number => {
+    const px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0, more = px('padding-left') + px('border-left-width') - px('padding-right') - px('border-right-width'), flex = css.display.includes('flex'), upright = flex && css.flexDirection.startsWith('column');
+    const middle = flex && !upright ? css.justifyContent : upright && !/normal|stretch/.test(css.alignItems) ? css.alignItems : css.display.includes('grid') ? css.justifyItems : css.textAlign; if (Math.abs(more) <= 2 || !/center|space-[ae]/.test(middle)) return 0;
+    return !upright && [...['::before', '::after'].map(at => getComputedStyle(b, at)).filter(there), ...[...b.children].filter(seen).map(e => getComputedStyle(e))].some(s => s.position === 'absolute') ? 0 : more;
+  };
   const look = (): Button[] => {
-    const out: Button[] = [], dpr = devicePixelRatio;
+    const out: Button[] = [], its: { b: HTMLElement; r: DOMRect }[] = [], dpr = devicePixelRatio;
     for (const b of all(ALL_BUTTONS)) {
-      delete b.dataset.marks; if (b.matches(none)) continue; const r = b.getBoundingClientRect(); if (r.width < 6 || r.height < 6) continue;
-      const css = getComputedStyle(b), said = parseFloat(css.fontSize) > 0 ? b.innerText.trim() : '', words = LETTER.test(said) || !!b.querySelector('kbd'), alone = !words && !b.matches(height), marks: string[] = [], hand: string[] = []; let ruled = false;
-      // A drawing over its word, or at the first of several lines, is not meant to be in the middle of the button.
-      if (words && css.display.includes('flex') && (css.flexDirection.startsWith('column') || /start|baseline/.test(css.alignItems))) continue;
-      const px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0, low = words ? (px('padding-top') + px('border-top-width') - px('padding-bottom') - px('border-bottom-width')) / 2 : 0;
+      delete b.dataset.marks; const r = b.getBoundingClientRect(), css = getComputedStyle(b), more = pushed(b, css); if ((b.matches(none) && !more) || r.width < 6 || r.height < 6) continue;
+      const said = parseFloat(css.fontSize) > 0 ? b.innerText.trim() : '', words = LETTER.test(said) || !!b.querySelector('kbd') || ['::before', '::after'].some(at => LETTER.test(typed(b, at))), upright = css.display.includes('flex') && css.flexDirection.startsWith('column'), marks: string[] = [], hand: string[] = [], gone: string[] = []; let ruled = false, asks: Asks = words && upright ? 'across' : words || b.matches(height) ? 'down' : 'both';
+      // A drawing at the first of several lines is not meant to be in the middle of the button.
+      if (!more && words && css.display.includes('flex') && /start|baseline/.test(css.alignItems)) continue;
+      const px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0, apart = (one: string, other: string): number => px(`border-${one}-width`) - px(`border-${other}-width`) + (asks === 'both' ? 0 : px(`padding-${one}`) - px(`padding-${other}`));
       for (const at of ['before', 'after'] as const) {
-        const p = getComputedStyle(b, `::${at}`); if (!there(p)) continue; const typed = /^"(.+)"$/.exec(p.content)?.[1]?.trim();
-        if (typed) { if (!LETTER.test(typed)) hand.push(`a typed ${typed}`); continue; } const missing = at === 'before' && p.maskSize === '100% 100%' && p.position === 'absolute' && !mask(p).includes('url('); if (missing) { hand.push('missing: its name in lone-marks.css is not there'); continue; }
+        const p = getComputedStyle(b, `::${at}`); if (!there(p)) continue; if (empty(p)) { gone.push(`::${at}`); continue; } const sign = typed(b, `::${at}`);
+        if (sign) { if (!LETTER.test(sign)) hand.push(`a typed ${sign}`); continue; } const missing = at === 'before' && p.maskSize === '100% 100%' && p.position === 'absolute' && !mask(p).includes('url('); if (missing) { hand.push('missing: its name in lone-marks.css is not there'); continue; }
         if (!drawn(p) || ruled) continue; marks.push(at); // After the drawing: the sign in its corner that there is more behind it.
+        // As high as the button and with something at its side that is no word, the colours of the lines it stands for: only its height is asked.
+        if (asks === 'both' && p.position !== 'absolute' && mask(p).startsWith(RULE) && p.maskSize === '100% 100%' && Math.abs(parseFloat(p.height) - (b.clientHeight - px('padding-top') - px('padding-bottom'))) < .6 && [...b.children].some(seen)) { asks = 'down'; continue; }
         if (at === 'before' && mask(p).startsWith(RULE) && p.maskSize === '100% 100%' && p.position === 'absolute' && css.position !== 'static' && [p.top, p.right, p.bottom, p.left].every(v => Math.abs(parseFloat(v)) < .02)) ruled = true; else hand.push(`a mark on ::${at} placed by hand`);
       }
+      let inLine = false;
       for (const e of b.querySelectorAll<HTMLElement | SVGElement>('*')) {
-        delete e.dataset.mark; if (e.parentElement?.closest('svg') || !seen(e)) continue; const tag = e.tagName.toLowerCase();
-        const own = getComputedStyle(e), at = e.getBoundingClientRect(), full = mask(own).startsWith(RULE) && own.maskSize === '100% 100%' && [at.left - r.left - px('border-left-width') - px('padding-left'), at.top - r.top - px('border-top-width') - px('padding-top'), r.right - at.right - px('border-right-width') - px('padding-right'), r.bottom - at.bottom - px('border-bottom-width') - px('padding-bottom')].every(v => Math.abs(v) < .02);
+        delete e.dataset.mark; if (e.parentElement?.closest('svg') || !e.checkVisibility({ visibilityProperty: true })) continue; const tag = e.tagName.toLowerCase(), own = getComputedStyle(e);
+        if ([own, ...['::before', '::after'].map(side => getComputedStyle(e, side)).filter(there)].some(empty)) { gone.push(`<${tag}${e.classList[0] ? ` class="${e.classList[0]}"` : ''}>`); continue; }
+        if (!seen(e) || (asks !== 'both' && inLine && own.position === 'absolute')) continue; // A sign laid over the corner of the drawing is no part of it.
+        const at = e.getBoundingClientRect(), full = mask(own).startsWith(RULE) && own.maskSize === '100% 100%' && [at.left - r.left - px('border-left-width') - px('padding-left'), at.top - r.top - px('border-top-width') - px('padding-top'), r.right - at.right - px('border-right-width') - px('padding-right'), r.bottom - at.bottom - px('border-bottom-width') - px('padding-bottom')].every(v => Math.abs(v) < .02);
         if (full) ruled = true; else if (/^(?:svg|img|canvas)$/.test(tag)) hand.push(`an <${tag}>`); else if (!LETTER.test((e as HTMLElement).innerText ?? '') && [own, ...['::before', '::after'].map(side => getComputedStyle(e, side)).filter(there)].some(drawn)) hand.push(`a <${tag}> cut to a shape`); else continue;
-        marks.push('in'); e.dataset.mark = '';
+        marks.push('in'); e.dataset.mark = ''; if (own.position !== 'absolute') inLine = true;
       }
-      if (said && !words) hand.push(`a typed ${said.slice(0, 3)}`); if (!marks.length && !hand.length) continue; b.dataset.marks = marks.join(' ');
+      if (said && !words) hand.push(`a typed ${said.slice(0, 3)}`); const bare = !said && !marks.length && !hand.length && !gone.length && b.ariaHidden !== 'true' && !shows(b); if (!marks.length && !hand.length && !gone.length && !bare && !more) continue; b.dataset.marks = marks.join(' ');
+      b.style.setProperty('--tint', `rgb(${60 + out.length % 12 * 16}, ${60 + Math.floor(out.length / 12) % 12 * 16}, 250)`); // Its own, so that two buttons that touch are told apart.
       const mx = r.left + r.width / 2, my = r.top + r.height / 2, name = `${b.tagName.toLowerCase()}${[...b.classList].map(c => `.${c}`).join('')} “${(b.ariaLabel || said || b.title).replace(/\s+/g, ' ').slice(0, 44)}”`;
       const open = [[mx, my], [r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].every(([x, y]) => { const e = document.elementFromPoint(x!, y!); return !!e && b.contains(e); });
-      out.push({ kind: `${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], low: low * dpr, alone, wrong: !alone ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', clear: open && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight });
+      its.push({ b, r }); out.push({ kind: `${document.documentElement.dataset.design} ${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], aside: apart('left', 'right') / 2 * dpr, low: apart('top', 'bottom') / 2 * dpr, asks, wrong: more ? `it keeps ${Math.abs(more).toFixed(1).replace('.0', '')} px more room at its ${more > 0 ? 'left' : 'right'} than at the other side, and nothing stands there` : bare ? 'it shows nothing: no word, no drawing' : gone.length ? `a drawing of it does not show, its box has no width or no height: ${gone.join(', ')}` : asks !== 'both' ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', clear: open && r.left > -.1 && r.top > -.1 && r.right < innerWidth + .1 && r.bottom < innerHeight + .1 });
     }
+    // A button with another lying over it, such as the cross on a card, keeps its drawing in every picture: gone, it would be seen to go behind the other's round corners.
+    its.forEach(({ b, r }, i) => {
+      if (!its.some(o => o.b !== b && !b.contains(o.b) && !o.b.contains(b) && o.r.left < r.right && r.left < o.r.right && o.r.top < r.bottom && r.top < o.r.bottom && o.b.contains(document.elementFromPoint((Math.max(o.r.left, r.left) + Math.min(o.r.right, r.right)) / 2, (Math.max(o.r.top, r.top) + Math.min(o.r.bottom, r.bottom)) / 2)))) return;
+      out[i]!.clear = false; delete b.dataset.marks;
+    });
     return out;
   };
   let held = { ...store.state }; win.open = () => null;
@@ -130,6 +174,8 @@ function inPage(none: string, height: string): void {
   win.check = {
     look, back,
     press(what: string | RegExp, nth = 0) { const e = typeof what === 'string' ? all(what)[nth] : all('button, summary, [role="tab"], [role="menuitem"], .menu-item, label').filter(x => what.test(`${x.ariaLabel ?? ''} ${x.innerText}`.trim()))[nth]; if (!e) throw new Error(`nothing to press: ${String(what)}`); e.click(); },
+    /** Mark a part of a picture with the mouse, from a third of the way in to two thirds. */
+    drag(on: string) { const e = document.querySelector<HTMLElement>(on)!, r = e.getBoundingClientRect(); e.setPointerCapture = () => {}; for (const [kind, at] of [['down', 1 / 3], ['move', 1 / 2], ['up', 2 / 3]] as const) e.dispatchEvent(new PointerEvent(`pointer${kind}`, { bubbles: true, isPrimary: true, button: 0, buttons: kind === 'up' ? 0 : 1, clientX: r.left + r.width * at, clientY: r.top + r.height * at })); },
     show(panes: object) { store.set({ show: { ...store.state.show as object, ...panes } }); },
     wear(design: string) { store.set({ look: { ...store.state.look as object, design } }); },
     hold() { held = { ...store.state }; },
@@ -150,9 +196,9 @@ function inPage(none: string, height: string): void {
       }
     },
   };
-  const style = document.createElement('style'), hide = 'visibility: hidden !important', pink = 'html[data-no-marks="box"] [data-marks]'; document.head.append(style);
+  const style = document.createElement('style'), hide = 'visibility: hidden !important', box = 'html[data-no-marks="box"] [data-marks]'; document.head.append(style);
   style.textContent = `*, *::before, *::after { transition: none !important; animation: none !important; } html[data-no-marks] [data-marks~="before"]::before, html[data-no-marks] [data-marks~="after"]::after, html[data-no-marks] [data-marks] [data-mark], html[data-no-marks] [data-marks] [data-mark] * { ${hide}; }
-    ${pink} { background: #f0f !important; border-color: #f0f !important; border-image: none !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; filter: none !important; mask: none !important; clip-path: none !important; opacity: 1 !important; color: transparent !important; } ${pink}::before, ${pink}::after, ${pink} * { ${hide}; }`;
+    ${box} { background: var(--tint) !important; border-color: var(--tint) !important; border-image: none !important; border-radius: 0 !important; box-shadow: none !important; outline: none !important; filter: none !important; mask: none !important; clip-path: none !important; opacity: 1 !important; color: transparent !important; } ${box}::before, ${box}::after, ${box} * { ${hide}; }`;
 }
 
 /** An 8-bit PNG as its bytes of colour. */
@@ -176,11 +222,12 @@ export function offset(one: Picture, two: Picture, [l, t, r, b]: Box): Off {
   const middle = (line: Float64Array): number => { let i = 0, j = line.length - 1; const faint = most * .2; while (line[i]! < faint) i++; while (line[j]! < faint) j--; return (i + 1 - line[i]! / most + j + line[j]! / most) / 2 - line.length / 2; };
   return [middle(across), middle(down)];
 }
-/** The box as it was painted, all in one colour: the browser moves its edges to whole pixels, and may move a window's with it. */
+/** The box as it was painted, in a colour of its own: the browser moves its edges to whole pixels, and may move a window's with it. Walked from the middle a pixel at a time, since a light may lie over a header and change the colour slowly across it. */
 function painted(p: Picture, box: Box): Box {
-  const x = Math.floor((box[0] + box[2]) / 2), y = Math.floor((box[1] + box[3]) / 2), pink = (u: number, v: number): boolean => { const i = (v * p.w + u) * p.n; return u >= 0 && v >= 0 && u < p.w && v < p.h && p.px[i]! > 170 && p.px[i + 1]! < 90 && p.px[i + 2]! > 170; };
-  if (!pink(x, y)) return box; let l = x, r = x, t = y, b = y; while (pink(l - 1, y)) l--; while (pink(r + 1, y)) r++; while (pink(x, t - 1)) t--; while (pink(x, b + 1)) b++;
-  const found: Box = [l, t, r + 1, b + 1]; return found.every((v, i) => Math.abs(v - box[i]!) <= 2) ? found : box;
+  const x = Math.floor((box[0] + box[2]) / 2), y = Math.floor((box[1] + box[3]) / 2), walk = (across: number, down: number): number => {
+    let u = x, v = y; for (;;) { const i = (v * p.w + u) * p.n, j = ((v + down) * p.w + u + across) * p.n; if (u + across < 0 || v + down < 0 || u + across >= p.w || v + down >= p.h || [0, 1, 2].some(k => Math.abs(p.px[i + k]! - p.px[j + k]!) > 8)) return across ? u : v; u += across; v += down; }
+  };
+  const found: Box = [walk(-1, 0), walk(0, -1), walk(1, 0) + 1, walk(0, 1) + 1]; return found.every((v, i) => Math.abs(v - box[i]!) <= 2) ? found : box;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
@@ -199,10 +246,13 @@ async function serve(from: string): Promise<{ address: string; close(): void }> 
   return { address: `http://127.0.0.1:${(server.address() as { port: number }).port}/`, close: () => { server.close(); server.closeAllConnections(); } };
 }
 
+/** A pass the page takes for one of every plan. No server would: it is signed by nobody. */
+const MEMBER = `try { const until = Date.now() + 864e5, pass = 'v1.' + btoa(JSON.stringify({ sub: 'check', exp: until, ent: 100 })).replaceAll('=', '') + '.x'; if (!localStorage['lmf.plus']) localStorage['lmf.plus'] = JSON.stringify({ v: 1, key: 'x'.repeat(24), pass, until }); } catch { /* the empty page before it */ }`;
+
 /** The page in a Chrome of its own, whose screen really has this scale; it reaches nothing but the page's own address. */
-async function open(address: string, scale: number, phone: boolean) {
+async function open(address: string, scale: number, { held, width: wide = 1716, member = false }: Visit) {
   const chrome = CHROMES.find(c => c && fs.existsSync(c)); if (!chrome) throw new Error('no Chrome here (CHROME_PATH names one)');
-  const [width, height] = phone ? [412, 880] : [1716, 1030], profile = fs.mkdtempSync(path.join(os.tmpdir(), 'buttons-check-'));
+  const [width, height] = held ? HELD[held] : [wide, 1030], profile = fs.mkdtempSync(path.join(os.tmpdir(), 'buttons-check-'));
   const program = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-lcd-text',
     `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`, `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(address).hostname}`, ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   process.once('exit', () => { program.kill(); });
@@ -216,9 +266,9 @@ async function open(address: string, scale: number, phone: boolean) {
     socket.onclose = () => { for (const w of waiting.values()) w.fail(new Error('Chrome has gone')); };
     const send = <T,>(method: string, params: object = {}): Promise<T> => new Promise((done, fail) => { waiting.set(++last, { done: done as (v: unknown) => void, fail }); socket.send(JSON.stringify({ id: last, method, params })); });
     const run = async <T,>(code: string): Promise<T> => { const r = await send<{ result: { value: T }; exceptionDetails?: { text: string; exception?: { description?: string } } }>('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0]); return r.result.value; };
-    if (phone) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
+    if (held) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: true, screenOrientation: width > height ? { type: 'landscapePrimary', angle: 90 } : { type: 'portraitPrimary', angle: 0 } }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); }
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await send('Page.enable'); await send('Page.navigate', { url: `${address}?tour=0&persist=0&source=browser` });
+    await send('Page.enable'); if (member) await send('Page.addScriptToEvaluateOnNewDocument', { source: MEMBER }); await send('Page.navigate', { url: `${address}?tour=0&persist=0&source=browser` });
     for (let i = 0; ; i++) { if (await run<boolean>('!!window.__hlm?.store && !!document.querySelector("button")').catch(() => false)) break; if (i > 400) throw new Error('the page does not start'); await sleep(150); }
     if (Math.abs(await run<number>('devicePixelRatio') - scale) > .01) throw new Error('this Chrome does not take the scale');
     const kept = (asks: string): string => JSON.stringify(KEPT.filter(k => k.asks === asks).map(k => k.button).join(', ')); await sleep(900); await run(`(${String(inPage)})(${kept('none')}, ${kept('height')})`);
@@ -235,13 +285,13 @@ async function open(address: string, scale: number, phone: boolean) {
 }
 
 const told = (b: Button, off: Off, scale: number): string => {
-  if (!off) return b.alone ? 'it shows nothing' : ''; const say = (n: number, one: string, other: string): string => Math.abs(n) > near(b.alone, scale) ? `${Math.abs(n).toFixed(1)} screen pixels ${n > 0 ? one : other}` : '';
-  const parts = [b.alone ? say(off[0], 'right', 'left') : '', say(off[1] - b.low, 'low', 'high')].filter(Boolean); return parts.length ? `its drawing is ${parts.join(' and ')}` : '';
+  if (!off) return b.asks === 'both' ? 'it shows nothing' : ''; const say = (n: number, one: string, other: string): string => Math.abs(n) > near(b.asks === 'both', scale) ? `${Math.abs(n).toFixed(1)} screen pixels ${n > 0 ? one : other}` : '';
+  const parts = [b.asks === 'down' ? '' : say(off[0] - b.aside, 'right', 'left'), b.asks === 'across' ? '' : say(off[1] - b.low, 'low', 'high')].filter(Boolean); return parts.length ? `its drawing is ${parts.join(' and ')}` : '';
 };
 /** `hidden`: buttons seen but never measured, out of the window's edge or under something else. */
 interface Found { looked: number; hidden: number; faults: { place: string; button: string; wrong: string; measured: boolean }[]; missed: string[]; /** The pixels of the planted buttons say what they should. */ proven?: boolean }
 async function visit(v: Visit, address: string, asked: number | undefined, styled: string): Promise<Found> {
-  const scale = asked ?? (v.phone ? 3 : 1.5), page = await open(address, scale, !!v.phone), found: Found = { looked: 0, hidden: 0, faults: [], missed: [] }, seen = new Set<string>(), pressed = new Set<string>(), hidden = new Set<string>();
+  const scale = asked ?? (v.held ? HELD[v.held][2] : 1.5), page = await open(address, scale, v), found: Found = { looked: 0, hidden: 0, faults: [], missed: [] }, seen = new Set<string>(), pressed = new Set<string>(), hidden = new Set<string>();
   const judge = async (place: string, all: readonly Button[]): Promise<void> => {
     for (const b of all) if (!b.clear) hidden.add(b.kind);
     const now = all.filter(b => !seen.has(b.kind) && (b.clear || b.wrong)); if (!now.length) return; const clear = now.filter(b => b.clear), wrong = new Map(now.map(b => [b.kind, b.wrong]));
@@ -276,11 +326,12 @@ async function main(args: readonly string[]): Promise<void> {
     const scale = value('--scale'), styled = value('--design') || value('--theme') ? JSON.stringify({ design: value('--design'), theme: value('--theme') }) : '', told = await visit(one, from, scale ? Number(scale) : undefined, styled).catch((error: unknown): string => error instanceof Error ? error.message : String(error));
     process.send!(told, () => { process.disconnect(); }); return;
   }
+  if (!process.env.CI) os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); // Somebody works at this computer: Chrome and the visits take it over.
   // Each visit in a program of its own: to read a picture takes a tenth of a second, in which the others would stand still.
   const site = await serve(from), left = VISITS.filter(v => !only || v.name.includes(only)), all: Found[] = [], began = Date.now(), at = (): number => Math.round((Date.now() - began) / 1000), kept = args.filter((a, i) => (a.startsWith('--') ? a : args[i - 1] ?? '').startsWith('--') && ![a, args[i - 1]].includes('--only'));
   const visitApart = (v: Visit): Promise<Found | string> => new Promise(done => { const program = fork(process.argv[1]!, [site.address, '--visit', v.name, ...kept]); let told: Found | string = 'its program stopped'; program.on('message', m => { told = m as Found | string; }); program.on('exit', () => { done(told); }); });
   try {
-    await Promise.all(Array.from({ length: Math.min(6, Math.max(4, os.availableParallelism() >> 1)) }, async () => { for (let v = left.shift(); v; v = left.shift()) {
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let v = left.shift(); v; v = left.shift()) {
       const f = at() > LONG ? `${at()} seconds have gone` : await visitApart(v); if (typeof f === 'string') { console.log(`::warning::Buttons: ${v.name} was not looked at (${f})`); continue; } all.push(f); console.log(`${v.name}: ${f.looked} buttons with a drawing, ${f.faults.length} wrong${f.hidden ? `, ${f.hidden} more out of sight and not measured` : ''} (${at()} s)`);
     } }));
   } finally { site.close(); }
