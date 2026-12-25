@@ -80,8 +80,9 @@
 /* The Compass: the same window with its seven zones for a scale, over the reading, as tall as the deck's two rows; and Horizon beside it, with its range of the year ahead. */
 :is(.deck-mc-compass, .deck-mc-horizon) > .deck-row { flex: 1 1 auto; align-items: stretch; }
 :is(.deck-mc-compass, .deck-mc-horizon) .split { display: flex; align-items: stretch; } .toolbar :is(.deck-mc-compass, .deck-mc-horizon) .split > .split-cfg { height: auto; }
-/* The lamp stands beside the reading, under the window, which has the key's whole width. */
+/* The lamp stands beside the reading, under the window, which has the key's whole width: no lamp's own rule may keep room for it on the left. */
 .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
+:root:not([data-bar="compact"]) .toolbar.cockpit.mc-bar .led-btn:is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; }
 :root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all)::before { translate: 0 12px; } :is(.mc-compass, .mc-horizon, .mc-hz-draw).locked::before { display: none; }
 .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
 :is(.mc-compass, .mc-horizon) > .plus-tag { margin-left: 0; } :is(.mc-compass, .mc-horizon) > [hidden] { display: none; }
@@ -108,7 +109,7 @@ html[data-bar="compact"] .mc-hz-pair > .mc-hz-draw { display: inline-flex; align
 :root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 16px; }
 /* On a phone the lamp is at the left again. All signals have no name there: beside their figure the word for the end of the scale it is at says what it is of. */
 .mc-word { display: none; }
-html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
+html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon).locked { padding: 0 10px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }
 html[data-bar="compact"] .mc-all > b { min-width: 2ch; text-align: right; } html[data-bar="compact"] .mc-word { display: inline-grid; font-size: 12px; font-weight: 600; }
 .mc-word > i { grid-area: 1 / 1; font-style: normal; visibility: hidden; } .mc-word[data-end="low"] > .low { visibility: visible; color: var(--bid-ink, var(--bid)); } .mc-word[data-end="high"] > .high { visibility: visible; color: var(--ask-ink, var(--ask)); }
 html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-cname { display: inline; } html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 0; }

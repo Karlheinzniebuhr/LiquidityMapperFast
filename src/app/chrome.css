@@ -774,7 +774,7 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"][data-layout^="phone"] .pane-head:not(.tuned) > strong + button.help { margin-left: auto; }
 :root[data-frame="bevel"][data-layout^="phone"] .pane.bars .pane-head:not(.tuned) > strong + button.help { margin-left: 0; }
 /* A lamp is a check box of 20 px on a phone, its check drawn at twice the size; so are the plain check boxes. */
-:root[data-frame="bevel"] .sheet .led-btn { padding-left: 40px; }
+:root[data-frame="bevel"] .sheet .led-btn { padding-inline: 40px; }
 :root[data-frame="bevel"] .sheet .led-btn::before { left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; }
 :root[data-frame="bevel"] .sheet .led-btn[data-state="on"]::before,
 :root[data-frame="bevel"] .sheet .led-btn[data-state="on"][data-note]::before,
