@@ -17,7 +17,7 @@
  * none of this: look at a screen set to 125 or 150 %, or start Chrome with --force-device-scale-factor=1.5.
  */
 :root {
-  --lone-cross-7: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-2.09-2.09 2.09 2.09M2.09-2.09-2.09 2.09' fill='none' stroke='black' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E%3C/svg%3E");
+  --lone-cross-7: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-2.47-2.47 2.47 2.47M2.47-2.47-2.47 2.47' fill='none' stroke='black' stroke-width='.82'/%3E%3C/svg%3E%3C/svg%3E");
   --lone-cross-8: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-2.83-2.83 2.83 2.83M2.83-2.83-2.83 2.83' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E%3C/svg%3E");
   --lone-cross-9: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-3.18-3.18 3.18 3.18M3.18-3.18-3.18 3.18' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E%3C/svg%3E");
   --lone-cross-10: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg x='50%25' y='50%25' overflow='visible'%3E%3Cpath d='M-3.54-3.54 3.54 3.54M3.54-3.54-3.54 3.54' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E%3C/svg%3E");
