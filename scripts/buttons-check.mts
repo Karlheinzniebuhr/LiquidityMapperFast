@@ -17,8 +17,8 @@ import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { DESIGN_IDS } from '../src/app/look.ts';
 
-/** Screen pixels a drawing may be off the middle of its button: one laid by hand is off by a half or more wherever it is off at all. Beside words twice that: their line stands on whole pixels too. */
-const near = (alone: boolean, scale: number): number => Math.max(.4, scale / 4) * (alone ? 1 : 2);
+/** Screen pixels a drawing may be off the middle of its button: one laid by hand is off by a half or more wherever it is off at all. Beside words twice that: their line stands on whole pixels too. At 100 % a half, since a faint last row of a drawing is not counted. */
+const near = (alone: boolean, scale: number): number => Math.max(scale < 1.25 ? .5 : .4, scale / 4) * (alone ? 1 : 2);
 
 /** Seconds after which no further visit starts: a slow machine says what it left out, and passes. */
 const LONG = 240;
