@@ -42,10 +42,7 @@ html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head.ph-row > .ph-key
 
 /* The Depth pane's lens: over the plot on a desktop, a key of the row here, its glass filled while it is on. */
 html[data-layout^="phone"] .pane.phoned > .depth-lens { display: none; }
-.ph-lens svg { width: 20px; height: 20px; overflow: visible; }
-.ph-lens :is(.lens-ring, .lens-handle) { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.ph-lens .lens-glass { fill: transparent; } .ph-lens.on .lens-glass { fill: color-mix(in srgb, currentColor 30%, transparent); }
-.ph-lens .lens-glint { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; opacity: 0; } .ph-lens.on .lens-glint { opacity: .9; }
+.ph-lens { --lone: var(--lone-lens-20); } .ph-lens.on { --lone: var(--lone-lens-on-20); }
 
 /* ---- one of two or three ------------------------------------------------------------------------------------------------------------------- */
 :is(.ph-row, .ph-drawer) .ph-slot { position: relative; flex: none; display: flex; box-sizing: border-box; height: 40px; border-radius: var(--radius); background: var(--well, var(--bg)); }

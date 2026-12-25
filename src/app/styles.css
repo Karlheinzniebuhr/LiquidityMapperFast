@@ -69,33 +69,34 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-row {
   display: none;
 }
+/* The key stands upright under the deck's title (Karl, 2026-12-24): lamp, how many are on, caret, one above the other, as tall as the other decks' two
+   rows and no wider than the title. No word is on it and none is turned, so every language reads as it does along the rest of the bar. */
 .toolbar.cockpit .deck > .deck-collapse-btn {
   display: none;
+  flex: 1 1 46px;
+  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  white-space: nowrap;
+  gap: 0;
+  min-width: 34px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 4px 5px;
   font-variant-numeric: tabular-nums;
 }
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack {
-  display: inline-grid;
-  align-items: center;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-stack > span {
-  grid-area: 1 / 1;
-}
-.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-sizer {
-  visibility: hidden;
-  pointer-events: none;
-}
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn { padding: 6px 4px 5px; }
+:root .toolbar.cockpit .deck > .deck-collapse-btn.led-btn::before { position: static; flex: none; margin: 0; transform: none; }
+.toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-label { font-size: 13px; font-weight: 650; line-height: 14px; }
+.toolbar.cockpit .deck > .deck-collapse-btn[data-state="off"] .deck-collapse-label { font-weight: 500; opacity: .7; }
 .toolbar.cockpit:not(.fitting) .deck.deck-collapsed > .deck-collapse-btn,
 .toolbar.cockpit.fitting.fitting-collapsed .deck[data-collapsible="1"] > .deck-collapse-btn {
   display: inline-flex;
 }
+/* As wide as the key: a mark over or under words has its middle across, as one beside them has its middle up and down (lone-marks.css). */
 .toolbar.cockpit .deck > .deck-collapse-btn .deck-collapse-caret {
   flex: none;
   align-self: stretch;
-  width: 9px;
+  height: 9px;
   opacity: .72;
   background: currentColor;
   -webkit-mask: var(--lone-caret-9) center / 100% 100% no-repeat;
@@ -405,9 +406,9 @@ html[data-vertical="down"] .edge-tab span { letter-spacing: 1px; padding: 0 1px;
 .edge-tab:hover, .edge-tab:focus-visible { color: var(--text); border-color: var(--edge); background: color-mix(in srgb, var(--ui) 14%, var(--panel)); }
 /* A pane folded to leave the map room (layout.ts `chooseFold`), not closed: its tab in the accent, dashed, so it reads as put aside for space. */
 .edge-tab.folded { color: var(--ui); border: 1px dashed color-mix(in srgb, var(--ui) 55%, transparent); }
-.edge-chev { flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; }
-.flow-col .edge-chev { transform: rotate(-45deg); }
-.side-col .edge-chev { transform: rotate(135deg); }
+/* As wide as the tab, over the pane's name (lone-marks.css). */
+.edge-chev { flex: none; align-self: stretch; height: 9px; margin: -1.5px 0; background: currentColor; -webkit-mask: var(--lone-caret-right-14) center / 100% 100% no-repeat; mask: var(--lone-caret-right-14) center / 100% 100% no-repeat; }
+.side-col .edge-chev { -webkit-mask-image: var(--lone-caret-left-14); mask-image: var(--lone-caret-left-14); }
 html[data-layout^="phone"] .edge-rail { display: none !important; }
 /* The menu and the close button at the end of a pane's header (layout.ts #mover): the header keeps room for them, and its first row ends where they begin. */
 html[data-layout="desktop"] .pane-head.has-tools { position: relative; padding-right: 54px; touch-action: none; }
@@ -622,7 +623,7 @@ html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; ove
 .tls-btn { padding: 0 6px; font-size: 10.5px; line-height: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
 .tls-btn:hover { color: var(--text); }
 .tls-sound.active { color: var(--ui); border-color: var(--ui); background: color-mix(in srgb, var(--ui) 12%, transparent); }
-.tls-close { box-sizing: border-box; width: 21px; height: 20px; padding: 0; border-color: transparent; --lone: var(--lone-cross-8); }
+.tls-close { box-sizing: border-box; width: 21px; height: 20px; padding: 0; border-color: transparent; --lone: var(--lone-cross-7); }
 .tls-list { display: flex; flex-direction: column; }
 .tls-empty { padding: 6px 8px; color: var(--muted); text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
 .tls-row { display: grid; grid-template-columns: auto 14px 10px auto minmax(18px, 1fr) auto auto; align-items: center; gap: 5px; padding: 3px 8px 3px 6px; border-left: 3px solid transparent; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; cursor: pointer; }
@@ -826,6 +827,11 @@ pre.fatal { position: fixed; inset: 20px; color: var(--ask); white-space: pre-wr
 .panel.arrive { animation: panel-arrive 1.1s ease-out 1; }
 @keyframes panel-arrive { 0%, 50% { outline: 2px solid var(--ui); outline-offset: 0; } 25%, 75% { outline: 2px solid transparent; outline-offset: 4px; } 100% { outline: 2px solid transparent; outline-offset: 0; } }
 @media (prefers-reduced-motion: reduce) { .panel.arrive { animation: none; } }
+/* So does what a row of the Plus window opened on a phone, wherever on the page it is (plus/ring.ts). */
+.here-ring { position: fixed; z-index: 58; box-sizing: border-box; border: 2px solid var(--ui); border-radius: 8px; box-shadow: 0 0 0 1px var(--bg), 0 0 14px 2px color-mix(in srgb, var(--ui) 60%, transparent), inset 0 0 14px color-mix(in srgb, var(--ui) 34%, transparent); pointer-events: none; animation: here-ring 2.8s ease-out both; }
+@keyframes here-ring { 0% { opacity: 0; scale: 1.12; } 12% { opacity: 1; scale: 1; } 34% { opacity: 0.25; } 48%, 78% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .here-ring { animation-name: here-ring-still; } }
+@keyframes here-ring-still { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .panel-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 8px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; cursor: grab; user-select: none; touch-action: none; }
 .panel-head button { cursor: pointer; }
 /* A body whose words come and go under a button of its own keeps the scroll bar's room, so the bar's coming moves nothing sideways (range/tool.ts). */
@@ -874,11 +880,23 @@ dialog.coins p { margin: 4px 0; max-width: 46ch; }
 .hovercard .hc-row { display: flex; justify-content: space-between; gap: 14px; }
 .hovercard .hc-label { color: var(--muted); }
 /* A labelled line that may wrap: its text stays beside the label where it fits, and goes under it, wrapped, where it does not. */
-.hovercard .hc-row.hc-wrap { flex-wrap: wrap; }
+.hovercard .hc-row.hc-wrap { flex-wrap: wrap; row-gap: 0; }
 .hovercard .hc-row.hc-wrap .hc-value { white-space: normal; flex: 0 1 auto; margin-left: auto; text-align: left; font-family: inherit; }
 .hovercard .hc-value { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: right; white-space: nowrap; }
 .hovercard .bold { font-weight: 600; }
 .hovercard .rule { margin-top: 3px; padding-top: 4px; border-top: 1px solid var(--line); }
+/* The colour of what a line of the card is about, and a small chart of lengths: a bar a row on one scale, the first one strong; what came after the day pointed at is
+   outlined, and a hairline from its end runs through the bars under it (infobox.ts `ink`, `bar`). */
+.hovercard .hc-ink { display: inline-block; width: 10px; height: 3px; margin-right: 6px; vertical-align: 3px; }
+.hovercard .bold .hc-label:has(.hc-ink) { color: var(--text); }
+.hovercard .hc-bar { display: flex; align-items: stretch; gap: 8px; height: 11px; font-size: 10px; line-height: 11px; } .hovercard .hc-bar.bold { height: 15px; margin-top: 3px; font-size: 11px; line-height: 15px; }
+.hovercard .hc-bar .hc-label { flex: none; min-width: 27px; } .hovercard .hc-bar.bold .hc-label { color: var(--text); }
+.hovercard .hc-track { position: relative; flex: none; width: 150px; margin-right: 32px; }
+.hovercard .hc-track > i { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; min-width: 1.5px; color: var(--muted); } .hovercard .hc-bar.bold .hc-track > i { top: 2.5px; bottom: 2.5px; }
+.hovercard .hc-track > .hc-fill { background: currentColor; opacity: .6; } .hovercard .hc-bar.bold .hc-fill { opacity: 1; } .hovercard .hc-bar.bold .hc-fill.dim { opacity: .45; }
+.hovercard .hc-track > .hc-rest { border: 1px dashed currentColor; border-left: 0; }
+.hovercard .hc-track > .hc-at, .hovercard .hc-bar.bold .hc-track > .hc-at { top: 0; bottom: 0; min-width: 0; border-left: 1px dotted var(--text); opacity: .75; }
+.hovercard .hc-num { position: absolute; top: 0; margin-left: 5px; white-space: nowrap; }
 .hovercard .c-above { color: var(--ask); } .hovercard .c-below { color: var(--bid); } .hovercard .c-buy { color: var(--candle-up); } .hovercard .c-sell { color: var(--candle-down); } .hovercard .c-muted { color: var(--muted); }
 .hovercard .c-above .hc-label, .hovercard .c-below .hc-label, .hovercard .c-buy .hc-label, .hovercard .c-sell .hc-label, .hovercard .c-muted .hc-label { color: var(--muted); }
 .tip { position: fixed; inset: auto; margin: 0; max-width: 300px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--text); color: var(--bg); font-size: 11.5px; line-height: 1.4; box-shadow: 3px 3px 0 var(--shadow); white-space: pre-line; pointer-events: none; opacity: 0; transition: opacity .12s ease-out; z-index: 200; }
@@ -1107,8 +1125,11 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind[hidden] { display: none; }
 .pane.heat .liq-kind::after { content: ""; position: absolute; right: 8px; top: 0; bottom: 0; width: 9px; background: currentColor; -webkit-mask: var(--lone-chevron-9) center / 100% 100% no-repeat; mask: var(--lone-chevron-9) center / 100% 100% no-repeat; }
 .pane.heat .liq-kind.locked { padding-left: 24px; }
-/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. */
-.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { background-color: var(--face); left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px; }
+/* A phone's, under the map's legend (heat-pane.ts `#placeLiqPhone`): a finger's height. The map shows through it, as through the map's buttons on a
+   desktop: it has no ground of its own, and a halo in the map's colour keeps its words and marks readable over the brightest of the heat. */
+.pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px;
+  text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel); }
+.pane.heat .liq-kind.liq-phone::before, .pane.heat .liq-kind.liq-phone::after { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 2px var(--panel)); }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; }
@@ -1143,11 +1164,16 @@ button.author-link.plus-tile { align-items: flex-start; height: auto; background
 .pp-status.ok .pp-mark { color: var(--ui); }
 /* What a member has, a line each; and Remove, last and quiet. */
 .pp-body .pt-status.ok { font-weight: 650; }
-.pp-list { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 4px; padding: 0 0 0 23px; list-style: none; }
+.pp-list { display: flex; flex-direction: column; margin: -2px 0 4px; }
+/* Each view's own under its name, with the view knob turned there (plus/where.ts). */
+.pp-in { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.pp-in:first-child { margin-top: 0; }
+.pp-in-mark { flex: none; display: block; width: 23px; height: 18px; } .pp-in-mark svg { display: block; width: 100%; height: 100%; }
+.pp-rows { display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0 0 0 29px; list-style: none; }
 /* On a phone each line opens its feature (plus/panel.ts `plusDoors`). */
-.pp-list.pp-doors { gap: 0; margin: 0; padding: 0; }
+.pp-rows.pp-doors { gap: 0; padding: 0; }
 .pp-door { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 46px; padding: 0 12px; text-align: left; }
-.pp-list.pp-doors > li + li { margin-top: 8px; }
+.pp-rows.pp-doors > li + li { margin-top: 8px; }
 .pp-quiet { justify-content: center; }
 .pp-body .pp-quiet > .pp-small { border-color: transparent; border-image: none; background: none !important; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .pp-body .pp-quiet > .pp-small:hover { color: var(--text); }
@@ -1314,6 +1340,7 @@ button.install[hidden] { display: none; }
 button.help { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 3px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 10px/14px ui-sans-serif, system-ui, sans-serif; text-align: center; vertical-align: middle; flex: 0 0 auto; }
 button.help:hover, button.help.open { color: var(--bg); background: var(--text); border-color: var(--text); }
 ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.share-sign { height: 1.25em; margin: 0 1px; vertical-align: -.22em; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .help-body .lead { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; }
 .help-body .more { margin-top: 10px; align-self: flex-start; }
 /* A "?" inside a panel opens its explanation there, at the top of the body, edge to edge, and scrolls with it (help.ts). */
@@ -1390,7 +1417,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .panel .liq-add > .liq-pic { display: grid; place-items: center; font-size: 22px; font-weight: 400; color: var(--muted); }
 .panel .liq-add:hover > .liq-pic { color: var(--text); }
 .panel .liq-saved { position: relative; display: grid; min-width: 0; }
-.panel .liq-look-x { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: none; color: var(--muted); cursor: pointer; --lone: var(--lone-cross-8); }
+.panel .liq-look-x { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: none; color: var(--muted); cursor: pointer; --lone: var(--lone-cross-7); }
 .panel .liq-look-x:hover { color: var(--text); border-color: var(--muted); }
 /* Two lines kept for the line under the looks, so the sliders below stay where they are when it changes, a drag of Contrast included. */
 .panel .liq-look-line { min-height: calc(2 * 1.4em); }
@@ -1507,9 +1534,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .session-row.vwap-anchor .session-remove { margin-left: auto; }
 .session-dash { color: var(--muted); }
 .session-weekdays { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); white-space: nowrap; }
-.session-remove { position: relative; width: 24px; height: 24px; padding: 0; }
-.session-remove::before, .session-remove::after { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; margin-top: -1px; background: currentColor; transform: rotate(45deg); }
-.session-remove::after { transform: rotate(-45deg); }
+.session-remove { width: 24px; height: 24px; padding: 0; --lone: var(--lone-remove-11); }
 .session-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 /* The Range panel (range/tool.ts): the selection, then one line per figure. Buy and sell are the bid and ask colours of the theme. */
 .panel-tools .spacer { flex: 1; min-width: 0; }
@@ -1710,8 +1735,7 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .line-swatch::-webkit-color-swatch { border: none; border-radius: 50%; }
 .line-swatch::-moz-color-swatch { border: none; border-radius: 50%; }
 .line-swatch:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
-.line-swatch-reset { flex: 0 0 auto; width: 20px; height: 20px; min-width: 0; padding: 0; font-size: 13px; line-height: 1; }
-.line-swatch-reset::before { content: "↺"; }
+.line-swatch-reset { flex: 0 0 auto; width: 20px; height: 20px; min-width: 0; padding: 0; --lone: var(--lone-reset-12); }
 .swatch-pair { display: inline-flex; align-items: center; gap: 4px; }
 .session-row .row-tools { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 /* The Volume profile's colours: each named, its swatch and, while it has its own, the way back, the three apart from each other. */
@@ -1815,10 +1839,11 @@ html[data-frame="textmode"] .toolbar.cockpit .split > .split-cfg { width: 14px; 
 .toolbar .heat-split > .scale { flex: 1 1 auto; width: auto; min-width: 120px; }
 .toolbar .heat-split > .split-cfg { margin-left: 0; border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
 /* The Liquidations key's lock (toolbar.ts `#liqLock`): beside the key, open while the colours follow the view, shut and lit while held. */
-.toolbar .heat-split > .liq-lock { flex: none; width: 22px; padding: 0; --lone: var(--lone-ajar-14); }
+.toolbar .heat-split > .liq-lock { flex: none; width: 22px; padding: 0; }
 .toolbar .heat-split > .liq-lock[hidden] { display: none; }
 .toolbar .heat-split > .liq-lock[aria-pressed="true"] { background: var(--ui); border-color: var(--ui); color: var(--on-ui, #fff); }
-.toolbar .heat-split > .liq-lock[aria-pressed="true"] { --lone: var(--lone-shut-14); }
+/* Its drawing goes with it into the pop-up of a folded group. */
+button.liq-lock { --lone: var(--lone-ajar-14); } button.liq-lock[aria-pressed="true"] { --lone: var(--lone-shut-14); }
 .toolbar.cockpit .heat-split > .liq-lock { width: 16px; --lone: var(--lone-ajar-11); }
 .toolbar.cockpit .heat-split > .liq-lock[aria-pressed="true"] { --lone: var(--lone-shut-11); }
 .led-btn { position: relative; padding-left: 22px; }
@@ -1872,7 +1897,7 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .notify-topic { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .panel .notify-topic code { flex: 1 1 auto; padding: 4px 6px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 7%, transparent); font-size: 12px; user-select: all; overflow-wrap: anywhere; }
 .panel .notify-link { align-self: center; font-size: 12px; }
-.panel .notify-bell-off { align-self: stretch; width: 26px; padding: 0; --lone: var(--lone-cross-8); }
+.panel .notify-bell-off { align-self: stretch; width: 26px; padding: 0; --lone: var(--lone-cross-7); }
 .panel .notify-bell { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 3px 0; }
 .panel .notify-bell-name { font-size: 12px; overflow-wrap: anywhere; }
 .panel .notify-bell-name.muted { color: var(--muted); }
@@ -1880,6 +1905,8 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .panel .notify-ok { color: var(--text); }
 .panel .notify-warn { color: var(--caution); }
 .sound-state { font-size: 11px; color: var(--muted); }
+.panel .notify-state[data-state="on"] { color: var(--bid); }
+.panel .notify-state[data-state="locked"] { color: var(--caution); }
 .sound-state[data-state="on"] { color: var(--bid); }
 .sound-state[data-state="locked"] { color: var(--caution); }
 .panel .tier-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px var(--row-out, 8px) 6px 8px; margin: 0 calc(-1 * var(--row-out, 8px)) 0 -8px; border-radius: var(--radius); }
@@ -1979,7 +2006,7 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .script-row-tool > button { position: relative; width: 18px; height: 16px; min-height: 0; padding: 0; font-size: 13px; line-height: 14px; opacity: .6; }
 .script-row-tool > button:hover, .script-row-tool > button:focus-visible { opacity: 1; }
 .script-row-open { --lone: var(--lone-settings-10); }
-.script-row-off { --lone: var(--lone-cross-8); }
+.script-row-off { --lone: var(--lone-cross-7); }
 /* Hide or show: an open eye while the script draws, a struck one while it is hidden (it still runs). */
 .script-row-hide { --lone: var(--lone-eye-12); }
 .script-row-hide[data-hidden="true"] { --lone: var(--lone-eye-off-12); }
@@ -2127,7 +2154,7 @@ html:is([data-layout^="phone"], [data-bar="compact"]) .pane.heat:has(> .map-heat
 .pane .lens-btn { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px 0 4px; border: 0; border-radius: var(--radius);
   background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .pane .lens-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
-.pane .lens-btn svg { width: 15px; height: 15px; overflow: visible; transition: filter .25s ease; }
+.pane .lens-btn svg { flex: none; align-self: stretch; width: 15px; height: auto; overflow: visible; transition: filter .25s ease; }
 .pane .lens-btn .lens-ring { fill: none; stroke: currentColor; stroke-width: 1.6; transition: stroke .25s ease; }
 .pane .lens-btn .lens-handle { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .pane .lens-btn .lens-glass { fill: transparent; transition: fill .25s ease; }
@@ -2210,7 +2237,7 @@ html[data-bar="compact"] :is(.bar-customize-btn, .offbar-btn) { display: none; }
 .toolbar.cockpit.bar-editing .deck > legend.bar-ed-legend { display: inline-flex; align-items: center; gap: 3px; cursor: grab; user-select: none; }
 .toolbar.cockpit.bar-editing .bar-ed-grip-dots { opacity: .65; font-size: 10px; letter-spacing: -1px; }
 .toolbar.cockpit.bar-editing .bar-ed-mini { box-sizing: border-box; width: 16px; height: 15px; padding: 0; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
-.bar-ed-left { --lone: var(--lone-left-9); } .bar-ed-right { --lone: var(--lone-right-9); } .bar-ed-pen { --lone: var(--lone-pen-10); } .bar-ed-del { --lone: var(--lone-cross-8); }
+.bar-ed-left { --lone: var(--lone-left-9); } .bar-ed-right { --lone: var(--lone-right-9); } .bar-ed-pen { --lone: var(--lone-pen-10); } .bar-ed-del { --lone: var(--lone-cross-7); }
 .toolbar.cockpit.bar-editing .bar-ed-mini:disabled { opacity: .35; cursor: default; }
 .toolbar.cockpit.bar-editing .bar-ed-mini.bar-ed-del:hover { border-color: var(--warn); color: var(--warn); }
 

@@ -139,8 +139,8 @@
 .lv-fold-name { font-size: 13px; font-weight: 600; line-height: 17px; }
 .lv-fold-sum { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; line-height: 15px; text-overflow: ellipsis; white-space: nowrap; }
 .lv-fold-mark { position: relative; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); }
-.lv-fold-mark::before { content: ''; position: absolute; left: 7px; top: 5px; width: 6px; height: 6px; border-right: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); transform: rotate(45deg); transition: transform 160ms ease, top 160ms ease; }
-.lv-fold.unfolded .lv-fold-mark::before { top: 8px; transform: rotate(-135deg); }
+.lv-fold-mark::before { content: ''; position: absolute; inset: 0; background: var(--text); -webkit-mask: var(--lone-chevron-16) center / 100% 100% no-repeat; mask: var(--lone-chevron-16) center / 100% 100% no-repeat; transition: transform 160ms ease; }
+.lv-fold.unfolded .lv-fold-mark::before { transform: rotate(180deg); }
 .lv-look-row { margin-top: 10px; }
 .lv-look-hint { min-height: 2.8em; }
 .lv-pic { display: grid; gap: 3px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 3%, var(--panel)); }

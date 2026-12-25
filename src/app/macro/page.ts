@@ -31,6 +31,7 @@ import { openMyData } from '../backup-panel.ts';
 import type { StudioView } from '../look-view.ts';
 import { MacroStudio } from './studio.ts';
 import { HereCard } from './here-card.ts';
+import { StreakCard } from './streak-card.ts';
 import { COMPASS, CompassView, type Members } from './compass-view.ts';
 import { CompassKey } from './compass-key.ts';
 import { openCompass } from './compass-card.ts';
@@ -112,7 +113,7 @@ export class MacroPage {
     this.#legend = new Legend(chart, {
       coin: () => this.#coin, title: () => this.#coin, about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ line: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, home: id => this.sendHome(id), reset: () => this.reset(), light: id => { chart.lit = id ? chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
-      asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY),
+      asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY), horizon: () => this.horizon.on, folds: () => { this.#say(); this.#place(); chart.invalidate(); },
     });
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall,
       dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }) });
@@ -137,6 +138,7 @@ export class MacroPage {
     chart.onPull = (key, by, done) => this.#pull(key, by, done); chart.onHome = key => { const id = this.#lineOwner.get(key); window.clearTimeout(this.#opening); closePanel(); if (id) this.sendHome(id); };
     chart.onBand = (lo, hi, done) => this.#survived.band(lo, hi, done);
     chart.onPrice = (p, y) => { this.#here.point(p, y); compass.suppose(p); };
+    const streaks = new StreakCard(chart.over); chart.onAsk = q => streaks.show(q);
     chart.onClick = (x, y, region) => { void this.#click(x, y, region); };
     window.addEventListener('keydown', e => { if (this.#shown && pressed(this, e)) e.preventDefault(); });
     this.settings.subscribe((_, changed) => this.#changed(changed));
@@ -176,6 +178,8 @@ export class MacroPage {
   get guestLine(): HTMLElement { return this.#legend.guest; }
   /** Horizon's row in it. */
   get horizonLine(): HTMLElement { return this.#legend.horizon; }
+  /** The Compass's card, from a message that was pressed (away/): over Bitcoin's days. Whether there is one to open. */
+  async openCompass(): Promise<boolean> { if (this.#coin !== 'BTC') await this.setCoin('BTC'); if (this.compass.state === 'locked') return false; this.about(COMPASS, this.#compassKey.button); return true; }
   /** The card of an indicator, of the Compass, or of all signals together. */
   about(id: string, at: HTMLElement): void { if (id === TOGETHER) openAll(this, at); else if (id === HORIZON) openHorizon(this.horizon, this, at); else if (id !== COMPASS) this.#cards.open(id, at); else if (this.compass.state !== 'locked') openCompass(this.compass, this, at); }
   #inks = new Map<string, Pair>();
@@ -242,6 +246,11 @@ export class MacroPage {
   // ---- showing and hiding ----------------------------------------------------------------------------------------------------------
 
   get shown(): boolean { return this.#shown; }
+  /** Where a strip, or Horizon's days to come, are on the screen; null while they are not. */
+  boxOf(id: string): { left: number; top: number; width: number; height: number } | null {
+    const { chart, days } = this, at = chart.root.getBoundingClientRect(), i = chart.strips.findIndex(s => s.id === id); if (i >= 0) return { left: at.left, top: at.top + chart.stripTop(i), width: chart.width, height: chart.stripTall(i) };
+    if (id !== 'horizon' || !this.horizon.drawn || !days.n) return null; const from = Math.max(0, chart.view.xOf(days.from + days.n * DAY, chart.plotW)); return { left: at.left + from, top: at.top, width: chart.plotW - from, height: chart.plotH };
+  }
   /** Whether the history is folded: there is no one stretch of time on the screen to go back to then. */
   get folded(): boolean { return this.#fold.by !== ''; }
   /** Show it: resolves once there is a history on the chart. */
@@ -379,7 +388,7 @@ export class MacroPage {
       if (!r && id === TOGETHER && this.maps) { const none = new Float64Array(n).fill(NaN); strips.push({ id, name: ALL_SIGNALS.name(), color: this.colorOf(ALL_SIGNALS), data: none, log: false, place: none, marks: [], since: 0, say: () => '', art: this.#allStrip }); }
       if (!r) continue;
       const by = this.by(id), home = this.home(id), color = this.colorOf(r.i), since = Math.max(0, r.since);
-      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, home, since, ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) });
+      if (r.i.over) r.made.lines.forEach((l, k) => { this.#lineOwner.set(l.key, id); lines.push({ id: l.key, name: l.name, ...(l.part ? { whole: `${r.made.lines[0]!.name}${l.name.startsWith('×') ? ' ' : ' · '}${l.name}` } : {}), color, width: k ? 1.1 : 1.8, dashed: !!l.dashed, data: (by === 1 ? l.data : times(l.data, by)).subarray(0, n), by, home, since, ...(k === 0 && r.made.bands ? { bands: r.made.bands } : {}) });
         if (home === 1 && by !== 1) ghosts.push({ id: l.key + GHOST, name: l.name, color, width: k ? 1.1 : 1.8, dashed: false, data: l.data.subarray(0, n), by: 1, home, since, ghost: true }); });
       else strips.push({ id, name: r.i.name(), color, data: r.made.read.subarray(0, n), log: !!r.i.log, place: r.place.subarray(0, n), marks: r.i.marks ?? [], since: Math.max(0, r.since), say: v => r.i.say(v), ...(id === TOGETHER ? { art: this.#allStrip } : {}) });
     }

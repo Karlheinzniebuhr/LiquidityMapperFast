@@ -60,24 +60,27 @@ const APART: readonly (readonly [selector: string, why: string])[] = [
 /** The rules of a stylesheet that lay a drawn mark in another way than as a picture as high as its button; `apart` is told of the ones left out. */
 function byHand(css: string, apart: (piece: string) => void = () => {}): string[] {
   return rules(css).filter(({ selector, body }) => {
-    const text = body.replace(/"[^"]*"/g, '""').replace(/\s+/g, ' '), shapes = [...text.matchAll(/(?<![-\w])(?:mask|mask-image|clip-path): ([^;]+)/g)].map(m => m[1]!.trim()).filter(v => !/^(?:none|inset|(?:repeating-)?(?:linear|radial)-gradient)/.test(v)), corner = /solid transparent/.test(text) && /(?<![-\w])width: 0;/.test(text);
-    if (!shapes.length && !corner) return false; const left = APART.find(([piece]) => selector.includes(piece)); if (left) { apart(left[0]); return false; }
+    const text = body.replace(/"[^"]*"/g, '""').replace(/\s+/g, ' '), shapes = [...text.matchAll(/(?<![-\w])(?:mask|mask-image|clip-path): ([^;]+)/g)].map(m => m[1]!.trim()).filter(v => !/^(?:none|inset|(?:repeating-)?(?:linear|radial)-gradient)/.test(v));
+    // A triangle made of borders, a corner turned by an eighth, a sign that is typed.
+    const clear = [...text.matchAll(/(?<![-\w])border(-\w+)?: [\d.]+px solid transparent/g)], made = clear.length > 1 || (clear.length === 1 && !clear[0]![1] && /(?<![-\w])width: 0;/.test(text)) || /rotate\(-?(?:45|135|225|315)deg\)/.test(text) || /(?<![-\w])content: (["'])[^"']*\p{S}[^"']*\1/u.test(body);
+    if (!shapes.length && !made) return false; const left = APART.find(([piece]) => selector.includes(piece)); if (left) { apart(left[0]); return false; }
     // A play mark cut out of a box as high as its button; a drawing as large as its box; another one named for a state.
     const drawn = shapes.every(v => /^polygon\(0 calc\(50% - ([\d.]+)px\), 100% 50%, 0 calc\(50% \+ \1px\)\)$/.test(v) || /^var\(--lone[\w-]*\)(?: center \/ 100% 100% no-repeat)?$/.test(v)), state = !/(?<![-\w])(?:mask|clip-path):/.test(text);
-    const high = state || /align-self: stretch|inset: 0|top: 0; bottom: 0|(?<![-\w])height: 100%/.test(text), small = /(?<![-\w])height: [\d.]+px|(?<![-\w])(?:top|left|right|bottom): (?:calc\()?50%|translate/.test(text);
-    return corner || !drawn || !high || small;
+    const high = state || /align-self: stretch|inset: 0|top: 0; bottom: 0|(?<![-\w])height: 100%/.test(text), small = (/(?<![-\w])height: [\d.]+px/.test(text) && /(?<![-\w])width: [\d.]+px/.test(text)) || /(?<![-\w])(?:top|left|right|bottom): (?:calc\()?50%|translate/.test(text);
+    return made || !drawn || !high || small;
   }).map(r => r.selector);
 }
-test('every mark beside words is as high as its button, and no stylesheet lays one by hand', () => {
+test('every mark beside words is as high as its button (over them as wide), and no stylesheet lays one by hand', () => {
   const left = new Set<string>(), wrong = sheets.flatMap(({ file, css }) => byHand(css, piece => { left.add(piece); }).map(selector => `${file} ${selector.slice(0, 160)}`));
   assert.deepEqual(wrong, [], 'draw it from lone-marks.css, whose head says how'); assert.deepEqual(APART.map(([piece]) => piece).filter(piece => !left.has(piece)), [], 'gone: take it off the list');
 });
 test('the ways it was done before are all found', () => {
   const ways = { half: 'position: absolute; top: 50%; left: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; mask: var(--lone-cross-9) center / 100% 100% no-repeat', moved: 'position: absolute; inset: 0; transform: translate(-50%, -50%); mask: var(--lone-cross-9) center / 100% 100% no-repeat',
     small: 'width: 11px; height: 11px; align-self: stretch; mask: var(--lone-eye-11) center / 100% 100% no-repeat', middle: 'width: 11px; align-self: center; mask: var(--lone-eye-11) center / 100% 100% no-repeat', own: 'align-self: stretch; mask: url("data:image/svg+xml,x") center / 100% 100% no-repeat',
-    corner: 'align-self: stretch; mask: var(--lone-eye-11) 0 0 / 100% 100% no-repeat', fitted: 'align-self: stretch; mask: var(--lone-eye-11) center / contain no-repeat', borders: 'width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor', cut: 'align-self: stretch; clip-path: polygon(0 0, 100% 50%, 0 100%)' };
+    corner: 'align-self: stretch; mask: var(--lone-eye-11) 0 0 / 100% 100% no-repeat', fitted: 'align-self: stretch; mask: var(--lone-eye-11) center / contain no-repeat', borders: 'width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor', wedge: 'border-left: 8px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent',
+    turned: 'width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg)', typed: 'content: "↺"', cut: 'align-self: stretch; clip-path: polygon(0 0, 100% 50%, 0 100%)' };
   assert.deepEqual(byHand(Object.entries(ways).map(([way, body]) => `.${way}::before { content: ""; ${body}; }`).join('\n')), Object.keys(ways).map(way => `.${way}::before`));
-  assert.deepEqual(byHand('.a::before { align-self: stretch; width: 9px; mask: var(--lone-eye-9) center / 100% 100% no-repeat; } .b.on::before { mask-image: var(--lone-eye-off-9); } .c { mask: linear-gradient(black, transparent); clip-path: inset(0 1px); }'), []);
+  assert.deepEqual(byHand('.a::before { align-self: stretch; width: 9px; mask: var(--lone-eye-9) center / 100% 100% no-repeat; } .b.on::before { mask-image: var(--lone-eye-off-9); } .over { align-self: stretch; height: 9px; mask: var(--lone-eye-9) center / 100% 100% no-repeat; } .c::before { content: " · "; } .d { border-left: 3px solid transparent; } .c { mask: linear-gradient(black, transparent); clip-path: inset(0 1px); }'), []);
 });
 test('no button types its mark', () => {
   // A letter stands where its font puts it: the crosses in the rows of a list were typed, 1.5 pixels low. (A help key keeps its "?", unseen, for the line it stands on.)
@@ -149,7 +152,7 @@ test('the box of a path is read right', () => {
 test('every drawing made in code is in the middle of its own field of 24', () => {
   /** Not by their box: a triangle's weight is left of its middle, and the magnet stands over a letter. */
   const BY_EYE = new Set(['<path fill="currentColor" stroke="none" d="M8 4.6l11 7.4-11 7.4z"/>']), MAGNET = /const GLYPHS[\s\S]*?\n {2}magnet: '([^']*)'/.exec(fs.readFileSync(path.join(app, 'draw/bar.ts'), 'utf8'))![1]!; BY_EYE.add(MAGNET);
-  const strings = ['draw/bar.ts', 'draw/kit/all.ts', ...files(path.join(app, 'draw/kit/tools'), '.ts').map(name), 'chart-type.ts', 'screenshot/editor.ts', 'macro/draw.ts', 'macro/draw-card.ts', 'macro/draw-fly.ts', 'macro/tour/strip.ts', 'dock.ts', 'ui/lone.ts']
+  const strings = ['draw/bar.ts', 'draw/kit/all.ts', ...files(path.join(app, 'draw/kit/tools'), '.ts').map(name), 'chart-type.ts', 'screenshot/editor.ts', 'macro/draw.ts', 'macro/draw-card.ts', 'macro/draw-fly.ts', 'macro/tour/strip.ts', 'macro/course/controls.ts', 'dock.ts', 'ui/lone.ts']
     .flatMap(f => [...fs.readFileSync(path.join(app, f), 'utf8').matchAll(/'(<(?:path|circle|rect)[^'\n]*>)'/g)].map(m => ({ from: f, paths: m[1]! })));
   const all = [...strings, ...ENTRIES.map(e => ({ from: `the tool ${e.id}`, paths: e.glyph }))], off: string[] = []; assert.ok(all.length > 160, `${all.length} drawings read`);
   for (const { from, paths } of all) {

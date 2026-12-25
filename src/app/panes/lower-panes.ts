@@ -790,7 +790,7 @@ export class DepthPane extends TimePane {
   }
   /** On a phone: the source is the row's slot, the lens a key beside it, and the settings are those of the source shown. */
   #phoneHead(name: string): PaneHead {
-    const lens = el('button', { type: 'button', class: 'ph-lens', ariaLabel: t('Lens'), onclick: () => this.#set({ lens: !this.#settings().lens }) }, lensIcon());
+    const lens = el('button', { type: 'button', class: 'ph-lens', ariaLabel: t('Lens'), onclick: () => this.#set({ lens: !this.#settings().lens }) });
     setTip(lens, t('Lens: the bands near the price drawn larger than the far ones, so a thin inner band has room. The table keeps the money.'));
     this.#lensKey = lens;
     const liq = (): boolean => this.setup.source() === 'liq';

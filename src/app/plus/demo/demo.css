@@ -51,7 +51,7 @@
 .pd .pd-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: var(--pd-target); margin: 0; padding: 0 12px 0 10px; border: 1px solid var(--edge); border-radius: var(--pd-r); background: var(--face); font-size: 13px; line-height: 1.2; white-space: nowrap; }
 .pd .pd-btn:hover { border-color: var(--text); }
 .pd .pd-btn:active { background: color-mix(in srgb, var(--text) 12%, var(--face)); }
-.pd-ic { flex: none; width: 16px; height: 16px; }
+.pd-ic { flex: none; align-self: stretch; width: 16px; height: auto; }
 .pd-scenes { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .pd button.pd-scene { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; min-height: var(--pd-target); margin: 0; padding: 6px 2px 2px; border: 0; border-image: none; border-radius: var(--pd-r); background: transparent; box-shadow: none; color: var(--muted); text-align: left; font-size: 12px; line-height: 1.2; }
 .pd button.pd-scene:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }

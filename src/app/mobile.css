@@ -422,6 +422,8 @@ html[data-bar="compact"] .panel .slider input { height: 30px; }
 html[data-bar="compact"] .panel .switch { width: 48px; height: 30px; }
 html[data-bar="compact"] .panel .switch i::after { top: 3px; left: 3px; width: 24px; height: 24px; }
 html[data-bar="compact"] .panel .switch input:checked + i::after { transform: translateX(18px); }
+html[data-bar="compact"] .panel .switch.waits i::after { transform: translateX(9px); }
+:root[data-frame="bevel"][data-bar="compact"] .panel .switch.waits i::after { background-size: 14px 14px; }
 html[data-bar="compact"] .panel .opt input[type=checkbox], html[data-bar="compact"] .panel .tier-name input { width: 20px; height: 20px; }
 html[data-bar="compact"] .panel .opt { grid-template-columns: 24px 1fr; }
 html[data-bar="compact"] .keylevel-grid { grid-template-columns: 1fr repeat(3, 48px); }
@@ -579,9 +581,10 @@ html[data-layout^="phone"] main:not([data-tab="map"]) > .dock-grip { display: gr
 html[data-layout^="phone"] .dock { display: flex; background: var(--panel); border-top: 1px solid var(--line); }
 .dock-tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 5px 2px 4px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11.5px; font-weight: 600; line-height: 1.1; }
 .dock-tab[hidden] { display: none; }
-.dock-tab svg { width: 22px; height: 22px; flex: none; }
+/* As wide as its tab, and in a tile of the tray as high as it: the drawing is in the middle of that, whatever the width comes to in the screen's pixels (lone-marks.css). */
+.dock-tab svg { align-self: stretch; width: auto; height: 22px; flex: none; }
 /* More wears the icon and the name of its tab that is open (dock.ts `#wearMore`), its own three dots small at the corner. */
-.dock-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.dock-face { position: relative; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .dock-face > svg.dock-dots { position: absolute; left: calc(50% + 12px); top: -3px; width: 13px; height: 13px; }
 .dock-tab.on { background: transparent; color: var(--text); }
 .dock-tab.on svg { color: var(--ui); }
@@ -607,7 +610,7 @@ html[data-layout="phone-landscape"] .dock-veil:not([hidden]) { inset: 0 var(--do
 html[data-layout="phone-landscape"] .dock-tray:not([hidden]) { left: auto; right: var(--dock-at, 60px); bottom: 0; width: min(440px, calc(100vw - var(--dock-at, 60px))); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); border-left: 1px solid var(--line); }
 .dock-tray > .dock-tile { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 58px; padding: 7px 11px; white-space: normal; text-align: left; line-height: 1.25; }
 .dock-tray > .dock-tile[hidden] { display: none; }
-.dock-tile svg { flex: none; width: 24px; height: 24px; color: var(--muted); }
+.dock-tile svg { flex: none; align-self: stretch; width: 24px; height: auto; color: var(--muted); }
 .dock-tile.on svg { color: var(--ui); }
 .dock-tile > span { flex: 1 1 0; min-width: 0; }
 .dock-tile b { display: block; font-size: 14.5px; font-weight: 650; }
@@ -863,7 +866,7 @@ html[data-full] .ui-glass { z-index: 53; }
    of buttons go (their words are in the foot then), while their warnings, the figures, the range and the credit line stay. The layer covers
    the screen from edge to edge and keeps what it holds clear of the notch and the home bar itself: `#app` does that only for what is in it. */
 .pane.liq .liq-full { position: relative; flex: none; align-self: stretch; width: 34px; min-height: calc(var(--ph-ctl-h, 34px) - 4px); padding: 0; }
-.pane.liq .liq-full::before { width: 15px; height: 15px; }
+.pane.liq .liq-full { --lone: var(--lone-max-15); } .pane.liq .liq-full[data-state="on"] { --lone: var(--lone-unmax-15); }
 /* A thumb's room around the key: the figures above it and the space beside it do nothing of their own. Held sideways the traders' buttons are above it. */
 .pane.liq .liq-full::after { content: ""; position: absolute; inset: -8px -10px -6px -6px; }
 html[data-layout="phone-landscape"] main[data-tab="liq"]:not([data-tab="map"]) .liq-full::after { top: -4px; }

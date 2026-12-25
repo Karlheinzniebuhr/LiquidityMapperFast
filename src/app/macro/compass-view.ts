@@ -5,10 +5,10 @@ import type { Indicator } from './catalog.ts';
 import { DAY } from './candles.ts';
 import { restAt, type Level, type WayStep } from './ahead-paint.ts';
 import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom } from './chart.ts';
-import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
+import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassAccess, type CompassState } from './compass-source.ts';
-import { directionName, zoneName } from './compass-words.ts';
+import { directionName, earlierStays, zoneName } from './compass-words.ts';
 import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
 import { HALVINGS } from './fold.ts';
 import type { MacroPage, Ready } from './page.ts';
@@ -53,6 +53,8 @@ export class CompassView implements StripArt {
   #laid: Compass | null = null; #words: StripWords | null = null; #line: Ready | null = null; #rails: Float64Array[] | null = null;
   #row: Signal | null = null; #price: number | null = null;
   #still: { c: Compass; price: number; way: readonly Step[] } | null = null; #strip: StripRoom | null = null; #card: HoverCard | null = null; #carded = false; #told = '';
+  /** The mark whose card a finger has opened, by its day; -1: none. */
+  #tapped = -1;
   constructor(private page: MacroPage, private members: Members | null) {
     this.source = members ? new CompassSource(members) : null; const again = (): void => { if (page.shown) page.refresh(); else this.source?.want(); };
     this.source?.listen(again); members?.listen(again);
@@ -79,8 +81,8 @@ export class CompassView implements StripArt {
   strip(): ChartStrip | null { const c = this.drawn; return c ? { id: COMPASS, name: t('Compass'), color: '', data: c.reading, log: true, place: new Float64Array(0), marks: [], since: 0, say: readingText, art: this } : null; }
   set(patch: Partial<{ on: boolean; line: boolean; rails: boolean; stripes: boolean }>): void { const { settings } = this.page; settings.set({ compass: { ...settings.state.compass, ...patch } }); }
 
-  /** The page draws again: what is due is asked for. */
-  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; }
+  /** The page draws again: what is due is asked for. Where nothing of it is drawn, an open card hears from here that its file has come. */
+  refresh(): void { this.source?.want(); if (!this.on || this.page.asOf !== null) this.#row = null; if (!this.on) { this.#hush(); this.#tell(this.shown()); } }
   want(): void { this.source?.want(); }
   quiet(): void { this.#hush(); this.#row = null; this.#price = null; }
   seePlus(at: HTMLElement): void { this.members?.seePlus(at); }
@@ -103,13 +105,13 @@ export class CompassView implements StripArt {
   }
   shown(): Shown | null {
     const c = this.held; if (!c) return null; const { file } = c, can = this.#supposes(c), price = this.#row ? this.#priceOf(c, this.#row) : this.#price;
-    const { ahead } = this.page, place = price === null ? ahead.supposed : null;
+    const { ahead } = this.page, place = price === null ? ahead.even(ahead.supposed) : null, kept = ahead.even(ahead.kept);
     if (can && (price !== null || place)) {
       const way = wayTo(c, place ? (place.at - file.asOf) / DAY : 0, place ? place.price : price!), end = way[way.length - 1];
       if (end) return { c, day: c.last, m: end.m, price: end.price, days: end.days, supposed: true, edges: edgesAhead(c, end.days), balance: end.days <= 1 ? file.tonight.balance : priceAhead(file.ahead, end.days, 1), way };
     }
     const day = toldDay(c, this.page.day), edges = day < 0 ? null : edgesOn(c, day); if (!edges) return null;
-    return { c, day, m: c.reading[day]!, price: c.days.c[day]!, days: 0, supposed: false, edges, balance: day === c.asOf + 1 ? file.tonight.balance : c.balance[day]!, way: can && ahead.kept ? wayTo(c, (ahead.kept.at - file.asOf) / DAY, ahead.kept.price) : null };
+    return { c, day, m: c.reading[day]!, price: c.days.c[day]!, days: 0, supposed: false, edges, balance: day === c.asOf + 1 ? file.tonight.balance : c.balance[day]!, way: can && kept ? wayTo(c, (kept.at - file.asOf) / DAY, kept.price) : null };
   }
   /** Today's price of a row, by a hair beyond it: there its signal comes, or may come again. */
   #priceOf(c: Compass, s: Signal): number | null { const k = SIGNALS.indexOf(s), { gives, again } = doorsToday(c), give = gives[k] ?? null, q = give ?? again[k] ?? null; return q === null ? null : q * (isLow(s) === (give !== null) ? 1 - 1e-7 : 1 + 1e-7); }
@@ -161,12 +163,13 @@ export class CompassView implements StripArt {
     const c = this.drawn; if (!c) return; this.#strip = r; this.#see(q, r, c); const s = this.shown(); if (!s) return;
     const bay = bayOf(r, c.last); if (bay && (bay[0] >= r.plotW || !s.way || s.way.length < 2)) paintRows(ctx, r, c.file.levels, bay, this.rows(s), this.#row);
     paintStripOver(ctx, r, c, { day: s.day, m: s.m, head: this.#head(s, r.narrow), way: s.way, supposed: s.supposed, still: this.#supposes(c) && !(bay && bay[0] < r.plotW) ? { way: this.#stillOf(c), text: t('if the price stayed the same') } : null });
-    const told = `${s.day}|${s.m}|${s.supposed}`; if (told !== this.#told) { this.#told = told; for (const f of [...this.#listeners]) f(); }
+    this.#tell(s);
   }
+  #tell(s: Shown | null): void { const told = s ? `${s.day}|${s.m}|${s.supposed}` : this.state; if (told !== this.#told) { this.#told = told; for (const f of [...this.#listeners]) f(); } }
   /** The line at the pointer's height, with what it reads there: over the days there are. */
   level(r: StripRoom, q: Pointer): Level | null {
     const c = this.drawn; if (!c) return null; const { levels } = c.file, y = stripY(r, levels), [lo, hi] = rulerEnds(levels), head = y(hi), foot = y(lo), day = toldDay(c, this.page.day); if (q.y < head || q.y > foot || q.x > r.view.xOf(c.days.from + (c.last + 1) * DAY, r.plotW)) return null;
-    const at = day < 0 ? q.y : restAt(q.y, y(c.reading[day]!)); return { y: at, text: readingText(stripM(r, levels)(at)), middle: y(1), ...traceOf(r, d => c.reading[d]!, y) };
+    const own = day < 0 ? NaN : c.reading[day]!, at = restAt(q.y, y(own)), v = at === q.y ? stripM(r, levels)(at) : own; return { y: at, v, say: readingText, read: d => c.reading[d]! > 0 ? c.reading[d]! : NaN, ...traceOf(r, d => c.reading[d]!, y), ...(day < 0 ? {} : { ink: zoneInks(this.page.palette)[zoneOf(own, levels)]! }), carded: this.#carded };
   }
   /** What the pointer is on: a row beside the strip, or a signal's mark in it. */
   #see(q: Pointer | null, r: StripRoom, c: Compass): void {
@@ -175,7 +178,7 @@ export class CompassView implements StripArt {
     else if (q && inside) { const m = this.#markAt(c, r, q.x, q.y); if (m) said = this.#markSays(c, m); }
     this.#row = row; if (said && q) { const box = chart.over.getBoundingClientRect(); this.#carded = true; (this.#card ??= new HoverCard()).show(said, box.left + q.x, box.top + r.top + 8); } else this.#hush();
   }
-  #hush(): void { if (this.#carded) { this.#carded = false; this.#card?.hide(); } }
+  #hush(): void { this.#tapped = -1; if (this.#carded) { this.#carded = false; this.#card?.hide(); } }
   #markAt(c: Compass, r: StripRoom, x: number, y: number): Compass['marks'][number] | null {
     const at = stripY(r, c.file.levels); let best: Compass['marks'][number] | null = null, off = 9;
     for (const m of c.marks) { if (m.kind === 'up' || m.kind === 'down') continue; const d = Math.hypot(r.view.xOf(c.days.from + (m.day + 0.5) * DAY, r.plotW) - x, pegY(m.kind, c.file.levels, at) - y); if (d < off) { off = d; best = m; } }
@@ -187,10 +190,11 @@ export class CompassView implements StripArt {
       ...(gives !== null ? [{ text: low ? t('It appears if today closes below {price}.', { price: macroPrice(gives) }) : t('It appears if today closes above {price}.', { price: macroPrice(gives) }), rule: true, wrap: true }] : again !== null ? [{ text: low ? t('It can appear again once a day has closed above {price}.', { price: macroPrice(again) }) : t('It can appear again once a day has closed below {price}.', { price: macroPrice(again) }), rule: true, wrap: true }] : by[k] === 'inside' ? [{ text: t('The reading is in its zone, but the signal has not reset yet.'), rule: true, wrap: true }] : []),
       { text: t('It marks the day the reading enters the zone, not the lowest or highest day.'), color: 'muted', wrap: true }];
   }
-  /** What followed a signal, as the case it is. */
+  /** A signal as the case it is: what could be known on its day, with how long the reading had stayed past its level the times before, and, set apart, what followed. */
   #markSays(c: Compass, m: Compass['marks'][number]): InfoLine[] {
-    const { days } = c, low = isLow(m.kind as Signal), f = followedBy(days, m.day, low);
-    return [{ text: `${signalName(m.kind as Signal)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change), rule: true },
+    const { days } = c, s = m.kind as Signal, low = isLow(s), f = followedBy(days, m.day, low), stays = staysOf(c, s), k = stays.findIndex(q => q.day === m.day), own = stays[k]!;
+    return [{ text: `${signalName(s)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, earlierStays(stays.slice(0, k).map(q => q.days), low),
+      { label: t('This time'), text: own.over ? tn(own.days, '{n} day', '{n} days') : tn(own.days, '{n} day so far', '{n} days so far'), rule: true }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change) },
       ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }])];
   }
 
@@ -201,9 +205,10 @@ export class CompassView implements StripArt {
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { const s = this.drawn ? this.shown() : null; if (!s) return; paintRuler(ctx, r, s.edges, s.balance, s.supposed); if (this.#row && s.supposed) paintDoor(ctx, r, s.price, ENTERS[this.#row], macroPrice(s.price)); }
   /** Whether a row beside the strip is pointed at: what it says is of tonight. */
   get rowed(): boolean { return this.#row !== null; }
-  /** A press in the strip: a signal's mark shows the time around it. */
-  press(x: number, y: number): boolean {
+  /** A press in the strip: a signal's mark shows the time around it. A finger, which cannot rest on one first, reads its card with the first tap and goes there with the second. */
+  press(x: number, y: number, touch = false): boolean {
     const c = this.drawn, r = this.#strip; if (!c || !r || y < r.top || y >= r.top + r.h || x >= r.plotW) return false; const m = this.#markAt(c, r, x, y); if (!m) return false;
+    if (touch && this.#tapped !== m.day) { this.#tapped = m.day; return false; }
     const at = c.days.from + m.day * DAY; this.page.chart.go(at - 500 * DAY, at + 700 * DAY); return true;
   }
   /** Whether the reading shown is of a day not over yet. */
