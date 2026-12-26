@@ -105,6 +105,7 @@ test('the marks of a way that is kept: pointed at or tapped, one says which rang
     ahead.heed(at(x + 30, y + 30)); assert.equal(ahead.marked, null); assert.ok(ahead.click(x + 3, y, false)); assert.equal(ahead.kept, k, 'a press on a mark moves nothing'); ahead.heed(null); assert.equal(ahead.marked, null);
     assert.ok(ahead.click(x + 15, y, true)); assert.ok(ahead.marked, 'a finger is wider'); ahead.heed(null); assert.ok(ahead.marked, 'and what it tapped stays'); paint(); assert.ok(ahead.click(x + 15, y, true)); assert.equal(ahead.marked, null, 'tapped again it goes'); assert.equal(ahead.kept, k);
     ahead.heed({ ...at(x + 15, y), touch: true }); assert.ok(ahead.marked, 'a finger that rests on it sees it too'); ahead.heed(null); assert.equal(ahead.marked, null);
+    ahead.click(x, y, true); assert.ok(ahead.marked); ahead.heed({ ...at(x + 60, y + 60), touch: true }); assert.equal(ahead.marked, null, 'a finger that asks elsewhere is done with it'); ahead.heed(null); assert.equal(ahead.marked, null);
     ahead.click(x, y, true); assert.ok(ahead.marked); assert.ok(ahead.letGo()); assert.equal(ahead.marked, null); paint(); assert.equal(ahead.click(400, 100, true), false);
   } finally { off(); if (had === undefined) delete g.Path2D; else g.Path2D = had; }
 });

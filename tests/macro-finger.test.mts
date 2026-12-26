@@ -84,6 +84,11 @@ test('what a finger was told of stays while it touches the chart, and goes when 
   c.guest = { ...c.guest!, click: () => false }; const x = on(c, 200), tap = (): void => { hand('pointerdown', x, 200); hand('pointerup', x, 200); }; tap(); assert.ok(c.pointer, 'told of after the finger is gone'); touched(c.over); assert.ok(c.pointer); assert.deepEqual(told, []); touched(document.body); assert.equal(c.pointer, null); assert.deepEqual(told, ['untap'], 'and what its guest told of');
 }));
 
+test('where a finger was held the guest hears of with the next tap: it has been told of that place', async () => chart(async (c, hand) => {
+  const heard: string[] = []; c.guest = { ...c.guest!, click: (_x, _y, _touch, before) => { heard.push(before ? `${Math.round(before.x)},${Math.round(before.y)}` : '-'); return true; } }; const x = on(c, 200), tap = (dx = 0): void => { hand('pointerdown', x + dx, 200); hand('pointerup', x + dx, 200); };
+  tap(); tap(); assert.deepEqual(heard.splice(0), ['-', '-'], 'what a tap told of is the guest’s own to know'); hand('pointerdown', x, 200); await new Promise(go => setTimeout(go, 280)); hand('pointerup', x, 200); assert.deepEqual(heard, [], 'held is not tapped'); tap(5); tap(5); assert.deepEqual(heard, [`${Math.round(x)},200`, '-']);
+}));
+
 test('a line that has something of the guest’s on it is not taken hold of there', () => chart((c, hand) => {
   const pulled: string[] = []; c.onPull = id => { pulled.push(id); }; c.lines = [{ id: 'avg', name: 'Average', color: '#888', width: 1.5, data: flat(101), by: 1, home: 1 } as unknown as MacroChart['lines'][number]]; const x = on(c, 200), y = c.view.yOf(101, c.plotH);
   const drag = (): number => { pulled.length = 0; hand('pointermove', x, y, { mouse: true }); hand('pointerdown', x, y, { mouse: true }); for (let k = 1; k <= 6; k++) hand('pointermove', x, y - 6 * k, { mouse: true }); hand('pointerup', x, y - 36, { mouse: true }); return pulled.length; }; assert.ok(drag() > 0); c.auto = true; c.view.p0 = 40; c.view.p1 = 250; c.guest = { ...c.guest!, owns: () => true }; assert.equal(drag(), 0);

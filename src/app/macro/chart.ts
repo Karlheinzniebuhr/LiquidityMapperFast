@@ -86,8 +86,8 @@ export interface ChartGuest {
   heed?(q: Pointer | null): void; owns?(): boolean; /** A finger touched something else than the chart. */ untap?(): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
-  /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. */
-  grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean): boolean; cursor(x: number, y: number): string;
+  /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. `before`: the place a finger had been held on, or had tapped, and was told of until now. */
+  grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean, before?: { readonly x: number; readonly y: number } | null): boolean; cursor(x: number, y: number): string;
 }
 /** A day coins that had lain for years moved: how many, and the years they had lain at the least. */
 export interface Bubble { readonly day: number; readonly coins: number }
@@ -1151,7 +1151,7 @@ export class MacroChart {
       else if (h.mode === 'read') kept = { x: q.x, y: q.y };
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { const again = q.touch && before && Math.hypot(before.x - q.x, before.y - q.y) < 28 ? before : null; this.onClick(q.x, q.y, q.region, again); if (q.touch && h.mode === 'pan' && !again) kept = { x: q.x, y: q.y }; } }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch, before)) { const again = q.touch && before && Math.hypot(before.x - q.x, before.y - q.y) < 28 ? before : null; this.onClick(q.x, q.y, q.region, again); if (q.touch && h.mode === 'pan' && !again) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       // What a finger was told of a price stays until the next touch, wherever that is.
       if (q.touch && h.mode === 'band') {

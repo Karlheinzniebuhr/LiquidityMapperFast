@@ -59,8 +59,8 @@ export class FollowedView {
   #key: Key | null = null; #now: Shown | null = null; #back: Back | null = null;
   /** Days after the start the pointer is on (-1: none), the line it means, on which side of it that day's figures stand, and since when the lines are being drawn. */
   #day = -1; #lit = -1; #side: 1 | -1 = -1; #begun = 0; #card: HoverCard | null = null;
-  /** Where the pins of the other times stand, the day of the one pointed at (-1: none), whether by its dot in the strip, and whether a finger tapped it, which keeps it. */
-  #spots: readonly Spot[] = []; #pin = -1; #low = false; #tapped = false;
+  /** Where the pins of the other times stand, the day of the one pointed at (-1: none), whether by its dot in the strip, whether a finger tapped it, which keeps it, and whether it is a finger that is told. */
+  #spots: readonly Spot[] = []; #pin = -1; #low = false; #tapped = false; #finger = false;
   #said = ''; #built: boolean | null = null; readonly #words = el('span', { class: 'mc-hz-words' }); readonly #far = el('button', { type: 'button', class: 'mc-by' }); readonly #mark = el('span', { class: 'mc-fw-key' });
   /** The tour put it up (tour/scenes.ts), so it stays while that runs. */
   #shown = false;
@@ -235,7 +235,7 @@ export class FollowedView {
    * one is told of. A line of the chart's own under it has a card of its own.
    */
   heed(q: Pointer | null): void {
-    const s = this.#now, { chart } = this.page; this.#day = this.#lit = -1; if (q && !q.touch) this.#tapped = false; if (!this.#tapped) { this.#pin = s?.at && q ? this.#spotAt(q.x, q.y, q.touch) : -1; this.#low = q?.region === 'strip'; }
+    const s = this.#now, { chart } = this.page, on = s?.at && q ? this.#spotAt(q.x, q.y, q.touch) : -1; this.#day = this.#lit = -1; if (q && (!q.touch || on !== this.#pin)) this.#tapped = false; if (!this.#tapped) { this.#pin = on; this.#low = q?.region === 'strip'; } this.#finger = this.#tapped || !!q?.touch;
     if (s?.at && this.#pin >= 0) { this.#lit = s.paths.findIndex(p => p.day === this.#pin); if (chart.held) chart.held.lit = this.#pin; this.say(); return; }
     if (chart.held) chart.held.lit = -1; if (!s?.at || !s.paths.length) { this.#card?.hide(); return; }
     if (q && q.x < chart.plotW && (q.region === 'plot' || q.region === 'strip')) {
@@ -256,7 +256,7 @@ export class FollowedView {
   }
   /** The pin pointed at, under it, off the days that are lit, or the dot in the strip: what happened on its day, how that time went to the end of its line, and what a press does. */
   #tell(s: Shown, w: number): void {
-    const { chart } = this.page, day = this.#pin, { to } = s.at!, touch = this.#tapped, pin = this.#spots.find(q => q.day === day), spot = this.#low ? chart.heldAt.find(q => q.day === day) : pin && { x: pin.x, y: Math.max(pin.y, pin.foot) }; if (!spot || spot.x < 0 || spot.x > w) { this.#card?.hide(); return; } const path = s.paths[this.#lit], does = this.does({ ...this.#key!, day, to }), says = does === 'see' ? touch ? t('Tap again to start the lines here') : t('Press to start the lines here') : does === 'hide' ? touch ? t('Tap again to hide what followed') : t('Press to hide what followed') : '', box = chart.over.getBoundingClientRect();
+    const { chart } = this.page, day = this.#pin, { to } = s.at!, touch = this.#finger, pin = this.#spots.find(q => q.day === day), spot = this.#low ? chart.heldAt.find(q => q.day === day) : pin && { x: pin.x, y: Math.max(pin.y, pin.foot) }; if (!spot || spot.x < 0 || spot.x > w) { this.#card?.hide(); return; } const path = s.paths[this.#lit], does = this.does({ ...this.#key!, day, to }), says = does === 'see' ? touch ? t('Tap again to start the lines here') : t('Press to start the lines here') : does === 'hide' ? touch ? t('Tap again to hide what followed') : t('Press to hide what followed') : '', box = chart.over.getBoundingClientRect();
     (this.#card ??= new HoverCard()).show([{ text: this.#crossed(s, { day, to }, '\u00a0'), bold: true, wrap: true }, ...(path ? this.#went(s, path, path.grew.length - 1, true) : day === s.at!.day ? [] : [{ text: day > s.at!.day ? t('No line: it came later') : s.since && s.at!.day - day <= s.since ? t('No line: less than {n} days before this time', { n: s.since }) : t('No line: only the last {n} have one', { n: s.paths.length }), color: 'muted' as const }]), ...(says ? [{ text: says, rule: true }] : [])], box.left + spot.x, box.top + spot.y, !this.#low);
   }
   /** How far an earlier time had gone by a day of its line (`whole`: its last), from the crossing and, on a day this time is still to come to, from the day it stands on now; its lowest and highest; and when it was over. */
@@ -295,9 +295,9 @@ export class FollowedView {
   }
   /** Whether the pointer is on a pin or a dot: nothing else is told of there. */
   owns(): boolean { return this.#pin >= 0; }
-  /** A press on another time's pin or dot starts the lines from that one; a finger's first tap tells of it, and the second does that. */
-  click(x: number, y: number, touch: boolean): boolean {
-    const { chart } = this.page, day = this.#now?.at ? this.#spotAt(x, y, touch) : -1, again = this.#tapped && day === this.#pin; this.#tapped = false; this.#pin = -1; if (day < 0) return false;
+  /** A press on another time's pin or dot starts the lines from that one; a finger's first tap tells of it, as holding it there does (`before`), and the next does that. */
+  click(x: number, y: number, touch: boolean, before: { readonly x: number; readonly y: number } | null = null): boolean {
+    const { chart } = this.page, day = this.#now?.at ? this.#spotAt(x, y, touch) : -1, again = this.#tapped && day === this.#pin || !!before && this.#spotAt(before.x, before.y, true) === day; this.#tapped = false; this.#pin = -1; if (day < 0) return false;
     if (touch && !again) { this.#pin = day; this.#low = y > chart.plotH; this.#tapped = true; chart.invalidateOver(); return true; }
     this.press({ ...this.#key!, day, to: this.#now!.at!.to }); return true;
   }

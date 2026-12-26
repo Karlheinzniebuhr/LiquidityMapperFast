@@ -102,7 +102,9 @@ export class AheadView implements ChartGuest {
   /** Escape: the price supposed goes, or what followed the earlier times. */
   letGo(): boolean { if (!this.#kept) return this.followed?.letGo() ?? false; this.#kept = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); return true; }
 
-  heed(q: Pointer | null): void { this.#follow(q); if (!this.#tapped) this.#lit = q?.region === 'plot' && !this.#grip ? this.#markAt(q.x, q.y, q.touch) : -1; this.horizon?.heed(q, this.to); this.followed?.heed(q); }
+  heed(q: Pointer | null): void {
+    this.#follow(q); const mark = q?.region === 'plot' && !this.#grip ? this.#markAt(q.x, q.y, q.touch) : -1; if (q && mark !== this.#lit) this.#tapped = false; if (!this.#tapped) this.#lit = mark; this.horizon?.heed(q, this.to); this.followed?.heed(q);
+  }
   #follow(q: Pointer | null): void {
     // With a place kept, only a signal's row still shows its own, for as long as it is pointed at; the one pressed on shows what was kept until another is.
     if (q) this.#fill(); const meant = q && !q.touch && !this.#grip ? this.#meant(q) : null, row = meant && RUNS_ON.has(meant.by) ? meant.by : ''; if (row !== this.#pressed) this.#pressed = ''; const to = this.#kept && (!row || this.#pressed) ? null : meant; if (!to) { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); return; }
@@ -209,10 +211,10 @@ export class AheadView implements ChartGuest {
     this.#kept = { ...k, at: Math.max(first, Math.min(at, most)), price: round(v.pOf(Math.max(1, Math.min(chart.plotH - 1, y + g.y)), chart.plotH)) }; this.#say();
   }
   drop(): void { this.#grip = null; this.#led = false; }
-  click(x: number, y: number, touch: boolean): boolean {
+  click(x: number, y: number, touch: boolean, before: { readonly x: number; readonly y: number } | null = null): boolean {
     // A tap on a mark shows its card, and another one puts it away; under a mouse it is there already. Neither moves the place.
     const { chart } = this.page, mark = this.#markAt(x, y, touch), same = this.#tapped && mark === this.#lit; this.#dim(); if (mark >= 0) { if (!same) { this.#lit = mark; this.#tapped = touch; } chart.invalidateOver(); return true; }
-    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y, touch) || this.followed?.click(x, y, touch)) return true;
+    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y, touch) || this.followed?.click(x, y, touch, before)) return true;
     // While what followed earlier times is up, the room ahead is theirs: a price supposed there can be read, and is not kept.
     const to = this.followed?.on ? null : this.#meant({ x, y, region: chart.regionAt(x, y) }); if (!to) return false;
     this.#kept = to; this.#aim = null; this.#pressed = RUNS_ON.has(to.by) ? to.by : ''; this.#say(); chart.invalidateOver(); return true;
