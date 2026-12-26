@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-macro-appearance-waves",
+ "date": "2026-12-26",
+ "kind": "better",
+ "text": {
+  "en": "Macro: behind the Design Studio (the Appearance button), soft waves now roll in slowly from beyond the edge of the screen. Each arrives from a different side, after a pause of its own. Before, one small wave repeated in the same spot. In the Live view, waves still come from large orders.",
+  "de": "Macro: Hinter dem Design-Studio (Taste Darstellung) ziehen nun sanfte Wellen langsam von außen über den Bildschirm. Jede kommt von einer anderen Seite und nach einer eigenen Pause. Zuvor lief eine kleine Welle immer an derselben Stelle. In der Ansicht Live stammen die Wellen weiterhin von großen Orders.",
+  "es": "Macro: detrás del Estudio de diseño (botón Apariencia), ahora entran despacio ondas suaves desde fuera de la pantalla. Cada una llega de otro lado, tras su propia pausa. Antes, una pequeña onda se repetía en el mismo punto. En la vista En vivo, las ondas siguen saliendo de grandes órdenes.",
+  "fr": "Macro : derrière le Studio de design (bouton Apparence), de douces ondes arrivent désormais lentement de l’extérieur de l’écran. Chacune vient d’un autre côté, après sa propre pause. Avant, une petite onde se répétait au même endroit. Dans la vue En direct, les ondes viennent toujours des gros ordres.",
+  "it": "Macro: dietro lo Studio di design (pulsante Aspetto), ora arrivano piano onde lievi da oltre il bordo dello schermo. Ognuna arriva da un lato diverso, dopo una pausa tutta sua. Prima, una piccola onda si ripeteva nello stesso punto. Nella vista Live, le onde vengono ancora dai grandi ordini.",
+  "ja": "マクロ：デザインスタジオ（「外観」ボタン）の背後に、画面の外から柔らかな波がゆっくり流れ込むようになりました。波ごとに違う間を置き、毎回別の方向から届きます。以前は、同じ場所で小さな波が繰り返されていました。ライブビューでは、波はこれまでどおり大口注文から生まれます。",
+  "ko": "매크로: 디자인 스튜디오(화면 모양 버튼) 뒤로 이제 화면 밖에서 부드러운 물결이 천천히 밀려옵니다. 각 물결은 저마다의 간격을 두고 매번 다른 방향에서 들어옵니다. 이전에는 작은 물결 하나가 같은 자리에서 반복되었습니다. 실시간 보기에서는 여전히 큰 주문에서 물결이 시작됩니다.",
+  "pt": "Macro: atrás do Estúdio de design (botão Aparência), ondas suaves agora avançam devagar, vindas de fora da tela. Cada uma chega de um lado diferente, após uma pausa própria. Antes, uma pequena onda se repetia no mesmo lugar. Na visão Ao vivo, as ondas continuam saindo de grandes ordens.",
+  "ru": "Макро: за Студией дизайна (кнопка «Оформление») теперь из-за края экрана медленно накатывают мягкие волны. Каждая приходит с другой стороны, после своей паузы. Раньше маленькая волна повторялась в одном и том же месте. В виде «Вживую» волны по-прежнему идут от крупных ордеров.",
+  "tr": "Macro: Tasarım Stüdyosu'nun (Görünüm düğmesi) arkasında artık ekran dışından yumuşak dalgalar yavaşça süzülüyor. Her biri kendi duraklamasından sonra farklı bir yandan geliyor. Önceden küçük bir dalga aynı yerde yineleniyordu. Canlı ekranda dalgalar hâlâ büyük emirlerden yayılıyor.",
+  "uk": "Макро: за Студією дизайну (кнопка «Оформлення») тепер з-за краю екрана повільно напливають м’які хвилі. Кожна приходить з іншого боку, після власної паузи. Раніше маленька хвиля повторювалася в тому самому місці. У вигляді «Наживо» хвилі так само йдуть від великих ордерів.",
+  "zh": "宏观：设计工作室（“外观”按钮）背后，现在会有柔和的波纹从屏幕外缓缓流入。每道波纹各有自己的停顿，每次从不同方向到来。此前，一道小波纹会在同一位置反复出现。在实时视图中，波纹仍由大额订单泛起。"
+ }
+}
