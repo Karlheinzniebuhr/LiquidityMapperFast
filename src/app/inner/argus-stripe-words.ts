@@ -21,10 +21,24 @@ export function changeWords(n: ArgusNews, short = false): string {
 }
 
 /** What the stripe says of the news, at length and in short. */
-function headline({ kind, side }: ArgusNews): readonly [string, string] {
-  const up = side === 'up';
-  if (!side) return kind === 'alts-volume' ? [t('Heavy altcoin trading'), t('Altcoin trading')] : kind === 'alts' || kind === 'market' ? [t('Unusual market moves'), t('Market moves')] : [t('Unusual BTC trading'), t('BTC trading')];
+function headline({ kind, side, coin }: ArgusNews): readonly [string, string] {
+  const up = side === 'up', name = { coin: coin ?? '' }, own = [t('{coin} goes its own way', name), t('{coin} stands out', name)] as const;
+  if (!side) switch (kind) {
+    case 'alts-volume': return [t('Heavy altcoin trading'), t('Altcoin trading')];
+    case 'alts': case 'market': return [t('Unusual market moves'), t('Market moves')];
+    case 'holds': case 'leads': case 'lags': return own;
+    case 'book': return [t('BTC orders shift to one side'), t('BTC orders shift')];
+    default: return [t('Unusual BTC trading'), t('BTC trading')];
+  }
   switch (kind) {
+    case 'steady': return up ? [t('Steady BTC buying'), t('BTC buying')] : [t('Steady BTC selling'), t('BTC selling')];
+    case 'large': return up ? [t('BTC buying in large trades'), t('Large BTC buys')] : [t('BTC selling in large trades'), t('Large BTC sells')];
+    case 'absorbed': return up ? [t('BTC buying, price hardly moves'), t('BTC buying absorbed')] : [t('BTC selling, price hardly moves'), t('BTC selling absorbed')];
+    case 'interest': return up ? [t('BTC open interest rises fast'), t('BTC OI rises fast')] : [t('BTC open interest falls fast'), t('BTC OI falls fast')];
+    case 'book': return up ? [t('More BTC orders near the price'), t('More BTC orders')] : [t('Fewer BTC orders near the price'), t('Fewer BTC orders')];
+    case 'holds': return up ? [t('{coin} holds up while others fall', name), t('{coin} holds up', name)] : own;
+    case 'leads': return up ? [t('{coin} rises more than similar coins', name), t('{coin} rises faster', name)] : [t('{coin} falls more than similar coins', name), t('{coin} falls faster', name)];
+    case 'lags': return up ? [t('{coin} lags behind while similar coins rise', name), t('{coin} lags behind', name)] : [t('{coin} falls less than similar coins', name), t('{coin} falls less', name)];
     case 'liquidations': return up ? [t('BTC shorts liquidated'), t('Shorts liquidated')] : [t('BTC longs liquidated'), t('Longs liquidated')];
     case 'alts-volume': return up ? [t('Heavy altcoin buying'), t('Altcoin buying')] : [t('Heavy altcoin selling'), t('Altcoin selling')];
     case 'alts': return up ? [t('Altcoins rise together'), t('Altcoins rise')] : [t('Altcoins fall together'), t('Altcoins fall')];
@@ -38,7 +52,11 @@ const agoWords = ({ n, unit }: Ago): readonly [string, string] => unit === 'min'
 export function stripeTexts(s: Stands): string[] {
   const all = ((): string[] => {
     switch (s.what) {
-      case 'news': { const [long, short] = headline(s.news), change = changeWords(s.news, true); return [joined(long, change), joined(short, change), long, short]; }
+      case 'news': {
+        // In its first minute nothing is said of its age; from then on that is the last thing to go, but for what happened.
+        const [long, short] = headline(s.news), change = changeWords(s.news, true), move = moveOf(s.news, true), ago = s.ago.n > 0 ? agoWords(s.ago)[1] : '', all = [joined(long, change), joined(long, move), joined(short, change), joined(short, move), long, short];
+        return ago ? [...all.map(text => joined(text, ago)), long, short] : all;
+      }
       case 'warning': {
         // Bigger than what, wherever there is room for it: "big" alone everyone measures by another ruler. In the tightest form the minutes have their sign.
         const whole = s.than === 'usual' ? t('BTC move likely bigger than usual') : t('BTC move likely bigger than last hour'), long = t('Bigger BTC move likely'), short = t('Bigger move likely'), left = t('{n} min left', { n: s.left }), min = t('{n} min', { n: s.left }), sign = `${s.left}'`;

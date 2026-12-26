@@ -55,5 +55,9 @@ export function lampAt(x: Ctx, { w, h, r }: Room, lit: string | null, well = '#1
 export function glowing(plain: HTMLCanvasElement, r: number, spread: number, strength: number): HTMLCanvasElement {
   const c = canvasOf(plain.width, plain.height), x = contextOf(c); if (strength) { x.globalAlpha = strength; x.filter = `blur(${spread * r}px)`; x.drawImage(plain, 0, 0); x.filter = 'none'; x.globalAlpha = 1; } x.drawImage(plain, 0, 0); return c;
 }
+/** Lamps that shine: what was drawn over its own light (`halo`, the same in the light's colour), close round each lamp and, wider, over the glass between them. */
+export function shining(plain: HTMLCanvasElement, halo: HTMLCanvasElement, r: number): HTMLCanvasElement {
+  const c = canvasOf(plain.width, plain.height), x = contextOf(c); for (const [wide, strength] of [[6, 0.6], [1.6, 0.9]] as const) { x.globalAlpha = strength; x.filter = `blur(${wide * r}px)`; x.drawImage(halo, 0, 0); } x.filter = 'none'; x.globalAlpha = 1; x.drawImage(plain, 0, 0); return c;
+}
 /** The first of the texts that `fits`, else the last. */
 export const longest = (texts: readonly string[], fits: (text: string) => boolean): string => texts.find(fits) ?? texts.at(-1) ?? '';

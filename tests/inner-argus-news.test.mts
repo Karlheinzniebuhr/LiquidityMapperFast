@@ -4,11 +4,14 @@ import assert from 'node:assert/strict';
 import { setTimeZone } from '../src/app/format.ts';
 import { setLanguage } from '../src/app/i18n.ts';
 import { agoOf, arrowOf, newOf, newsAt, NEWS_MS, seenUpTo, stripeAt, type NoNews, type Stands } from '../src/app/inner/argus-news.ts';
+import { lampsOf } from '../src/app/inner/argus-lamps.ts';
 import { newsLines, newsWords, stripeTip } from '../src/app/inner/argus-news-words.ts';
 import { argusNow, OVERDUE_MS, placeOf } from '../src/app/inner/argus-state.ts';
 import { changeWords, moveOf, spanOf, stripeWords } from '../src/app/inner/argus-stripe-words.ts';
 import type { Says } from '../src/app/inner/argus-words.ts';
 import { NEWS_KINDS, readArgusNews, type ArgusNews, type ArgusWarning, type NewsFile, type NewsKind } from '../src/app/inner/files.ts';
+import { columnsOf } from '../src/app/inner/stripe/lamps.ts';
+import { LED_MIN } from '../src/app/status-led.ts';
 
 setTimeZone('utc');
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, T = Math.floor(Date.now() / DAY) * DAY + 10 * HOUR;
@@ -29,15 +32,15 @@ test('the list of news is taken whole or not at all, and a kind this page does n
   assert.deepEqual(list({ kind: 'book', side: 'up' }), [{ t: T, kind: 'book', side: 'up', coin: null, change: null, span: null }]);
 });
 
-test('news stands for a quarter of an hour, then only how long ago the last word was', () => {
-  const news = [one(T)]; assert.deepEqual(at(T + MIN, news).stands, { what: 'news', news: news[0] }); assert.equal(at(T + MIN, news).wait, NEWS_MS - MIN);
-  assert.equal(at(T + NEWS_MS - 1, news).stands.what, 'news'); assert.deepEqual(at(T + NEWS_MS, news).stands, { what: 'last', t: T, ago: { n: 15, unit: 'min' } });
+test('news stands for an hour with its age, then only how long ago the last word was', () => {
+  const news = [one(T)], aged = (n: number): Stands => ({ what: 'news', news: news[0]!, ago: { n, unit: 'min' } }); assert.equal(NEWS_MS, HOUR); assert.deepEqual(at(T + 5_000, news).stands, aged(0)); assert.deepEqual(at(T + MIN, news).stands, aged(1));
+  assert.deepEqual(at(T + NEWS_MS - 1, news).stands, aged(59)); assert.equal(at(T + NEWS_MS - 1, news).wait, 1); assert.deepEqual(at(T + NEWS_MS, news).stands, { what: 'last', t: T, ago: { n: 1, unit: 'h' } });
   assert.equal(at(T + 20 * MIN + 5_000, news).wait, MIN - 5_000, 'the next minute'); assert.deepEqual(at(T + 3 * HOUR + 7 * MIN, news).stands, { what: 'last', t: T, ago: { n: 3, unit: 'h' } });
   assert.equal(at(T - 1, news).stands.what, 'none', 'nothing of what is yet to come');
 });
 test('a warning keeps the stripe for its whole hour, whatever else happens', () => {
   const w = [warning(T)], during = at(T + 18 * MIN, [one(T + 10 * MIN)], w); assert.deepEqual(during.stands, { what: 'warning', t: T, left: 42, than: 'hour' }); assert.equal(during.missed, T + 10 * MIN); assert.equal(during.wait, MIN);
-  assert.equal(at(T + 18 * MIN, [one(T + 2 * MIN)], w).missed, 0, 'what is no news any more lights nothing'); assert.equal(at(T + 18 * MIN, [one(T + 10 * MIN, 'steady')], w).missed, 0, 'nor what is in the list alone');
+  assert.equal(at(T + 18 * MIN, [one(T - 43 * MIN)], w).missed, 0, 'what is no news any more lights nothing'); assert.equal(at(T + 18 * MIN, [one(T + 10 * MIN, 'steady')], w).missed, T + 10 * MIN, 'whatever its kind');
   // What it will be bigger than, as its kind is measured: one of them by the hour before, the others by what is usual, and those two are the greater claim.
   const than = (...kinds: ArgusWarning['kind'][]): unknown => { const { stands } = at(T + 18 * MIN, [], kinds.map((kind, i) => ({ ...warning(T + i * MIN), kind }))); return stands.what === 'warning' && stands.than; };
   assert.equal(than('bigger'), 'hour'); assert.equal(than('wakes'), 'usual'); assert.equal(than('storm'), 'usual'); assert.equal(than('bigger', 'wakes'), 'usual');
@@ -47,8 +50,8 @@ test('a warning keeps the stripe for its whole hour, whatever else happens', () 
 });
 test('of several at once the newest stands, and the lamp knows of the last one that does not', () => {
   const news = [one(T, 'liquidations'), one(T + MIN), one(T + 2 * MIN, 'large'), one(T + 3 * MIN, 'alts-volume')], now = at(T + 4 * MIN, news);
-  assert.deepEqual(now.stands, { what: 'news', news: news[3] }); assert.equal(now.missed, T + MIN); assert.equal(at(T + 30_000, news).missed, 0);
-  for (const kind of NEWS_KINDS) assert.equal(at(T + MIN, [one(T, kind)]).stands.what, ['flow-spot', 'flow-perp', 'liquidations', 'alts-volume', 'alts', 'market'].includes(kind) ? 'news' : 'last', kind);
+  assert.deepEqual(now.stands, { what: 'news', news: news[3], ago: { n: 1, unit: 'min' } }); assert.equal(now.missed, T + 2 * MIN); assert.equal(at(T + 30_000, news).missed, 0);
+  for (const kind of NEWS_KINDS) assert.equal(at(T + MIN, [one(T, kind)]).stands.what, 'news', kind);
 });
 test('it says so when Argus cannot be reached or has not looked for twenty minutes, and nothing while it does not know', () => {
   const stands = (s: Says, news: NewsFile | NoNews, now = T + 5 * HOUR): string => stripeAt(s, [], news, now).stands.what, fine = says([], T + 5 * HOUR), old = [one(T)];
@@ -65,7 +68,7 @@ test('where there is no list of news at all the warnings stand by themselves, an
   assert.deepEqual(alone([warning(now - 18 * MIN)]).stands, { what: 'warning', t: now - 18 * MIN, left: 42, than: 'hour' }); assert.equal(alone([], now - OVERDUE_MS - 1).stands.what, 'offline', 'Argus itself has not looked'); assert.equal(stripeAt('missing', [], 'absent', now).stands.what, 'offline');
 });
 test('only what is new runs in, once', () => {
-  const news = at(T + MIN, [one(T)]).stands, name = newOf(news, T + MIN); assert.ok(name); assert.equal(newOf(at(T + 2 * MIN, [one(T)]).stands, T + 2 * MIN), name, 'the same one'); assert.equal(newOf(news, T + NEWS_MS), '');
+  const news = at(T + MIN, [one(T)]).stands, name = newOf(news, T + MIN); assert.ok(name); assert.equal(newOf(at(T + 2 * MIN, [one(T)]).stands, T + 2 * MIN), name, 'the same one'); assert.equal(newOf(at(T + 40 * MIN, [one(T)]).stands, T + 40 * MIN), '', 'nor what a page opened late finds there');
   const hour = at(T + 5 * MIN, [one(T)], [warning(T)]).stands, warned = newOf(hour, T + 5 * MIN); assert.ok(warned); assert.notEqual(warned, name); assert.equal(newOf(at(T + 6 * MIN, [], [warning(T)]).stands, T + 6 * MIN), warned, 'the minutes only count on');
   assert.equal(newOf(at(T + 40 * MIN, [], [warning(T)]).stands, T + 40 * MIN), '', 'a page opened late finds it standing'); assert.equal(newOf(at(T + 5 * HOUR, [one(T)]).stands, T + 5 * HOUR), '');
 });
@@ -76,15 +79,16 @@ test('a replay knows of no news that came later', () => { const f = file([one(T)
 test('ages: minutes, hours from the first one on, days from the second', () => assert.deepEqual([0, 59 * MIN, HOUR, 47 * HOUR, 2 * DAY, 13 * DAY + HOUR].map(agoOf), [{ n: 0, unit: 'min' }, { n: 59, unit: 'min' }, { n: 1, unit: 'h' }, { n: 47, unit: 'h' }, { n: 2, unit: 'days' }, { n: 13, unit: 'days' }]));
 
 test('the stripe has its words in several lengths, the fullest first', () => {
-  const words = (s: Stands): string[] => stripeWords(s), n = one(T);
-  assert.deepEqual(words({ what: 'news', news: n }), ['HEAVY BTC SELLING · −0.5 % IN 1 MIN', 'BTC SELLING · −0.5 % IN 1 MIN', 'HEAVY BTC SELLING', 'BTC SELLING']);
+  const words = (s: Stands): string[] => stripeWords(s), news = (n: ArgusNews, age = 0): Stands => ({ what: 'news', news: n, ago: { n: age, unit: 'min' } }), all = ['HEAVY BTC SELLING · −0.5 % IN 1 MIN', 'HEAVY BTC SELLING · −0.5 %', 'BTC SELLING · −0.5 % IN 1 MIN', 'BTC SELLING · −0.5 %', 'HEAVY BTC SELLING', 'BTC SELLING'];
+  assert.deepEqual(words(news(one(T))), all); assert.deepEqual(words(news(one(T), 42)), [...all.map(text => `${text} · 42 MIN AGO`), 'HEAVY BTC SELLING', 'BTC SELLING'], 'its age is the last to go');
+  assert.equal(words(news(one(T, 'holds', { side: null, coin: 'ABC', change: 0.0201, span: 15 }), 2))[0], 'ABC GOES ITS OWN WAY · +2.0 % IN 15 MIN · 2 MIN AGO');
   // Bigger than what comes with the room; never "big", which everyone measures by another ruler.
   const inThree = (text: string): string[] => [`${text} · 42 MIN LEFT`, `${text} · 42 MIN`, `${text} · 42'`], tail = [...inThree('BIGGER BTC MOVE LIKELY'), ...inThree('BIGGER MOVE LIKELY').slice(1), 'BIGGER MOVE LIKELY'];
   assert.deepEqual(words({ what: 'warning', t: T, left: 42, than: 'hour' }), [...inThree('BTC MOVE LIKELY BIGGER THAN LAST HOUR'), ...tail]);
   assert.deepEqual(words({ what: 'warning', t: T, left: 42, than: 'usual' }), [...inThree('BTC MOVE LIKELY BIGGER THAN USUAL'), ...tail]);
   assert.deepEqual(words({ what: 'last', t: T, ago: { n: 3, unit: 'h' } }), ['ARGUS · LAST ALERT 3 H AGO', 'ARGUS · 3 H AGO', 'ARGUS']); assert.deepEqual(words({ what: 'last', t: T, ago: { n: 2, unit: 'days' } })[0], 'ARGUS · LAST ALERT 2 DAYS AGO');
   assert.deepEqual(words({ what: 'offline' }), ['ARGUS · OFFLINE', 'ARGUS']); assert.deepEqual(words({ what: 'none' }), ['ARGUS']); assert.deepEqual(words({ what: 'rests' }), ['ARGUS']);
-  assert.deepEqual(words({ what: 'news', news: one(T, 'alts-volume', { change: null, span: null }) }), ['HEAVY ALTCOIN SELLING', 'ALTCOIN SELLING']);
+  assert.deepEqual(words(news(one(T, 'alts-volume', { change: null, span: null }))), ['HEAVY ALTCOIN SELLING', 'ALTCOIN SELLING']);
   setLanguage('tr', { offline: 'çevrimdışı' }); assert.equal(words({ what: 'offline' })[0], 'ARGUS · ÇEVRİMDIŞI'); setLanguage('en');
 });
 test('a change is said with its time, on the stripe with one decimal unless it is smaller than that', () => {
@@ -94,7 +98,9 @@ test('a change is said with its time, on the stripe with one decimal unless it i
 test('every kind has a sentence for either side and for none, and an arrow only where the side is plain', () => {
   const said = new Set<string>();
   for (const kind of NEWS_KINDS) for (const side of ['up', 'down', null] as const) {
-    const n = one(T, kind, { side, coin: 'ABC' }), all = [newsWords(n), ...stripeWords({ what: 'news', news: n })]; said.add(newsWords(n));
+    const n = one(T, kind, { side, coin: 'ABC' }), stripe = stripeWords({ what: 'news', news: n, ago: { n: 0, unit: 'min' } }), all = [newsWords(n), ...stripe]; said.add(newsWords(n));
+    // The narrowest stripe has the room for its shortest words (status-led.ts), and one about a coin names it there too.
+    assert.ok(lampsOf(stripe.at(-1)!)!.length <= columnsOf(LED_MIN) - 8, stripe.at(-1)); if (['holds', 'leads', 'lags'].includes(kind)) assert.ok(stripe.every(text => text.startsWith('ABC ')));
     for (const text of all) { assert.doesNotMatch(text, /\bwill\b|\bsignal|accura|\bquiet\b|\bbuy\b|\bsell\b|\bprofit|\bcockpit\b|likely/i, text); assert.ok(text.trim() === text && text.length > 0); }
     assert.equal(arrowOf(n), ['book', 'holds', 'lags', 'interest', 'absorbed'].includes(kind) ? null : side, kind);
   }

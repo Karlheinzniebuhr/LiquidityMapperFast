@@ -1544,7 +1544,7 @@ const argus: Scene = argusScene({ smooth, note, strip, fitSize, candle: greyCand
 /** Its stripe in the bottom bar (inner/argus-stripe-figure.ts). */
 const argusStripe: Scene = stripeScene({ smooth, note, strip, fitSize, candle: greyCandle, pointer }, () => ({
   nothing: tg('Nothing unusual right now. The stripe says when the last alert came.'), falls: tg('The price falls fast. The anomaly scrolls in once, then stays still.'), more: tg('Something else happens. The latest anomaly appears, and the lamp at the end lights up.'),
-  press: tg('Press to open the list of both, and the lamp goes out.'), later: tg('After fifteen minutes the anomaly clears. The time of the last alert stays.'), warning: tg('A warning stays visible while it holds.'),
+  press: tg('Press to open the list of both, and the lamp goes out.'), later: tg('It stays lit for an hour and shows how long ago the alert arrived. Then it dims.'), warning: tg('A warning stays visible while it holds.'),
 }));
 
 // ---- the gauges of the Macro view ------------------------------------------------------------------------------------------------------

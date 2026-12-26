@@ -11,7 +11,7 @@ import { worn } from './stripe/worn.ts';
 
 /**
  * The moving figure of Argus's stripe (guide/figures.ts, on its Guide page): the price falls and the news runs in, something else happens and the lamp lights
- * up, a press opens the list of both; a quarter of an hour later the time of the last alert is left, and then a warning stands there. Where it rests, which
+ * up, a press opens the list of both; it stays lit while its minutes count on, and then a warning stands there. Where it rests, which
  * is all a reader without motion sees, the list is open. The stripe says what the page's own would, in its own words. Every number here is invented.
  */
 type Ctx = CanvasRenderingContext2D;
@@ -51,8 +51,8 @@ export function stripeScene(k: StripeFigureKit, words: () => StripeFigureWords):
     const wide = Math.min(428, x1 - x0 - (w >= 560 ? 132 : 0)), left = mid - Math.round(wide / 2), glass = foot + (BAR - GLASS_HIGH) / 2; g.fillRect(x0, foot, x1 - x0, BAR);
     g.save(); g.globalAlpha = 0.28; g.fillStyle = th.muted; if (w >= 560) for (const [x, n] of [[x0 + 8, 20], [x0 + 34, 26], [x1 - 58, 28], [x1 - 24, 16]] as const) g.fillRect(x, foot + BAR / 2 - 2, n, 4); g.restore();
     g.strokeStyle = th.line; g.lineWidth = 1; g.strokeRect(x0 + 0.5, top + 0.5, x1 - x0 - 1, CHART + BAR - 1); g.fillStyle = th.line; g.fillRect(x0, foot, x1 - x0, 1);
-    const minutes = Math.ceil(60 - Math.max(0, passed - 28)), stands: Stands = u >= WARNS ? { what: 'warning', t: 0, left: minutes, than: 'hour' } : u >= LATER ? { what: 'last', t: 0, ago: { n: 15, unit: 'min' } } : u >= SECOND ? { what: 'news', news: NEWS[1]! } : u >= FIRST ? { what: 'news', news: NEWS[0]! } : { what: 'last', t: 0, ago: { n: 3, unit: 'h' } };
-    const from = u >= WARNS ? WARNS : u >= LATER ? -1 : u >= SECOND ? SECOND : u >= FIRST ? FIRST : -1;
+    const minutes = Math.ceil(60 - Math.max(0, passed - 28)), stands: Stands = u >= WARNS ? { what: 'warning', t: 0, left: minutes, than: 'hour' } : u >= FIRST ? { what: 'news', news: NEWS[u >= SECOND ? 1 : 0]!, ago: { n: Math.max(0, Math.floor(passed - 13)), unit: 'min' } } : { what: 'last', t: 0, ago: { n: 3, unit: 'h' } };
+    const from = u >= WARNS ? WARNS : u >= SECOND ? SECOND : u >= FIRST ? FIRST : -1;
     stripe(g, left, glass, wide, stands, from < 0 ? 1 : Math.min(1, (u - from) / RUN), u >= SECOND && u < PRESS, th);
     // The list over it, for as long as it is open.
     const open = k.smooth((u - PRESS) / 0.015) * (1 - k.smooth((u - CLOSE) / 0.015));

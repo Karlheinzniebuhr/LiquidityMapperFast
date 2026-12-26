@@ -619,10 +619,10 @@ export const SECTIONS: readonly Section[] = [
       { t: 'fig', id: 'argus-stripe', caption: 'An anomaly comes in, pressing the stripe opens the list, and later a warning appears. The numbers are made up.' },
       { t: 'p', text: '**The stripe.** On a wide enough screen, the latest alert appears in the middle of the bottom bar, written in lamps:' },
       { t: 'keys', rows: [
-        ['Warm white', 'what happened in the last fifteen minutes, with an arrow when the direction is clear'],
+        ['Warm white', 'what happened in the last hour and how long ago, with an arrow when the direction is clear'],
         ['Amber', 'a warning that still holds, with the minutes left: an anomaly does not replace it'],
         ['The lamp at its end', 'something else happened too: press for the list'],
-        ['Dimmed', 'nothing new: it says when the last alert came, or that Argus is offline if it has not checked the market for twenty minutes'],
+        ['Dimmed', 'nothing new in the last hour: it says when the last alert arrived, or that Argus is offline if it has not checked the market for twenty minutes'],
       ] },
       { t: 'p', text: '**Other kinds of stripe** are in the **Design Studio**, under **Customize**: an exchange ticker, a split-flap board, a hi-fi display, an LCD, neon or plain text. They show the same thing, each in its own colours. The colours above are for the round lamps.' },
       { t: 'p', text: 'Point at the stripe to read the full sentence. Press it to open the list for the last two weeks in Argus\'s panel. Press a row about Bitcoin to move the map to the minute it happened. On a phone, the same list is in the panel, without the stripe.' },

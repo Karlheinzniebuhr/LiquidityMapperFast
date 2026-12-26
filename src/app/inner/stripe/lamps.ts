@@ -1,5 +1,5 @@
 import { AFTER_ARROW, ARROWS, BEFORE, GLASS, PITCH, PRINT, PRINT_SPACE, ROWS, TONES, written } from '../argus-lamps.ts';
-import { RIM, LAMP_ROOM, canvasOf, contextOf, glowing, lampAt, round, windowOf, type Ctx, type Display, type Room } from './kit.ts';
+import { RIM, LAMP_ROOM, canvasOf, contextOf, lampAt, round, shining, windowOf, type Ctx, type Display, type Room } from './kit.ts';
 
 /** Round lamps behind smoked glass, the first there was: a letter is five of them wide and seven high, and what is new runs in from the right, a column at a time. */
 
@@ -17,6 +17,8 @@ function lamp(x: Ctx, left: number, top: number, p: number, radius: number, smal
   if (p === 2) small.forEach((full, i) => { x.globalAlpha = full; x.fillRect(left + i % 2, top + (i >> 1), 1, 1); }); else round(x, left + p / 2, top + p / 2, radius); x.globalAlpha = 1;
 }
 const LIT = [1, 0.8, 0.8, 0.45], DARK = [1, 0.5, 0.5, 0.2];
+/** A lamp that is on is nearly white in its middle and has its colour in the light round it; a warning is its own colour in both. */
+const CORE = { ...TONES, news: '#fff3df' } as const, HALO = { news: '#ffcf8c', warning: TONES.warning } as const;
 
 export const LAMPS: Display<Lit> = {
   run: 4_500,
@@ -29,12 +31,13 @@ export const LAMPS: Display<Lit> = {
     const { h, r } = room, p = PITCH * r, y = topOf(room), arrow = face.arrow ? ARROWS[face.arrow] : [], before = face.arrow ? arrow.length + AFTER_ARROW : 0, measure = contextOf(canvasOf(1, 1));
     measure.font = PRINT; measure.letterSpacing = `${PRINT_SPACE}px`; const text = written(face.words, columnsIn(room) - BEFORE - before, s => measure.measureText(s).width);
     // Its edge falls on the same part of a pixel as where it comes to stand, so that its lamps lie exactly over the glass's.
-    const rest = (RIM + BEFORE * PITCH) * r, edge = 4 * r, off = rest - Math.floor(rest) + edge, plain = canvasOf(off + (before + text.wide) * p + edge, h), x = contextOf(plain);
-    const light = (columns: readonly number[], from: number, colour: string): void => { x.fillStyle = colour; columns.forEach((bits, i) => { for (let k = 0; k < ROWS; k++) if (bits >> k & 1) lamp(x, off + (from + i) * p, y + k * p, p, 0.92 * r, LIT); }); };
-    if (face.arrow) light(arrow, 0, inks[face.arrow]);
-    if ('columns' in text) light(text.columns, before, TONES[face.tone]);
-    else { x.fillStyle = TONES[face.tone]; x.setTransform(r, 0, 0, r, off + before * p, 0); x.font = PRINT; x.letterSpacing = `${PRINT_SPACE}px`; x.textBaseline = 'middle'; x.fillText(text.print, 0, h / r / 2 + 0.5); x.setTransform(1, 0, 0, 1, 0, 0); }
-    return { strip: glowing(plain, r, 2, face.tone === 'idle' ? 0 : 0.5) };
+    const rest = (RIM + BEFORE * PITCH) * r, edge = 4 * r, off = rest - Math.floor(rest) + edge;
+    const lamps = (colour: string): HTMLCanvasElement => {
+      const c = canvasOf(off + (before + text.wide) * p + edge, h), x = contextOf(c), light = (columns: readonly number[], from: number): void => { columns.forEach((bits, i) => { for (let k = 0; k < ROWS; k++) if (bits >> k & 1) lamp(x, off + (from + i) * p, y + k * p, p, 0.92 * r, LIT); }); };
+      if (face.arrow) { x.fillStyle = inks[face.arrow]; light(arrow, 0); } x.fillStyle = colour; if ('columns' in text) { light(text.columns, before); return c; }
+      x.setTransform(r, 0, 0, r, off + before * p, 0); x.font = PRINT; x.letterSpacing = `${PRINT_SPACE}px`; x.textBaseline = 'middle'; x.fillText(text.print, 0, h / r / 2 + 0.5); x.setTransform(1, 0, 0, 1, 0, 0); return c;
+    };
+    const plain = lamps(CORE[face.tone]); return { strip: face.tone === 'idle' ? plain : shining(plain, lamps(HALO[face.tone]), r) };
   },
   step: (_said, at, room) => placeOf(columnsIn(room), at),
   draw(x, { strip }, _was, at, room) {
