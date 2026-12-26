@@ -115,7 +115,7 @@ export class MacroStudio implements StudioView {
 export class MiniMacro implements StudioMini {
   readonly root = el('div', { class: 'mc-mini', ariaHidden: 'true' });
   readonly glass: StudioMini['glass'];
-  #p: Palette; readonly #bar: MacroBar; readonly #chart: MacroChart; readonly #compass: CompassKey | null; readonly #three = el('div', { class: 'mc-three' }); readonly #foot = el('p', {}); #worn = ''; #fitting = 0; #gone = false;
+  #p: Palette; readonly #bar: MacroBar; readonly #chart: MacroChart; readonly #compass: CompassKey | null; readonly #three = el('div', { class: 'mc-three' }); readonly #foot = el('p', {}); readonly #off: () => void; #worn = ''; #has = ''; #fitting = 0; #gone = false;
   constructor(private page: MacroPage, private look: () => GaugeLook) {
     const still = (): void => {}, palette = (): Palette => this.#p, s = (): MacroPage['settings']['state'] => page.settings.state; this.#p = page.palette; this.root.inert = true;
     const compass = this.#compass = page.compass.offered ? new CompassKey(page.compass, palette, look, still) : null, all = new AllKey({ look, on: back => page.allOn(back), drawn: () => s().on.includes(TOGETHER), toggle: still, about: still, dayWords: () => '' });
@@ -126,9 +126,12 @@ export class MiniMacro implements StudioMini {
     this.#chart = new MacroChart({ palette, candles: () => page.candlesIn(this.#p), title: () => `${page.coin}/USD`, paintDrawings: () => [], paintEditing: still });
     const panel = el('div', { class: 'panel mc-mini-card' }, el('div', { class: 'panel-head' }, el('h3', { textContent: t('What a gauge says') })), el('div', { class: 'panel-body' }, this.#three, this.#foot));
     this.root.append(this.#bar.root, el('div', { class: 'mc-mini-stage' }, this.#chart.root, panel)); this.glass = { bar: this.#bar.root, panel, map: this.#chart.base }; this.turn();
+    // Opened while some of it was still loading, the picture takes in what has come since.
+    this.#off = page.tell(() => { if (this.#worn && page.contents !== this.#has) { this.#draw(); this.#bar.sync(); } });
   }
+  #draw(): void { this.#has = this.page.contents; this.page.mirror(this.#chart, this.#p); }
   wear(p: Palette): void {
-    this.#p = p; const worn = `${p.bg}|${p.text}|${p.ui}|${p.bid}|${p.ask}|${p.dark}`; if (worn !== this.#worn) { this.#worn = worn; this.page.mirror(this.#chart, p); }
+    this.#p = p; const worn = `${p.bg}|${p.text}|${p.ui}|${p.bid}|${p.ask}|${p.dark}`; if (worn !== this.#worn) { this.#worn = worn; this.#draw(); }
     // A design's keys may be wider or narrower: what still fits on one line is seen once they have it.
     this.#bar.needles(); cancelAnimationFrame(this.#fitting); this.#fitting = requestAnimationFrame(() => { if (!this.#gone) this.#bar.fit(); });
   }
@@ -139,5 +142,5 @@ export class MiniMacro implements StudioMini {
     this.#foot.textContent = look.kind === 'year' ? t('The line: its last twelve months') : look.back ? t('The faint mark: {when}', { when: earlierName(look.back).toLocaleLowerCase() }) : ''; setHidden(this.#foot, !this.#foot.textContent);
   }
   focus(on: boolean): void { this.#bar.root.querySelector('.mc-inst')?.classList.toggle('ls-sim-focus', on); }
-  destroy(): void { this.#gone = true; cancelAnimationFrame(this.#fitting); this.#chart.done(); this.root.remove(); }
+  destroy(): void { this.#gone = true; this.#off(); cancelAnimationFrame(this.#fitting); this.#chart.done(); this.root.remove(); }
 }

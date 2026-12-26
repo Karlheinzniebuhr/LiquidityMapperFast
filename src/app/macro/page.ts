@@ -411,6 +411,8 @@ export class MacroPage {
     this.#say(); this.#place(); this.bar.sync(); chart.invalidate(); this.compass.refresh(); this.ahead.refresh(); this.horizon.refresh();
     if (s.measure === COMPASS && chart.measure && !m) this.measure('');
   }
+  /** What there is to see on the chart by now, as a text to compare: a picture made while some of it was still on its way has to be made again. */
+  get contents(): string { const c = this.chart; return [this.#coin, c.days.n, c.cost ? 'cost' : '', this.#votes ? 'votes' : '', ...c.lines.map(l => l.id), ...c.strips.map(q => q.id)].join('|'); }
   /** Have another chart show what this one shows, in a theme's colours: the Design Studio's picture of the view. What draws itself (the Compass) keeps to this one, whose room it has measured. */
   mirror(chart: MacroChart, p: Palette): void {
     const own = this.chart, v = own.view, ink = (id: string, or: string): string => { const i = this.ready(id)?.i; return i ? (this.#inks.get(i.id) ?? i.color)[p.dark ? 1 : 0] : or; };

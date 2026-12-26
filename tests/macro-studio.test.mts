@@ -12,15 +12,17 @@ import { PALETTES, type Palette } from '../src/app/theme.ts';
 type Key = FakeElement & { onpointerenter?: (e: { pointerType: string }) => void; onpointerleave?: () => void; onfocus?: () => void; onblur?: (e: { relatedTarget: unknown }) => void };
 
 /** A page of the Macro view as far as its part of the Studio asks for one, and what was done to it. */
-function open(kept: Partial<GaugeLook> = {}): { studio: MacroStudio; root: FakeElement; key: (row: string, value: string) => Key; row: (row: string) => Key; page: MacroPage; seen: { looks: (GaugeLook | null)[]; mirrored: Palette[]; fits: number; catalogue: number; chosen: boolean[]; said: (string | null)[] } } {
+function open(kept: Partial<GaugeLook> = {}): { studio: MacroStudio; root: FakeElement; key: (row: string, value: string) => Key; row: (row: string) => Key; page: MacroPage; seen: { looks: (GaugeLook | null)[]; mirrored: Palette[]; fits: number; catalogue: number; chosen: boolean[]; said: (string | null)[] }; come: (contents: string) => void; told: Set<() => void> } {
   const seen = { looks: [] as (GaugeLook | null)[], mirrored: [] as Palette[], fits: 0, catalogue: 0, chosen: [] as boolean[], said: [] as (string | null)[] }, settings = new MacroStore(); settings.set({ gauge: { ...GAUGE_LOOK, ...kept } });
+  const told = new Set<() => void>(); let contents = 'price';
   const page = {
+    get contents() { return contents; }, tell: (f: () => void) => { told.add(f); return () => { told.delete(f); }; },
     settings, coin: 'BTC', palette: PALETTES.nightfall, compass: { offered: false }, replaying: false, drawing: { out: false }, bar: { root: document.createElement('div'), fit: () => { seen.fits++; } },
     spanNow: () => 'all', reading: () => ({ place: 0.5, early: false, ready: true }), allOn: () => null, tryLook: (look: GaugeLook | null) => { seen.looks.push(look); }, showCatalogue: () => { seen.catalogue++; }, candlesIn: () => null, mirror: (_: unknown, p: Palette) => { seen.mirrored.push(p); },
   } as unknown as MacroPage;
   const studio = new MacroStudio(page), root = studio.build({ changed: chosen => { seen.chosen.push(chosen); }, say: words => { seen.said.push(words); } }) as unknown as FakeElement;
   const row = (name: string): Key => root.querySelectorAll('div').find(d => d.dataset.gauge === name)! as Key;
-  return { studio, root, page, seen, row, key: (name, value) => row(name).querySelectorAll('button').find(b => (b.dataset.kind ?? b.dataset.light ?? b.dataset.value) === value)! as Key };
+  return { studio, root, page, seen, row, told, come: what => { contents = what; for (const f of told) f(); }, key: (name, value) => row(name).querySelectorAll('button').find(b => (b.dataset.kind ?? b.dataset.light ?? b.dataset.value) === value)! as Key };
 }
 /** A page without a browser: what is painted goes nowhere. */
 function withPage(run: () => void): void {
@@ -82,6 +84,12 @@ test('the small picture is the view itself: its bar, its chart in the colours on
   // A picture of the page is drawn at another size by every chart on it; one that is gone has no part in that.
   const chart = mini.glass.map.parentElement!, box = chart.getBoundingClientRect.bind(chart); let sized = 0; chart.getBoundingClientRect = () => { sized++; return box(); };
   document.body.append(mini.root); paintAt(2); assert.ok(sized > 0); mini.destroy(); sized = 0; paintAt(null); assert.equal(sized, 0); assert.equal((mini.root as unknown as FakeElement).isConnected, false);
+}));
+
+test('opened while the rows were still loading, the small picture is drawn again once they have come, and not for a price that moves', () => withPage(() => {
+  const { studio, seen, come, told } = open(), { mini } = studio; come('price|rows'); assert.equal(seen.mirrored.length, 0, 'nothing is drawn before it has its colours');
+  mini.wear(PALETTES.daylight); assert.equal(seen.mirrored.length, 1); come('price|rows'); come('price|rows'); assert.equal(seen.mirrored.length, 1); come('price|rows|strip'); assert.deepEqual(seen.mirrored.map(p => p.dark), [false, false], 'in the colours on trial');
+  mini.destroy(); assert.equal(told.size, 0); come('price'); assert.equal(seen.mirrored.length, 2, 'one that is gone draws no more');
 }));
 
 test('its foot leads to the instruments themselves', () => withPage(() => { const { studio, seen } = open(), { more } = studio; assert.ok(more.label !== more.applies && more.tip); more.run(); assert.equal(seen.catalogue, 1); }));
