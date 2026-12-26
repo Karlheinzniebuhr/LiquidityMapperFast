@@ -33,6 +33,13 @@ test('a browser that says no: the switch stays off, and it says why', async () =
   }
   const w = world(), a = w.tab(); await a.look(); w.server.up = false; await a.turn('browser', 'argus', true); assert.equal(a.doing('browser').problem?.why, 'unreachable'); w.server.up = true; await a.turn('browser', 'argus', true); assert.equal(a.comes('browser', 'argus'), true); assert.equal(a.doing('browser').problem, null);
 });
+test('stopped in Telegram: the next look switches it off here, and what was said of the last example goes with it', async () => {
+  const w = world(), a = w.tab(); await a.look(); await a.turn('telegram', 'argus', true); w.server.chat(['argus']); await w.clock.go(ASK_MS); assert.equal(a.doing('telegram').connected, 'argus');
+  w.server.places = []; await a.look(true); assert.equal(a.comes('telegram', 'argus'), false); assert.equal(a.doing('telegram').connected, null);
+  w.server.chat(['compass']); await a.look(true); await a.turn('telegram', 'argus', true); await a.look(true); assert.equal(a.doing('telegram').trip?.sent, 0, 'while it is on, that stays');
+  w.server.places = []; await a.look(true); assert.equal(a.comes('telegram', 'argus'), false); assert.equal(a.doing('telegram').trip, null);
+  await a.turn('browser', 'argus', true); assert.ok(a.doing('browser').trip); w.server.places = []; await a.look(true); assert.equal(a.doing('browser').trip, null); assert.equal(a.lost, true, 'a browser that was taken off elsewhere says so');
+});
 test('switching off: one of two leaves the other, the last takes the address back', async () => {
   const w = world(), a = w.tab(); await a.look(); await a.turn('browser', 'argus', true); await a.turn('browser', 'compass', true); await a.turn('browser', 'argus', false); assert.deepEqual(kept(w).kinds, ['compass']); assert.equal(w.browser.forgot, 0); assert.equal(a.comes('browser', 'compass'), true);
   await a.turn('browser', 'compass', false); assert.equal(w.browser.forgot, 1); assert.equal(w.server.places.length, 0); assert.deepEqual([kept(w).id, kept(w).kinds], [null, []]); assert.equal(a.lost, false, 'that is no loss');

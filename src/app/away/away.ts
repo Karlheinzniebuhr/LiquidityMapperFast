@@ -176,6 +176,8 @@ export class Away {
     if (state.may.length > 0 !== this.#kept.there) this.#keep({ there: state.may.length > 0 });
     // The server has this browser no more: its address was dead, or it was removed from another one.
     if (id !== null && !state.ways.some(way => way.id === id)) { this.#keep({ id: null }); void this.deps.browser.forget(); }
+    // Switched off from the other side, by /stop or in another tab: what was said here of the last example goes with it.
+    for (const place of ['browser', 'telegram'] as const) { const { trip, connected } = this.#doing[place]; if (trip !== null && trip.sent !== null && !this.comes(place, trip.kind) || connected !== null && !this.comes(place, connected)) this.#put(place, { trip: null, connected: null }); }
     this.#say();
   }
   #put(place: Place, next: Partial<Doing>): void { this.#doing[place] = { ...this.#doing[place], ...next }; this.#say(); }
