@@ -19,6 +19,8 @@ import { DESIGN_IDS } from '../src/app/look.ts';
 
 /** Screen pixels a drawing may be off the middle of its button: one laid by hand is off by a half or more wherever it is off at all. Beside words twice that: their line stands on whole pixels too. At 100 % a half, since a faint last row of a drawing is not counted. */
 const near = (alone: boolean, scale: number): number => Math.max(scale < 1.25 ? .5 : .4, scale / 4) * (alone ? 1 : 2);
+/** The same for a drawing made of whole screen pixels, as Classic 95's are. Its "?" is nine of them wide where Chrome has no graphics card, as on GitHub's machine, and nine in a key of 24 stand half a pixel to one side, no nearer; with a card it is an even number. */
+const WHOLE = .51;
 
 /** On GitHub's machine four browsers at once, and after so many seconds no further visit starts: a slow one says what it left out, and passes. Here one at a time (`--at-once` says otherwise) and to the end, about six minutes: somebody works at this computer. */
 const LONG = process.env.CI ? 240 : Infinity, AT_ONCE = process.env.CI ? 4 : 1;
@@ -96,8 +98,8 @@ type Box = readonly [left: number, top: number, right: number, bottom: number];
 type Off = readonly [right: number, down: number] | null;
 /** What is asked of a drawing: its place both ways where it is all the button shows, up and `down` beside words, `across` over or under them. */
 type Asks = 'both' | 'down' | 'across';
-/** `aside`, `low`: how far right and down of its middle a button's own borders and padding put what it shows, in screen pixels: a heading with more room under it, a pressed key of Classic 95. */
-interface Button { kind: string; name: string; box: Box; aside: number; low: number; asks: Asks; wrong: string; clear: boolean }
+/** `aside`, `low`: how far right and down of its middle a button's own borders and padding put what it shows, in screen pixels: a heading with more room under it, a pressed key of Classic 95. `whole`: its drawing is made of whole screen pixels. */
+interface Button { kind: string; name: string; box: Box; aside: number; low: number; asks: Asks; wrong: string; clear: boolean; whole: boolean }
 interface Picture { w: number; h: number; n: number; px: Buffer }
 
 /** Runs in the page once: `check`, which opens and leaves the places above, and says of every button on screen how its drawing is laid. */
@@ -128,14 +130,14 @@ function inPage(none: string, height: string): void {
     const out: Button[] = [], its: { b: HTMLElement; r: DOMRect }[] = [], dpr = devicePixelRatio;
     for (const b of all(ALL_BUTTONS)) {
       delete b.dataset.marks; const r = b.getBoundingClientRect(), css = getComputedStyle(b), more = pushed(b, css); if ((b.matches(none) && !more) || r.width < 6 || r.height < 6) continue;
-      const said = parseFloat(css.fontSize) > 0 ? b.innerText.trim() : '', words = LETTER.test(said) || !!b.querySelector('kbd') || ['::before', '::after'].some(at => LETTER.test(typed(b, at))), upright = css.display.includes('flex') && css.flexDirection.startsWith('column'), marks: string[] = [], hand: string[] = [], gone: string[] = []; let ruled = false, asks: Asks = words && upright ? 'across' : words || b.matches(height) ? 'down' : 'both';
+      const said = parseFloat(css.fontSize) > 0 ? b.innerText.trim() : '', words = LETTER.test(said) || !!b.querySelector('kbd') || ['::before', '::after'].some(at => LETTER.test(typed(b, at))), upright = css.display.includes('flex') && css.flexDirection.startsWith('column'), marks: string[] = [], hand: string[] = [], gone: string[] = []; let ruled = false, whole = false, asks: Asks = words && upright ? 'across' : words || b.matches(height) ? 'down' : 'both';
       // A drawing at the first of several lines is not meant to be in the middle of the button.
       if (!more && words && css.display.includes('flex') && /start|baseline/.test(css.alignItems)) continue;
       const px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0, apart = (one: string, other: string): number => px(`border-${one}-width`) - px(`border-${other}-width`) + (asks === 'both' ? 0 : px(`padding-${one}`) - px(`padding-${other}`));
       for (const at of ['before', 'after'] as const) {
         const p = getComputedStyle(b, `::${at}`); if (!there(p)) continue; if (empty(p)) { gone.push(`::${at}`); continue; } const sign = typed(b, `::${at}`);
         if (sign) { if (!LETTER.test(sign)) hand.push(`a typed ${sign}`); continue; } const missing = at === 'before' && p.maskSize === '100% 100%' && p.position === 'absolute' && !mask(p).includes('url('); if (missing) { hand.push('missing: its name in lone-marks.css is not there'); continue; }
-        if (!drawn(p) || ruled) continue; marks.push(at); // After the drawing: the sign in its corner that there is more behind it.
+        if (!drawn(p) || ruled) continue; marks.push(at); whole ||= mask(p).includes('crispEdges'); // After the drawing: the sign in its corner that there is more behind it.
         // As high as the button and with something at its side that is no word, the colours of the lines it stands for: only its height is asked.
         if (asks === 'both' && p.position !== 'absolute' && mask(p).startsWith(RULE) && p.maskSize === '100% 100%' && Math.abs(parseFloat(p.height) - (b.clientHeight - px('padding-top') - px('padding-bottom'))) < .6 && [...b.children].some(seen)) { asks = 'down'; continue; }
         if (at === 'before' && mask(p).startsWith(RULE) && p.maskSize === '100% 100%' && p.position === 'absolute' && css.position !== 'static' && [p.top, p.right, p.bottom, p.left].every(v => Math.abs(parseFloat(v)) < .02)) ruled = true; else hand.push(`a mark on ::${at} placed by hand`);
@@ -147,13 +149,13 @@ function inPage(none: string, height: string): void {
         if (!seen(e) || (asks !== 'both' && inLine && own.position === 'absolute')) continue; // A sign laid over the corner of the drawing is no part of it.
         const at = e.getBoundingClientRect(), full = mask(own).startsWith(RULE) && own.maskSize === '100% 100%' && [at.left - r.left - px('border-left-width') - px('padding-left'), at.top - r.top - px('border-top-width') - px('padding-top'), r.right - at.right - px('border-right-width') - px('padding-right'), r.bottom - at.bottom - px('border-bottom-width') - px('padding-bottom')].every(v => Math.abs(v) < .02);
         if (full) ruled = true; else if (/^(?:svg|img|canvas)$/.test(tag)) hand.push(`an <${tag}>`); else if (!LETTER.test((e as HTMLElement).innerText ?? '') && [own, ...['::before', '::after'].map(side => getComputedStyle(e, side)).filter(there)].some(drawn)) hand.push(`a <${tag}> cut to a shape`); else continue;
-        marks.push('in'); e.dataset.mark = ''; if (own.position !== 'absolute') inLine = true;
+        marks.push('in'); whole ||= mask(own).includes('crispEdges'); e.dataset.mark = ''; if (own.position !== 'absolute') inLine = true;
       }
       if (said && !words) hand.push(`a typed ${said.slice(0, 3)}`); const bare = !said && !marks.length && !hand.length && !gone.length && b.ariaHidden !== 'true' && !shows(b); if (!marks.length && !hand.length && !gone.length && !bare && !more) continue; b.dataset.marks = marks.join(' ');
       b.style.setProperty('--tint', `rgb(${60 + out.length % 12 * 16}, ${60 + Math.floor(out.length / 12) % 12 * 16}, 250)`); // Its own, so that two buttons that touch are told apart.
       const mx = r.left + r.width / 2, my = r.top + r.height / 2, name = `${b.tagName.toLowerCase()}${[...b.classList].map(c => `.${c}`).join('')} “${(b.ariaLabel || said || b.title).replace(/\s+/g, ' ').slice(0, 44)}”`;
       const open = [[mx, my], [r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].every(([x, y]) => { const e = document.elementFromPoint(x!, y!); return !!e && b.contains(e); });
-      its.push({ b, r }); out.push({ kind: `${document.documentElement.dataset.design} ${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], aside: apart('left', 'right') / 2 * dpr, low: apart('top', 'bottom') / 2 * dpr, asks, wrong: more ? `it keeps ${Math.abs(more).toFixed(1).replace('.0', '')} px more room at its ${more > 0 ? 'left' : 'right'} than at the other side, and nothing stands there` : bare ? 'it shows nothing: no word, no drawing' : gone.length ? `a drawing of it does not show, its box has no width or no height: ${gone.join(', ')}` : asks !== 'both' ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', clear: open && r.left > -.1 && r.top > -.1 && r.right < innerWidth + .1 && r.bottom < innerHeight + .1 });
+      its.push({ b, r }); out.push({ kind: `${document.documentElement.dataset.design} ${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], aside: apart('left', 'right') / 2 * dpr, low: apart('top', 'bottom') / 2 * dpr, asks, wrong: more ? `it keeps ${Math.abs(more).toFixed(1).replace('.0', '')} px more room at its ${more > 0 ? 'left' : 'right'} than at the other side, and nothing stands there` : bare ? 'it shows nothing: no word, no drawing' : gone.length ? `a drawing of it does not show, its box has no width or no height: ${gone.join(', ')}` : asks !== 'both' ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', whole, clear: open && r.left > -.1 && r.top > -.1 && r.right < innerWidth + .1 && r.bottom < innerHeight + .1 });
     }
     // A button with another lying over it, such as the cross on a card, keeps its drawing in every picture: gone, it would be seen to go behind the other's round corners.
     its.forEach(({ b, r }, i) => {
@@ -186,12 +188,12 @@ function inPage(none: string, height: string): void {
       for (let i = 0, end = performance.now() + 260; performance.now() < end && (i < 2 || all(ALL_BUTTONS).length === had); i++) await frame();
       unfold(); await frame(); await frame(); return look();
     },
-    /** Buttons of odd sizes in odd places, half of them drawn by the shared rule and half with an <svg> in the middle: the check's own test. */
+    /** Buttons of odd sizes in odd places, half of them drawn by the shared rule (every other one in whole pixels) and half with an <svg> in the middle: the check's own test. */
     plant(on: boolean) {
       document.querySelector('.planted')?.remove(); if (!on) return; const field = document.createElement('div'); field.className = 'planted'; field.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647; background: #222;'; document.body.append(field);
       for (let i = 0; i < 48; i++) {
         const b = document.createElement('button'), side = 17 + i % 12 * .75, byRule = i % 2 === 0; b.className = byRule ? 'lone' : ''; b.ariaLabel = `planted ${byRule ? 'by the rule' : 'by hand'} ${i}`;
-        b.style.cssText = `position: absolute; left: ${20 + i % 12 * 41.3}px; top: ${20 + Math.floor(i / 12) * 43.7}px; box-sizing: border-box; width: ${side}px; height: ${side}px; min-width: 0; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; border: 1px solid #888; border-radius: 0; background: #000; color: #fff; --lone: var(--lone-cross-9);`;
+        b.style.cssText = `position: absolute; left: ${20 + i % 12 * 41.3}px; top: ${20 + Math.floor(i / 12) * 43.7}px; box-sizing: border-box; width: ${side}px; height: ${side}px; min-width: 0; min-height: 0; margin: 0; padding: 0; display: grid; place-items: center; border: 1px solid #888; border-radius: 0; background: #000; color: #fff; --lone: var(--lone-${i % 4 ? 'cross-9' : 'bv-question'});`;
         if (!byRule) b.innerHTML = '<svg width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 1l7 7M8 1L1 8"/></svg>'; field.append(b);
       }
     },
@@ -285,7 +287,7 @@ async function open(address: string, scale: number, { held, width: wide = 1716, 
 }
 
 const told = (b: Button, off: Off, scale: number): string => {
-  if (!off) return b.asks === 'both' ? 'it shows nothing' : ''; const say = (n: number, one: string, other: string): string => Math.abs(n) > near(b.asks === 'both', scale) ? `${Math.abs(n).toFixed(1)} screen pixels ${n > 0 ? one : other}` : '';
+  if (!off) return b.asks === 'both' ? 'it shows nothing' : ''; const within = Math.max(near(b.asks === 'both', scale), b.whole ? WHOLE : 0), say = (n: number, one: string, other: string): string => Math.abs(n) > within ? `${Math.abs(n).toFixed(1)} screen pixels ${n > 0 ? one : other}` : '';
   const parts = [b.asks === 'down' ? '' : say(off[0] - b.aside, 'right', 'left'), b.asks === 'across' ? '' : say(off[1] - b.low, 'low', 'high')].filter(Boolean); return parts.length ? `its drawing is ${parts.join(' and ')}` : '';
 };
 /** `hidden`: buttons seen but never measured, out of the window's edge or under something else. */
