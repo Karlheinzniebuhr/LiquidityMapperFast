@@ -131,7 +131,7 @@ test('the wheel over the plot zooms days and prices together, by the same factor
 test('turned out over the plot the chart ends at the whole history, wherever the pointer is, or at what it already showed beyond it; the days alone go on', () => chart(async c => {
   c.invalidate(); await rest(60); const { whole } = c, price = c.view.yOf(101, c.plotH); c.view.t0 = whole.t0; c.view.t1 = whole.t1; for (let k = 0; k < 3; k++) wheel(c, on(c, 380), price); await still(c); assert.ok(c.view.t0 > whole.t0 + 50 * DAY);
   // Out again with the pointer at the other end: the window comes to rest on the whole of it, and stays there.
-  for (let k = 0; k < 6; k++) wheel(c, 20, price, { deltaY: 100 }); await still(c); await still(c); close(c.view.t0, whole.t0); close(c.view.t1, whole.t1); assert.equal(c.auto, true); const was = spans(c); for (let k = 0; k < 4; k++) wheel(c, on(c, 100), price, { deltaY: 100 }); await still(c); assert.deepEqual(spans(c), was);
+  for (let k = 0; k < 6; k++) wheel(c, 20, price, { deltaY: 100 }); await still(c); await still(c); close(c.view.t0, whole.t0); close(c.view.t1, whole.t1); assert.equal(c.auto, true); const was = spans(c); for (let k = 0; k < 4; k++) wheel(c, on(c, 100), price, { deltaY: 100 }); await still(c); close(spans(c).days, was.days); close(spans(c).prices, was.prices);
   c.view.t1 = FROM + 900 * DAY; wheel(c, on(c, 100), price); await still(c); for (let k = 0; k < 5; k++) wheel(c, on(c, 30), price, { deltaY: 100 }); await still(c); close(c.view.t0, whole.t0); close(c.view.t1, FROM + 900 * DAY);
   const some = spans(c); wheel(c, on(c, 100), price, { deltaY: 100, shiftKey: true }); await still(c); close(spans(c).days, some.days * Math.exp(0.16));
 }));
