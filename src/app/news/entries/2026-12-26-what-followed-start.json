@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-what-followed-start",
+ "date": "2026-12-26",
+ "kind": "better",
+ "text": {
+  "en": "Macro: in What followed, the start of the lines now shows its date, and its box explains why they start there. Pressing a level an indicator had never reached before used to do nothing. Now the page says it is the first time and shows the lowest or highest reading until then.",
+  "de": "Macro: In Was folgte zeigt der Start der Linien nun das Datum, und das Kästchen erklärt, warum sie dort starten. Wählte man bisher ein Niveau, das ein Indikator nie erreicht hatte, tat sich nichts. Jetzt sagt die Seite, dass es das erste Mal ist, und zeigt den tiefsten oder höchsten Stand bis dahin.",
+  "es": "Macro: en Lo que vino después, el inicio de las líneas ahora muestra su fecha y su recuadro explica por qué empiezan ahí. Antes, pulsar un nivel que un indicador nunca había alcanzado no hacía nada. Ahora la página indica que es la primera vez y muestra el valor más bajo o más alto hasta entonces.",
+  "fr": "Macro : dans Ce qui a suivi, le départ des tracés affiche désormais sa date et son encadré explique pourquoi ils partent de là. Choisir un niveau jamais atteint par un indicateur ne faisait rien. La page indique maintenant que c’est la première fois et affiche le plus bas ou le plus haut jusque-là.",
+  "it": "Macro: in Cosa è seguito, l’inizio delle linee ora mostra la sua data e il suo riquadro spiega perché partono da lì. Prima, selezionare un livello che un indicatore non aveva mai raggiunto non faceva nulla. Ora la pagina dice che è la prima volta e mostra il valore più basso o più alto fino ad allora.",
+  "ja": "マクロ：その後の値動きで、線の開始位置に日付が表示され、なぜそこから始まるのかもボックスで説明されるようになりました。指標がこれまで一度も達したことのない水準を押しても以前は何も起きませんでしたが、初めてである旨と、それまでの最低または最高の記録が表示されるようになりました。",
+  "ko": "매크로: 이후의 흐름에서 이제 선의 시작 지점에 날짜가 표시되고, 상자에서 왜 거기서 시작하는지 설명합니다. 지표가 이전에 한 번도 닿은 적 없는 수준을 누르면 예전에는 아무 일도 일어나지 않았지만, 이제는 처음임을 알리고 그때까지의 최저 또는 최고 기록을 보여 줍니다.",
+  "pt": "Macro: em O que veio depois, o início das linhas agora mostra a data, e o quadro explica por que elas começam ali. Antes, clicar ou tocar em um nível que um indicador nunca tinha atingido não fazia nada. Agora a página avisa que é a primeira vez e mostra o valor mais baixo ou mais alto até então.",
+  "ru": "Макро: в «Что было потом» начало линий теперь показывает дату, а окошко поясняет, почему они начинаются там. Раньше нажатие на уровень, до которого индикатор ещё не доходил, ничего не делало. Теперь страница сообщает, что это впервые, и показывает самое низкое или высокое значение до того момента.",
+  "tr": "Macro: Ardından olan’da çizgilerin başlangıcı artık tarihini gösterir, kutusu da neden orada başladıklarını açıklar. Göstergenin daha önce hiç ulaşmadığı bir seviyeyi seçince eskiden hiçbir şey olmazdı. Artık sayfa ilk kez olduğunu belirtir ve o zamana kadarki en düşük ya da en yüksek değeri gösterir.",
+  "uk": "Макро: у «Що було далі» початок ліній тепер показує дату, а віконце пояснює, чому вони починаються там. Раніше натискання на рівень, до якого індикатор ще не доходив, нічого не робило. Тепер сторінка повідомляє, що це вперше, і показує найнижчий або найвищий показник до того моменту.",
+  "zh": "宏观：在之后的走势中，曲线起点现在会显示日期，并在小框中说明为何从此处开始。此前点击指标从未达到过的水平没有任何反应，现在页面会说明这是首次达到，并显示截至当时的最低或最高读数。"
+ }
+}

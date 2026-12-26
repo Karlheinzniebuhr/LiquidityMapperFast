@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-26-argus-stripe-message",
+ "date": "2026-12-26",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "In Pro, Argus’s strip of lights now displays every anomaly, including those about a single coin. The strip stays lit for an hour and shows how long ago the anomaly arrived. Then it dims.",
+  "de": "In Pro zeigt der Leuchtstreifen von Argus jetzt jede Auffälligkeit, auch solche zu einzelnen Coins. Der Streifen leuchtet eine Stunde lang und zeigt, wie lange die Auffälligkeit her ist. Danach wird er dunkler.",
+  "es": "En Pro, la tira de luces de Argus ahora muestra todas las anomalías, incluidas las de una sola moneda. La tira permanece encendida una hora y muestra hace cuánto llegó la anomalía. Luego se atenúa.",
+  "fr": "En Pro, la bande lumineuse d’Argus affiche désormais toutes les anomalies, y compris celles d’une seule crypto. Elle reste allumée une heure et indique depuis combien de temps l’anomalie est arrivée. Puis elle s’assombrit.",
+  "it": "In Pro, la striscia luminosa di Argus ora mostra ogni anomalia, incluse quelle su una singola moneta. La striscia resta accesa per un’ora e mostra quanto tempo fa è arrivata l’anomalia. Poi si attenua.",
+  "ja": "Pro では、Argus の光の帯に個別銘柄のものも含め、すべての異変が表示されるようになりました。帯は1時間点灯したままになり、異変がどれくらい前に届いたかを表示します。その後、暗くなります。",
+  "ko": "Pro에서는 이제 Argus 빛 띠가 개별 코인에 관한 것을 포함해 모든 이상 징후를 보여 줍니다. 띠는 1시간 동안 불이 켜진 채 이상 징후가 얼마나 전에 왔는지 표시합니다. 그 뒤에는 어두워집니다.",
+  "pt": "No Pro, a faixa de luzes do Argus agora exibe todas as anomalias, inclusive as de uma única moeda. A faixa fica acesa por uma hora e mostra há quanto tempo a anomalia chegou. Depois diminui o brilho.",
+  "ru": "В Pro световая полоса Argus теперь выводит все аномалии, в том числе по одной монете. Полоса светится час и показывает, как давно появилась аномалия. Потом тускнеет.",
+  "tr": "Pro’da Argus’un ışık şeridi artık tek bir coinle ilgili olanlar dahil tüm anomalileri gösterir. Şerit bir saat boyunca yanar ve anomalinin ne kadar önce geldiğini yazar. Sonra ışığı kısılır.",
+  "uk": "У Pro світлова смуга Argus тепер виводить усі аномалії, зокрема про окрему монету. Смуга світиться годину й показує, як давно надійшла аномалія. Потім тьмяніє.",
+  "zh": "在 Pro 中，Argus 灯带现在会显示所有异动，包括涉及单个币种的异动。灯带会保持亮起一小时，并显示异动距今多久。随后变暗。"
+ }
+}

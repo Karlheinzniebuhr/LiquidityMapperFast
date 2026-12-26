@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-macro-draw-strips",
+ "date": "2026-12-26",
+ "kind": "new",
+ "text": {
+  "en": "Macro: you can now draw in the strips below the price chart too, for example on the monthly RSI. The magnet snaps to the highs and lows of the strip’s own line, and a right-click adds a level. Tools that need candles say so.",
+  "de": "Macro: Du kannst jetzt auch in den Streifen unter dem Preischart zeichnen, zum Beispiel beim monatlichen RSI. Der Magnet rastet an den Hochs und Tiefs der eigenen Linie des Streifens ein, und ein Rechtsklick fügt ein Niveau hinzu. Werkzeuge, die Kerzen brauchen, sagen dir das.",
+  "es": "Macro: ahora también puedes dibujar en las franjas bajo el gráfico de precios, por ejemplo en el RSI mensual. El imán se ajusta a los máximos y mínimos de la propia línea de la franja, y un clic derecho añade un nivel. Las herramientas que necesitan velas te lo indican.",
+  "fr": "Macro : vous pouvez maintenant dessiner aussi dans les bandeaux sous le graphique des prix, par exemple sur le RSI mensuel. L’aimant s’accroche aux sommets et aux creux de la ligne même du bandeau, et un clic droit ajoute un niveau. Les outils qui ont besoin de bougies vous le signalent.",
+  "it": "Macro: ora puoi disegnare anche nelle strisce sotto il grafico dei prezzi, per esempio sull’RSI mensile. Il magnete aggancia i massimi e i minimi della linea stessa della striscia, e un clic destro aggiunge un livello. Gli strumenti che richiedono le candele te lo segnalano.",
+  "ja": "マクロ：月足RSIなど、価格チャートの下にあるサブチャートにも描画できるようになりました。マグネットはそのサブチャートの線の高値と安値に吸着し、右クリックで水準を追加できます。ローソク足が必要なツールでは、その旨が表示されます。",
+  "ko": "매크로: 이제 월봉 RSI 등 가격 차트 아래의 보조 차트에서도 그릴 수 있습니다. 자석은 해당 보조 차트 선의 고점과 저점에 붙으며, 오른쪽 클릭으로 수준을 추가할 수 있습니다. 캔들이 필요한 도구는 이를 알려 줍니다.",
+  "pt": "Macro: agora você também pode desenhar nas faixas abaixo do gráfico de preços, por exemplo no RSI mensal. O ímã se prende às máximas e mínimas da própria linha da faixa, e um clique com o botão direito adiciona um nível. Ferramentas que precisam de velas avisam.",
+  "ru": "Макро: рисовать теперь можно и на полосах под графиком цены, например на месячном RSI. Магнит ловит максимумы и минимумы собственной линии полосы, а щелчок правой кнопкой добавляет уровень. Инструменты, которым нужны свечи, сообщают об этом.",
+  "tr": "Macro: artık fiyat grafiğinin altındaki şeritlerde de çizim yapabilirsiniz, örneğin aylık RSI’da. Mıknatıs şeridin kendi çizgisindeki tepe ve diplere yapışır; sağ tıklama bir seviye ekler. Mum gerektiren araçlar bunu bildirir.",
+  "uk": "Макро: тепер можна малювати й на смугах під графіком цін, наприклад на місячному RSI. Магніт ловить максимуми й мінімуми власної лінії смуги, а клік правою кнопкою додає рівень. Інструменти, яким потрібні свічки, повідомляють про це.",
+  "zh": "宏观：现在也可以在价格图表下方的副图中绘图了，例如在月线 RSI 上。磁吸会吸附到该副图自身线条的高点和低点，右键点击可添加水平位。需要 K 线的工具会给出提示。"
+ }
+}

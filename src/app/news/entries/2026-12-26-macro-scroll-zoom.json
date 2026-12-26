@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-macro-scroll-zoom",
+ "date": "2026-12-26",
+ "kind": "better",
+ "text": {
+  "en": "Macro: scrolling on the chart now smoothly zooms time and price together, as in the Live view, so the picture keeps its shape. Scroll with Shift for time only, or on the price scale for price only. Double-click the chart to show everything again.",
+  "de": "Macro: Scrollen im Chart zoomt jetzt fließend Zeit und Preis zusammen, wie in der Ansicht Live, sodass das Bild seine Form behält. Scrolle mit Shift nur für die Zeit oder auf der Preisskala nur für den Preis. Ein Doppelklick auf den Chart zeigt wieder alles.",
+  "es": "Macro: usar la rueda en el gráfico ahora hace zoom suave en tiempo y precio a la vez, como en la vista En vivo, para que la imagen mantenga su forma. Usa la rueda con Shift solo para el tiempo, o en la escala de precios solo para el precio. Haz doble clic en el gráfico para volver a verlo todo.",
+  "fr": "Macro : la molette sur le graphique zoome désormais en douceur sur le temps et le prix ensemble, comme dans la vue En direct, pour que l’image garde sa forme. Molette avec Shift pour le temps seul, ou sur l’échelle des prix pour le prix seul. Double-cliquez sur le graphique pour tout réafficher.",
+  "it": "Macro: la rotellina sul grafico ora fa zoom fluido su tempo e prezzo insieme, come nella vista Live, così l’immagine mantiene la sua forma. Usa la rotellina con Shift solo per il tempo, o sulla scala dei prezzi solo per il prezzo. Doppio clic sul grafico per vedere di nuovo tutto.",
+  "ja": "マクロ：チャート上のスクロールで、ライブビューと同じように時間と価格を一緒に滑らかにズームできるようになり、チャートの形が保たれます。Shift を押しながらスクロールすると時間だけ、価格目盛りの上では価格だけをズームします。チャートをダブルクリックすると、再びすべてが表示されます。",
+  "ko": "매크로: 이제 차트에서 휠을 돌리면 실시간 보기처럼 시간과 가격이 함께 부드럽게 확대·축소되어 차트 모양이 그대로 유지됩니다. Shift를 누른 채 돌리면 시간만, 가격 눈금에서 돌리면 가격만 조절됩니다. 차트를 더블 클릭하면 다시 전체가 보입니다.",
+  "pt": "Macro: rolar no gráfico agora dá zoom suave em tempo e preço juntos, como na visão Ao vivo, para a imagem manter a forma. Role com Shift só para o tempo, ou na escala de preços só para o preço. Clique duas vezes no gráfico para ver tudo de novo.",
+  "ru": "Макро: прокрутка на графике теперь плавно меняет масштаб времени и цены вместе, как в виде «Вживую», чтобы картина сохраняла форму. Прокручивайте с Shift, чтобы менять только время, или на шкале цены, чтобы менять только цену. Двойной щелчок по графику снова показывает всё.",
+  "tr": "Macro: grafikte tekerlekle kaydırmak artık Canlı ekrandaki gibi zamanı ve fiyatı birlikte akıcı biçimde yakınlaştırır; böylece görünüm şeklini korur. Yalnızca zaman için Shift ile, yalnızca fiyat için fiyat ölçeğinde kaydırın. Her şeyi yeniden görmek için grafiğe çift tıklayın.",
+  "uk": "Макро: прокручування на графіку тепер плавно змінює масштаб часу й ціни разом, як у вигляді «Наживо», щоб картина зберігала форму. Прокручуйте із Shift, щоб змінювати лише час, або на шкалі цін, щоб змінювати лише ціну. Двічі клацніть графік, щоб знову показати все.",
+  "zh": "宏观：在图表上滚动滚轮现在会像实时视图一样，平滑地同时缩放时间和价格，让画面保持原有比例。按住 Shift 滚动仅缩放时间，在价格刻度上滚动仅缩放价格。双击图表可重新显示全部。"
+ }
+}
