@@ -11,8 +11,11 @@ import type { Anchor, Drawing } from '../model.ts';
  * kept and not drawn.
  */
 
-/** What a chart gives the tools to work with besides a drawing's points. `days` is null where the page holds no long history of the coin. */
-export interface KitEnv { readonly coin: string; readonly days: Days | null; readonly turns: readonly Turn[]; readonly now: number; /** Where the coins there are last moved, by week (Bitcoin only). */ readonly cost?: CostMap | null }
+/**
+ * What a chart gives the tools to work with besides a drawing's points. `days` is null where the page holds no long history of the coin, and in a
+ * pane under the price, whose readings are said in words of their own (`say`).
+ */
+export interface KitEnv { readonly coin: string; readonly days: Days | null; readonly turns: readonly Turn[]; readonly now: number; /** Where the coins there are last moved, by week (Bitcoin only). */ readonly cost?: CostMap | null; readonly say?: (v: number) => string }
 
 export interface KitBook {
   known(tool: string): boolean;

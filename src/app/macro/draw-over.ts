@@ -11,10 +11,16 @@ import { pullAt, standing, type MacroTarget, type Scene } from './magnet.ts';
 const BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '11px ui-sans-serif, system-ui, sans-serif';
 const ring = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.stroke(); };
 
+/** Of the turns in a strip, which is low, only the tallest of those that stand closer than this are ringed (px). */
+const CLOSE = 24;
 /** Around the pointer, a ring for each turn as wide as it pulls: strongest beside the pointer, gone two hundred and fifty pixels away. */
 export function paintReach(ctx: CanvasRenderingContext2D, s: Scene, q: Pt, base: number, p: Palette): void {
   ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = p.text;
-  for (const v of standing(s, 60)) { const d = Math.hypot(v.x - q.x, v.y - q.y); if (d > 250) continue; ctx.globalAlpha = 0.42 * (1 - d / 250); ctx.setLineDash([2, 3]); ring(ctx, v.x, v.y, base * pullAt(s.pr, v.q)); ctx.setLineDash([]); ctx.globalAlpha *= 1.6; ring(ctx, v.x, v.y, 2.5); }
+  const shown: Pt[] = [];
+  for (const v of standing(s, 60)) {
+    const d = Math.hypot(v.x - q.x, v.y - q.y); if (d > 250) continue; if (s.pane) { if (shown.some(o => Math.hypot(o.x - v.x, o.y - v.y) < CLOSE)) continue; shown.push(v); }
+    ctx.globalAlpha = 0.42 * (1 - d / 250); ctx.setLineDash([2, 3]); ring(ctx, v.x, v.y, base * pullAt(s.pr, v.q)); ctx.setLineDash([]); ctx.globalAlpha *= 1.6; ring(ctx, v.x, v.y, 2.5);
+  }
   ctx.restore();
 }
 
@@ -38,7 +44,7 @@ function paintLens(ctx: CanvasRenderingContext2D, chart: MacroChart, day: number
   const cx = x + (day - a + 0.5) * wide, cy = at(price); ctx.globalAlpha = 1; ctx.strokeStyle = p.text; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(x, Math.round(cy) + 0.5); ctx.lineTo(x + LENS.w, Math.round(cy) + 0.5); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1.5; ring(ctx, cx, cy, 4.5); ctx.restore();
 }
 
-/** What the magnet holds, beside it: its name and price, the day and how long it stood, and that day among its neighbours where the chart draws longer candles. */
+/** What the magnet holds, beside it: its name and price (or reading, in a strip), the day and how long it stood, and that day among its neighbours where the chart draws longer candles. */
 export function paintCaught(ctx: CanvasRenderingContext2D, chart: MacroChart, m: MacroTarget, x: number, y: number, touch: boolean, p: Palette): void {
   const lens = m.day !== null && chart.drawnGrain !== 'day' && chart.flat === 0; ctx.save(); ctx.font = BOLD; const a = ctx.measureText(m.title).width; ctx.font = SMALL; const b = m.more ? ctx.measureText(m.more).width : 0;
   const w = Math.max(a, b, lens ? LENS.w : 0) + 14, h = 20 + (m.more ? 14 : 0) + (lens ? LENS.h + 6 : 0), gap = touch ? 58 : 18, right = x + gap + w < chart.plotW - 4 || x < w + gap;

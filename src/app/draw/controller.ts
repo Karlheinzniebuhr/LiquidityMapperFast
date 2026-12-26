@@ -42,8 +42,8 @@ export interface DrawHost {
   reveal(): void;
   /** A tool is armed: Range and VWAP anchoring, which take the next press too, are put away. */
   disarmOthers(): void;
-  /** Centre the map on a stretch of time and prices (Find). */
-  focus(box: { t0: number; t1: number; p0: number; p1: number }): void;
+  /** Centre the map on a stretch of time and prices (Find): where drawing `d` stands. */
+  focus(box: { t0: number; t1: number; p0: number; p1: number }, d: Drawing): void;
   /** Add up what happened in a box with the Range tool (Inspect). */
   inspect(box: { t0: number; t1: number; p0: number; p1: number }): void;
   /**
@@ -54,10 +54,18 @@ export interface DrawHost {
   redraw(): void;
   /** The chart's own magnet, in place of the candle under the pointer and the walls (the Macro chart's: macro/magnet.ts). */
   catchAt?(q: Pt, mode: Exclude<MagnetMode, 'off'>, touch: boolean, axis: HandleAxis, held: SnapTarget | null): SnapTarget | null;
-  /** What the chart counts by now, for a new line to be straight in: growth on a log scale, else dollars. */
-  ruler?(): 'growth' | undefined;
-  /** The long history the tools of the toolbox read (draw/kit/), where the chart has one. */
-  kit?(): KitEnv;
+  /** What the chart, or a pane of it, counts by now, for a new line to be straight in: growth on a log scale, else dollars (or a reading's steps). */
+  ruler?(pane: string): 'growth' | undefined;
+  /** The long history the tools of the toolbox read (draw/kit/), where the chart has one; a pane has none. */
+  kit?(pane: string): KitEnv;
+  /**
+   * Where there are panes under the price (the Macro chart): the one the pointer is in, by its indicator's id ('' over the price; a pointer in one is
+   * handed over in that pane's own pixels), a pane's projection (null where it is not on the chart), and why a tool cannot be used in the one the
+   * pointer is in. Without them a drawing made in a pane is kept and not shown.
+   */
+  pane?(): string;
+  proj?(pane: string): Projection | null;
+  refuses?(kind: DrawKind, preset: DrawPreset): string | null;
   /** The day a drawing counts as made on, where the chart stands at another than today (the Macro chart gone back to a day of the past). */
   drawnAt?(): number | null;
 }
@@ -144,11 +152,17 @@ export class DrawController {
 
   /** This coin's drawings, oldest first (the newest drawn on top). */
   list(): readonly Drawing[] { this.#sync(); return this.#doc.coins[this.#coin] ?? []; }
-  /** The drawings painted: none while they are switched off. The toolbox is fetched when one of its drawings is first among them. */
-  shown(): readonly Drawing[] {
-    kit.env = this.host.kit?.() ?? NO_ENV; const out = this.host.settings().shown ? this.list().filter(d => !d.hidden) : [];
-    if (!kit.book && !this.#asked && out.some(d => d.kind === 'kit')) { this.#asked = true; void loadKit().then(ok => { if (ok) this.host.redraw(); }); }
-    return out;
+  /** Those this chart has a place for, hidden or not: one without panes leaves out what was drawn in them. */
+  mine(): readonly Drawing[] { return this.host.proj ? this.list() : this.list().filter(d => !d.pane); }
+  /** The pane the pointer is in, by its id; '' over the price. */
+  get pane(): string { return this.host.pane?.() ?? ''; }
+  /** The drawings that can be seen: none while they are switched off, and one in a pane only while that pane is on the chart. */
+  visible(): readonly Drawing[] { return this.host.settings().shown ? this.list().filter(d => !d.hidden && (!d.pane || !!this.host.proj?.(d.pane))) : []; }
+  /** Those painted in one pane, or over the price. The toolbox is fetched when one of its drawings is first among all of them. */
+  shown(pane: string = this.pane): readonly Drawing[] {
+    kit.env = this.host.kit?.(pane) ?? NO_ENV; const all = this.visible();
+    if (!kit.book && !this.#asked && all.some(d => d.kind === 'kit')) { this.#asked = true; void loadKit().then(ok => { if (ok) this.host.redraw(); }); }
+    return all.filter(d => (d.pane ?? '') === pane);
   }
   get(id: string | null): Drawing | null { return id ? this.list().find(d => d.id === id) ?? null : null; }
   get dragging(): boolean { return this.#drag !== null; }
@@ -160,6 +174,8 @@ export class DrawController {
   get dragAxis(): HandleAxis | null { const d = this.#drag; return d?.mode === 'handle' ? axisOf(d.handle) : d ? 'both' : null; }
   /** Whether a press on the map places a point (a tool is armed): a double click or a double tap does not recentre then. */
   get placing(): boolean { return this.tool !== null; }
+  /** Why the armed tool cannot be used in the pane the pointer is in, in words; null where it can. */
+  get refusal(): string | null { return this.tool && this.pane && !this.draft ? this.host.refuses?.(this.tool, this.preset) ?? null : null; }
   get canUndo(): boolean { return this.#history().canUndo; }
   get canRedo(): boolean { return this.#history().canRedo; }
   get readOnly(): boolean { return this.#newer || this.host.settings().locked || this.host.replaying(); }
@@ -186,14 +202,16 @@ export class DrawController {
     return h;
   }
 
-  #proj(): Projection {
+  #proj(pane: string = this.pane): Projection {
+    const own = pane ? this.host.proj?.(pane) : null; if (own) return own;
     const v = this.host.view, w = this.host.plotW(), h = this.host.plotH();
     return { x: q => v.xOf(q, w), y: p => v.yOf(p, h), t: x => v.tOf(x, w), p: y => v.pOf(y, h), w, h };
   }
 
   #changed(): void {
-    if (this.selected && !this.shown().some(d => d.id === this.selected)) this.selected = null;
-    if (this.hover && !this.shown().some(d => d.id === this.hover!.id)) this.hover = null;
+    const seen = this.visible();
+    if (this.selected && !seen.some(d => d.id === this.selected)) this.selected = null;
+    if (this.hover && !seen.some(d => d.id === this.hover!.id)) this.hover = null;
     this.onChange(); this.onDrawings(); this.host.redraw();
   }
 
@@ -258,14 +276,15 @@ export class DrawController {
   get most(): number { return this.tool === null ? 0 : this.tool === 'kit' ? kit.book?.most(this.preset.tool ?? '') ?? 1 : ANCHORS[this.tool]; }
   /** Whether the armed tool draws while the pointer is held. */
   get pen(): boolean { return this.tool === 'kit' && (kit.book?.pen(this.preset.tool ?? '') ?? false); }
-  /** The armed tool's drawing on some points: its kind's look, the tool's own, and what was picked with it. */
-  drafted(points: readonly Anchor[], now = 0): Drawing { return this.made(this.tool ?? 'trend', this.preset, points, now); }
-  /** A drawing of any tool on some points, as it would be if it were placed now. */
-  made(kind: DrawKind, p: DrawPreset, points: readonly Anchor[], now = 0): Drawing {
+  /** The armed tool's drawing on some points, in the pane the pointer is in: its kind's look, the tool's own, and what was picked with it. */
+  drafted(points: readonly Anchor[], now = 0): Drawing { return this.made(this.tool ?? 'trend', this.preset, points, now, this.pane); }
+  /** A drawing of any tool on some points, as it would be if it were placed now: on the price, or in a pane, whose scale alone says what is straight there. */
+  made(kind: DrawKind, p: DrawPreset, points: readonly Anchor[], now = 0, pane = ''): Drawing {
     const own = kind === 'kit' && p.tool ? kit.book?.fresh(p.tool) ?? {} : {}, d: Drawing = { ...newDrawing(kind, points, now), ...own, ...p, points: points.map(q => ({ t: q.t, p: q.p })) };
     if (kind === 'kit') d.opts = { ...own.opts, ...p.opts };
-    const ruled = kind === 'trend' || kind === 'channel' || (kind === 'kit' && (kit.book?.ruled(p.tool ?? '') ?? false)), ruler = d.ruler ?? (ruled ? this.host.ruler?.() : undefined);
+    const ruled = kind === 'trend' || kind === 'channel' || (kind === 'kit' && (kit.book?.ruled(p.tool ?? '') ?? false)), ruler = (pane ? undefined : d.ruler) ?? (ruled ? this.host.ruler?.(pane) : undefined);
     if (ruler) d.ruler = ruler; else delete d.ruler;
+    if (pane) d.pane = pane;
     return d;
   }
   /** End a drawing of as many points as one likes with those it has (its last point clicked twice, Enter). */
@@ -279,10 +298,10 @@ export class DrawController {
     if (!this.draft || this.#pen) return false;
     const points = this.draft.points.slice(0, -1); this.draft = points.length ? { ...this.draft, points } : null; this.#dropPositionWarning(); this.#changed(); return true;
   }
-  /** Put a whole drawing on the chart at once, where the toolbox found a place for it (kit/auto.ts): one step, selected. */
-  place(kind: DrawKind, preset: DrawPreset, points: readonly Anchor[]): boolean {
+  /** Put a whole drawing on the price at once (or in a pane), where the toolbox found a place for it (kit/auto.ts) or a menu was opened: one step, selected. */
+  place(kind: DrawKind, preset: DrawPreset, points: readonly Anchor[], pane = ''): boolean {
     this.arm(kind, preset); if (this.tool !== kind) return false;
-    this.#commit(this.drafted(points, Date.now())); return true;
+    this.#commit(this.made(kind, preset, points, Date.now(), pane)); return true;
   }
 
   /** Arm a tool: the next clicks place its points. Not while replaying, while the drawings are locked or kept by a newer page. */
@@ -308,7 +327,7 @@ export class DrawController {
   /** What the next press does, said in the bar: the step of placing, in the words of a mouse or of a finger. */
   hint(touch: boolean): string | null {
     const kind = this.tool; if (!kind) return null;
-    const n = this.draft?.points.length ?? 0;
+    const n = this.draft?.points.length ?? 0, { refusal } = this; if (refusal) return refusal;
     if (kind === 'kit') {
       const words = kit.book?.step(this.preset.tool ?? '', n, touch) ?? '', { least, most } = this; if (this.pen || most === 1) return words;
       return most === least ? `${n + 1}/${most} · ${words}` : n >= least ? `${words} · ${t('press the last point twice to end')}` : `${n + 1} · ${words}`;
@@ -376,7 +395,7 @@ export class DrawController {
   /** A press on the map: on a handle or the stroke of the selected drawing it starts a drag (true: the map does not pan). */
   down(q: Pt, touch: boolean): boolean {
     this.#touch = touch;
-    if (this.pen && !this.readOnly) { const pr = this.#proj(); this.#pen = [{ t: pr.t(q.x), p: pr.p(q.y) }]; this.draft = { kind: 'kit', points: this.#pen }; this.cursor = null; return true; }
+    if (this.pen && !this.readOnly && !this.refusal) { const pr = this.#proj(); this.#pen = [{ t: pr.t(q.x), p: pr.p(q.y) }]; this.draft = { kind: 'kit', points: this.#pen }; this.cursor = null; return true; }
     if (this.tool || this.readOnly) return false;
     const list = this.list(), hit = hitDrawing(q, this.shown(), this.#proj(), TOL[touch ? 'touch' : 'mouse'], this.selected, this.noteSize);
     if (!hit || hit.id !== this.selected || hit.part === 'inside') return false;
@@ -420,7 +439,7 @@ export class DrawController {
       this.host.redraw();
       return true;
     }
-    if (this.tool) { this.cursor = this.#anchorAt(q, this.tool, alt, touch); this.hover = null; this.host.redraw(); return false; }
+    if (this.tool) { this.cursor = this.refusal ? null : this.#anchorAt(q, this.tool, alt, touch); this.hover = null; this.host.redraw(); return false; }
     const hover = hitDrawing(q, this.shown(), this.#proj(), TOL[touch ? 'touch' : 'mouse'], this.selected, this.noteSize);
     if (!sameHit(hover, this.hover)) { this.hover = hover; this.host.redraw(); }
     return false;
@@ -459,6 +478,7 @@ export class DrawController {
     if (this.#newer) return false;
     if (this.tool) {
       if (this.readOnly) { this.disarm(); return false; }
+      if (this.refusal) { this.onChange(); return true; }
       if (this.pen) return true;
       const kind = this.tool, c = this.#anchorAt(q, kind, alt, touch), points = [...(this.draft?.points ?? []), c.at];
       // The same point twice (a double click, a shaky tap) is not the next point.
@@ -484,7 +504,7 @@ export class DrawController {
   }
 
   #commit(made: Drawing): void {
-    const at = this.host.drawnAt?.() ?? null, dated = at === null ? made : { ...made, created: at }, d = dated.kind === 'kit' ? kit.book?.settle(dated, this.#proj()) ?? dated : dated, before = this.list(), cap = capReached(this.#doc, this.#coin);
+    const at = this.host.drawnAt?.() ?? null, dated = at === null ? made : { ...made, created: at }, d = dated.kind === 'kit' ? kit.book?.settle(dated, this.#proj(dated.pane ?? '')) ?? dated : dated, before = this.list(), cap = capReached(this.#doc, this.#coin);
     this.draft = null; this.cursor = null; this.#held = null;
     if (!fits(d)) { this.message = { text: t('A drawing needs its points on the chart, at prices above zero.'), warn: true }; this.#changed(); return; }
     if (cap) {
@@ -501,7 +521,7 @@ export class DrawController {
 
   /** The drawings were switched off (or other settings changed): what cannot be seen is not selected, hovered or being placed. */
   settingsChanged(): void {
-    if (this.host.settings().shown) return;
+    if (this.host.settings().shown) { const seen = this.visible(), gone = (id: string | undefined): boolean => id !== undefined && !seen.some(d => d.id === id); if (gone(this.selected ?? undefined) || gone(this.hover?.id)) this.#changed(); return; }
     if (this.selected || this.hover || this.tool) { this.selected = null; this.hover = null; this.tool = null; this.draft = null; this.cursor = null; this.#dropPositionWarning(); this.#changed(); }
   }
 
@@ -510,7 +530,7 @@ export class DrawController {
     if (this.readOnly) return;
     const before = this.list(), d = before.find(x => x.id === id); if (!d) return;
     if (d.locked && Object.keys(patch).some(k => k !== 'locked' && k !== 'hidden')) return;
-    if (!fits({ ...d, ...patch })) return;
+    if (!fits({ ...d, ...patch }) || (patch.alert && d.pane)) return;
     if (patch.alert === true) this.#armed.set(id, (this.#armed.get(id) ?? 0) + 1);
     this.#write(before.map(x => x.id === id ? { ...x, ...patch } : x), { before });
     // A drawing hidden is let go: nothing unseen stays selected (Delete would remove it with nothing on screen).
@@ -531,17 +551,17 @@ export class DrawController {
     if (this.readOnly) return;
     const before = this.list(), d = before.find(x => x.id === id); if (!d) return;
     if (capReached(this.#doc, this.#coin)) { this.message = { text: t('This coin has as many drawings as it can keep (100): delete one to add another.'), warn: true }; this.onChange(); return; }
-    const pr = this.#proj(), at = { x: 0, y: 0 }, now = Date.now(), copy = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => deltaOf(pr, at, { x: x! * pr.w * 0.03, y: y! * pr.h * 0.03 })).map(m => copyOf(d, m.dt, m.dp, now, m.k)).find(fits);
+    const there = !d.pane || !!this.host.proj?.(d.pane), pr = this.#proj(d.pane ?? ''), at = { x: 0, y: 0 }, now = Date.now(), copy = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => deltaOf(pr, at, { x: x! * pr.w * 0.03, y: y! * pr.h * 0.03 })).map(m => copyOf(d, m.dt, there ? m.dp : 0, now, there ? m.k : 1)).find(fits);
     if (!copy) { this.message = { text: t('A drawing needs its points on the chart, at prices above zero.'), warn: true }; this.onChange(); return; }
     this.#write([...before, copy], { before });
     this.selected = copy.id;
     this.#changed();
   }
 
-  /** Delete this coin's drawings that are not locked, as one step. */
+  /** Delete this coin's drawings that are not locked, as one step; those this chart has no place for stay (`mine`). */
   removeAll(): void {
     if (this.readOnly) return;
-    const before = this.list(), kept = before.filter(d => d.locked);
+    const before = this.list(), mine = this.mine(), kept = before.filter(d => d.locked || !mine.includes(d));
     if (kept.length === before.length) return;
     this.#write(kept, { before });
     if (this.selected && !kept.some(d => d.id === this.selected)) this.selected = null;
@@ -605,7 +625,7 @@ export class DrawController {
     const tm = (v.t0 + v.t1) / 2, pm = (v.p0 + v.p1) / 2;
     const time = d.kind === 'level' ? { t0: tm, t1: tm } : { t0: Math.min(...ts), t1: Math.max(...ts) };
     const prices = d.kind === 'vline' ? { p0: pm, p1: pm } : { p0: Math.min(...ps), p1: Math.max(...ps) };
-    this.selected = id; this.host.focus({ ...time, ...prices });
+    this.selected = id; this.host.focus({ ...time, ...prices }, d);
     this.#changed();
   }
 
@@ -641,7 +661,7 @@ export class DrawController {
     if (e.key === 'Escape' && !mod && !e.altKey) return this.cancel();
     // While a drawing is placed: Enter ends one of as many points as one likes, Backspace (and Undo) takes the last point back.
     if (this.draft && ((e.key === 'Enter' && !mod) || (e.key === 'Backspace' && !mod) || (mod && !e.shiftKey && key === 'z'))) return e.key === 'Enter' ? this.finish() : this.unplace();
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) { const d = this.shown().find(x => x.id === this.selected); if (!d || d.locked || this.readOnly) return false; this.remove(d.id); return true; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) { const d = this.visible().find(x => x.id === this.selected); if (!d || d.locked || this.readOnly) return false; this.remove(d.id); return true; }
     if (mod && !e.altKey && key === 'z') return e.shiftKey ? this.redo() : this.undo();
     if (mod && !e.altKey && !e.shiftKey && key === 'y') return this.redo();
     return false;

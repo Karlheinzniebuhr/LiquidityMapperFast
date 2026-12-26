@@ -60,7 +60,9 @@ export class Ctx {
   g(v: number): number { return this.growth ? Math.exp(v) : v; }
   /** The price a share `v` of the way from `a` to `b` on the ruler. */
   mix(a: number, b: number, v: number): number { return this.g(this.f(a) + (this.f(b) - this.f(a)) * v); }
-  at(t: number, p: number): Pt { return { x: this.pr.x(t), y: p > 0 && Number.isFinite(p) ? Math.max(-1e5, Math.min(1e5, this.pr.y(p))) : 1e5 }; }
+  /** Whether a price can stand on this chart: above zero, or any reading in a pane that counts in steps. */
+  on(p: number): boolean { return Number.isFinite(p) && (p > 0 || this.pr.plain === true); }
+  at(t: number, p: number): Pt { return { x: this.pr.x(t), y: this.on(p) ? Math.max(-1e5, Math.min(1e5, this.pr.y(p))) : 1e5 }; }
   /** The line through two points, as a price for every moment. Two points at one moment make none (NaN). */
   through(a: Anchor, b: Anchor): PriceAt { const fa = this.f(a.p), k = (this.f(b.p) - fa) / (b.t - a.t); return t => this.g(fa + k * (t - a.t)); }
   /** The same line through another point. */
@@ -88,7 +90,7 @@ export class Ctx {
     if (a.t === b.t) { this.line([this.at(a.t, a.p), this.at(b.t, b.p)], look); return null; }
     const [s, e] = a.t < b.t ? [a, b] : [b, a], price = this.through(s, e); this.curve(price, left ? this.t0 : s.t, right ? this.t1 : e.t, look); return price;
   }
-  level(p: number, t0: number, t1: number, look: Look = {}): void { if (p > 0) this.line([this.at(t0, p), this.at(t1, p)], { mark: 'price', ...look }); }
+  level(p: number, t0: number, t1: number, look: Look = {}): void { if (this.on(p)) this.line([this.at(t0, p), this.at(t1, p)], { mark: 'price', ...look }); }
   upright(t: number, look: Look = {}): void { const x = this.pr.x(t); this.line([{ x, y: -50 }, { x, y: this.pr.h + 50 }], { mark: 'time', ...look }); }
   /** The area between two prices over a stretch of time. */
   between(p: PriceAt, r: PriceAt, t0: number, t1: number, look: Look = {}): void { this.fill([...this.sampled(p, t0, t1), ...this.sampled(r, t0, t1).reverse()], look); }

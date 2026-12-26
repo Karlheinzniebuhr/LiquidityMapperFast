@@ -18,8 +18,11 @@ import { loadKit, type KitEnv } from '../draw/kit/hook.ts';
 import { countOf, pointsFor, sampleFor } from '../draw/kit/own.ts';
 import { placeFor } from '../draw/kit/auto.ts';
 import { FAMILIES, familyName, type Family } from '../draw/kit/tool.ts';
-import { DAY, barAt, dayAt } from './candles.ts';
-import type { ChartTools } from './chart.ts';
+import { DAY, barAt, dayAt, type Days } from './candles.ts';
+import { indicator } from './catalog.ts';
+import type { ChartTools, Pane } from './chart.ts';
+import { readingText } from './compass-paint.ts';
+import { COMPASS } from './compass-view.ts';
 import { dayWords, macroPrice, multipleText } from './dates.ts';
 import { DrawCard } from './draw-card.ts';
 import { ToolFly } from './draw-fly.ts';
@@ -27,11 +30,14 @@ import { magnetPanel } from './draw-magnet.ts';
 import { paintCaught, paintHits, paintReach, paintRings } from './draw-over.ts';
 import { catchOn, type MacroTarget, type Scene } from './magnet.ts';
 import type { MacroPage } from './page.ts';
+import { ALL_SIGNALS, TOGETHER } from './together.ts';
+import { turnsOn, type Turn } from './turns.ts';
 
 /**
  * Drawing in the Macro view: a rail of tool families beside the chart, a fly-out that shows a tool on the chart before it is chosen, the magnet
  * that knows which turns matter, the next step at the chart's foot and the card of the drawing selected. The drawings are the live view's own
- * (draw/controller.ts, draw/storage.ts), kept once for both; the tools are the toolbox's (draw/kit/).
+ * (draw/controller.ts, draw/storage.ts), kept once for both; the tools are the toolbox's (draw/kit/). They work in the strips under the price as
+ * well: a drawing made in one is tied to its days and to that indicator's readings, and shows there while the strip does.
  */
 const EXTRA = {
   all: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M17 14v6M14 17h6"/>',
@@ -65,7 +71,10 @@ export class MacroDraw {
   #back = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Back'), tip: t('Undo the last point (Backspace)') });
   #cancel = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Cancel'), tip: t('Stop using this tool (Esc)') });
   /** Out on a phone: asked for at each visit. */
-  #phoneOut = false; #pointer: { q: Pt; touch: boolean } | null = null; #quiet = false; #judgeTimer = 0; #listOpen: { render(b: (tools: HTMLElement, body: HTMLElement) => void): void } | null = null;
+  #phoneOut = false; #pointer: { q: Pt; touch: boolean } | null = null; #quiet = false;
+  /** The strip the pointer is in, by its indicator's id, '' over the price: a drawing being placed or moved keeps the one it began in. Where a tool in hand cannot be used, why. And one asked for whose strip is not there yet. */
+  #pane = ''; #refused: string | null = null; #wanted: string | null = null; readonly #turns = new WeakMap<Float64Array, { growth: boolean; is: readonly Turn[] }>();
+  #judgeTimer = 0; #listOpen: { render(b: (tools: HTMLElement, body: HTMLElement) => void): void } | null = null;
 
   constructor(readonly page: MacroPage) {
     const { chart, settings } = page;
@@ -75,17 +84,23 @@ export class MacroDraw {
       reveal: () => settings.set({ draw: { ...settings.state.draw, shown: true } }),
       // A drawing is made in dollars on one stretch of time: what turns the chart into something else is put away for it.
       disarmOthers: () => { if (settings.state.fold) settings.set({ fold: '' }); if (settings.state.measure) page.measure(''); },
-      focus: box => { const span = Math.max(box.t1 - box.t0, 30 * DAY); chart.go(box.t0 - span * 0.6, box.t1 + span * 0.6); }, inspect: () => {}, alert: () => Promise.resolve(false),
+      focus: (box, d) => {
+        if (d.pane && !chart.paneOf(d.pane)) { this.#wanted = d.id; if (d.pane === COMPASS) page.compass.set({ on: true }); else page.setOn(d.pane, true); }
+        // A level across a strip is seen from wherever one is.
+        if (d.pane && d.kind === 'level') return; const span = Math.max(box.t1 - box.t0, 30 * DAY); chart.go(box.t0 - span * 0.6, box.t1 + span * 0.6);
+      }, inspect: () => {}, alert: () => Promise.resolve(false),
       // Following the pointer with a tool in hand draws only the canvas over the chart.
       redraw: () => { if (this.#quiet) chart.invalidateOver(); else chart.invalidate(); },
       catchAt: (q, mode, touch, axis, held) => catchOn(q, mode, touch, axis, held, this.scene(), settings.state.catches),
-      ruler: () => settings.state.ruler === 'growth' && settings.state.scale === 'log' ? 'growth' : undefined, kit: () => this.env, drawnAt: () => page.asOf === null ? null : page.days.from + (page.asOf + 1) * DAY - 1,
+      ruler: pane => (pane ? chart.paneOf(pane)?.scale.log : settings.state.ruler === 'growth' && settings.state.scale === 'log') ? 'growth' : undefined, kit: pane => this.envOf(pane),
+      pane: () => this.#pane, proj: pane => chart.paneOf(pane)?.pr ?? null,
+      refuses: (kind, preset) => kind === 'position' || toolOf(preset.tool)?.candles ? t('This tool needs candles: use it on the price chart.') : null, drawnAt: () => page.asOf === null ? null : page.days.from + (page.asOf + 1) * DAY - 1,
     };
     this.draw = new DrawController(host, browserStore()); this.draw.open = true;
     this.#card = new DrawCard(this); this.#fly = new ToolFly(this);
     this.#build(); this.root.append(this.#fly.root, this.#card.root, this.#say);
     this.draw.onChange = () => this.sync();
-    chart.tools = this.#tools(); chart.onMenu = (e, region) => { e.preventDefault(); if (region === 'plot') this.#menu(e); };
+    chart.tools = this.#tools(); chart.onMenu = (e, region) => { e.preventDefault(); if (region === 'plot' || region === 'strip') this.#menu(e); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.#fit()).observe(chart.root);
     void loadKit().then(() => { this.sync(); chart.invalidate(); });
     this.sync();
@@ -94,16 +109,27 @@ export class MacroDraw {
   // ---- what the tools read ---------------------------------------------------------------------------------------------------------
 
   get env(): KitEnv { const p = this.page, d = p.days; return { coin: p.coin, days: d.n ? d : null, turns: p.turnsFrom(0.08), now: d.n ? d.from + d.n * DAY : Date.now(), cost: p.coin === 'BTC' ? p.cost : null }; }
-  /** What the magnet can catch on the chart as it stands. */
+  /** The same in a strip under the price: no candles there, and its readings said as its indicator says them. */
+  envOf(pane: string): KitEnv { const { env } = this; return pane ? { coin: env.coin, days: null, turns: [], now: env.now, cost: null, ...(this.#sayOf(pane) ? { say: this.#sayOf(pane)! } : {}) } : env; }
+  /** How an indicator's readings are said, and what it is called, whether its strip is on the chart or not. */
+  #sayOf(pane: string): ((v: number) => string) | null { return this.page.chart.paneOf(pane)?.scale.say ?? (pane === COMPASS ? readingText : pane === TOGETHER ? ALL_SIGNALS.say : indicator(pane)?.say ?? null); }
+  nameOf(pane: string): string { return pane === COMPASS ? t('Compass') : pane === TOGETHER ? ALL_SIGNALS.name() : indicator(pane)?.short() ?? ''; }
+  /** What a drawing is called: a level in a strip is one of its readings, not of the price. */
+  titleOf(d: Drawing): string { return d.pane && d.kind === 'level' ? t('Level') : entryFor(d)?.name() ?? t('Tool not available on this page'); }
+  /** A strip's readings as the magnet takes a coin's days, and the turns of its own line. */
+  #read(pane: Pane): { days: Days; turns: readonly Turn[] } {
+    const { data, log } = pane.scale, d = this.page.days; let q = this.#turns.get(data); if (!q || q.growth !== log) this.#turns.set(data, q = { growth: log, is: turnsOn(data, log, 0.015) }); return { days: { ...d, o: data, h: data, l: data, c: data }, turns: q.is };
+  }
+  /** What the magnet can catch where the pointer is, on the chart as it stands. */
   scene(): Scene {
-    const { page, draw } = this, { chart, days } = page, pr = chart.projection, held = draw.dragging ? draw.selected : null;
+    const { page, draw } = this, { chart } = page, pane = this.#pane ? chart.paneOf(this.#pane) : null, pr = pane?.pr ?? chart.projection, held = draw.dragging ? draw.selected : null, { days, turns } = pane ? this.#read(pane) : { days: page.days, turns: page.turnsFrom(0.02) };
     return {
-      days, turns: page.turnsFrom(0.02), pr, cost: page.coin === 'BTC' && page.settings.state.holders !== 'off' ? page.cost : null, halvings: page.settings.state.halvings && page.coin === 'BTC',
-      bar: at => { const bars = chart.bars(), i = barAt(bars, at); return i < 0 ? null : { a: Math.max(0, dayAt(days, bars.t[i]!)), b: Math.min(days.n - 1, dayAt(days, bars.end[i]! - 1)) }; },
+      days, turns, pr, cost: !pane && page.coin === 'BTC' && page.settings.state.holders !== 'off' ? page.cost : null, halvings: page.settings.state.halvings && page.coin === 'BTC', ...(pane ? { pane: pane.scale, say: pane.scale.say } : {}),
+      bar: at => { if (pane) return null; const bars = chart.bars(), i = barAt(bars, at); return i < 0 ? null : { a: Math.max(0, dayAt(days, bars.t[i]!)), b: Math.min(days.n - 1, dayAt(days, bars.end[i]! - 1)) }; },
       level: draw.tool === 'level' || (draw.dragging && draw.get(draw.selected)?.kind === 'level'), from: this.#from(pr),
       marks: (q, room) => {
         const out: { name: string; own: boolean; strokes: { a: Pt; b: Pt }[]; points: readonly Anchor[] }[] = [], a = Math.max(0, dayAt(days, pr.t(q.x - room))), b = Math.min(days.n - 1, dayAt(days, pr.t(q.x + room)) + 1), step = Math.max(1, Math.floor((b - a) / 40));
-        for (const l of chart.lines) { const strokes: { a: Pt; b: Pt }[] = []; let was: Pt | null = null; for (let i = a; i <= b; i += step) { const v = l.data[i]!, at = Number.isFinite(v) && v > 0 ? { x: pr.x(days.from + (i + 0.5) * DAY), y: pr.y(v) } : null; if (was && at) strokes.push({ a: was, b: at }); was = at; } if (strokes.length) out.push({ name: l.by === 1 ? l.name : `${l.name} ${multipleText(l.by)}`, own: false, strokes, points: [] }); }
+        if (!pane) for (const l of chart.lines) { const strokes: { a: Pt; b: Pt }[] = []; let was: Pt | null = null; for (let i = a; i <= b; i += step) { const v = l.data[i]!, at = Number.isFinite(v) && v > 0 ? { x: pr.x(days.from + (i + 0.5) * DAY), y: pr.y(v) } : null; if (was && at) strokes.push({ a: was, b: at }); was = at; } if (strokes.length) out.push({ name: l.by === 1 ? l.name : `${l.name} ${multipleText(l.by)}`, own: false, strokes, points: [] }); }
         for (const d of draw.shown()) if (d.id !== held) out.push({ name: entryFor(d)?.name() ?? '', own: true, strokes: strokesOf(d, pr), points: d.points });
         return out;
       },
@@ -120,26 +146,38 @@ export class MacroDraw {
 
   // ---- the chart's side ------------------------------------------------------------------------------------------------------------
 
+  /** A place on the chart as the tools take it: in the pixels of the strip it lies in, or of the plot. Null in a strip that is no longer there. */
+  #at(x: number, y: number): Pt | null {
+    const { chart } = this.page, { draw } = this; if (!draw.draft && !draw.dragging) this.#pane = chart.paneAt(y)?.id ?? ''; if (!this.#pane) return { x, y: Math.min(y, chart.plotH) };
+    const at = chart.paneOf(this.#pane); return at && { x, y: Math.max(0, Math.min(at.h, y - at.top)) };
+  }
   #tools(): ChartTools {
     const d = this.draw, over = <T>(f: () => T): T => { this.#quiet = !d.dragging && !d.pen; try { return f(); } finally { this.#quiet = false; } };
     return {
-      down: (x, y, touch) => { this.#pointer = { q: { x, y }, touch }; this.#fly.close(); return d.down({ x, y }, touch); },
-      move: (x, y, alt, touch) => { this.#pointer = { q: { x, y }, touch }; this.#fly.leave(); return over(() => d.move({ x, y }, alt, touch)); },
-      up: () => d.up(), click: (x, y, alt, touch) => d.click({ x, y }, alt, touch), cancel: () => d.cancelPointer(), leave: () => { this.#pointer = null; over(() => d.leave()); },
-      cursor: () => d.tool ? 'crosshair' : d.dragAxis === 't' ? 'ew-resize' : d.dragAxis === 'p' ? 'ns-resize' : d.dragging ? 'grabbing' : !d.hover ? '' : d.hover.id !== d.selected || !d.canDrag(d.hover.id) ? 'pointer' : d.hover.part === 'handle' ? (d.hover.axis === 't' ? 'ew-resize' : d.hover.axis === 'p' ? 'ns-resize' : 'grab') : d.hover.part === 'inside' ? '' : 'move',
+      down: (x, y, touch) => { const q = this.#at(x, y); this.#fly.close(); if (!q) return false; this.#pointer = { q, touch }; return d.down(q, touch); },
+      move: (x, y, alt, touch) => { const q = this.#at(x, y); this.#fly.leave(); if (!q) return false; this.#pointer = { q, touch }; const is = over(() => d.move(q, alt, touch)); if (d.refusal !== this.#refused) { this.#refused = d.refusal; this.sync(); } return is; },
+      up: () => d.up(), // In a strip every place means a reading: a press that lets a drawing go is that and no more.
+      click: (x, y, alt, touch) => { const q = this.#at(x, y), had = d.selected; return q ? d.click(q, alt, touch) || (this.#pane !== '' && had !== null && d.selected === null) : d.tool !== null; }, cancel: () => d.cancelPointer(), aim: on => { this.#say.classList.toggle('aiming', on); },
+      // A finger has gone when it has said what it wanted: what it was told stays to be read.
+      leave: () => { const touch = this.#pointer?.touch; this.#pointer = null; if (!d.draft && !d.dragging) this.#pane = ''; over(() => d.leave()); if (this.#refused !== null && !touch) { this.#refused = null; this.sync(); } },
+      cursor: () => d.refusal !== null ? 'not-allowed' : d.tool ? 'crosshair' : d.dragAxis === 't' ? 'ew-resize' : d.dragAxis === 'p' ? 'ns-resize' : d.dragging ? 'grabbing' : !d.hover ? '' : d.hover.id !== d.selected || !d.canDrag(d.hover.id) ? 'pointer' : d.hover.part === 'handle' ? (d.hover.axis === 't' ? 'ew-resize' : d.hover.axis === 'p' ? 'ns-resize' : 'grab') : d.hover.part === 'inside' ? '' : 'move',
     };
   }
-  paint(ctx: CanvasRenderingContext2D, pr: Projection): KeyTag[] { return paintDrawings(ctx, this.draw, pr, this.page.palette).map(k => ({ ...k, text: macroPrice(this.draw.get(k.key.slice(5))?.points[0]?.p ?? NaN).slice(1) })); }
+  /** The drawings on the price, or in a strip under it. */
+  paint(ctx: CanvasRenderingContext2D, pr: Projection, pane = ''): KeyTag[] { const say = pane ? this.#sayOf(pane) : null; return paintDrawings(ctx, this.draw, pr, this.page.palette, pane).map(k => { const p = this.draw.get(k.key.slice(5))?.points[0]?.p ?? NaN; return { ...k, text: say ? say(p) : macroPrice(p).slice(1) }; }); }
   paintOver(ctx: CanvasRenderingContext2D, pr: Projection): void {
-    const { draw, page } = this, p = page.palette, s = page.settings.state, at = this.#pointer, held = draw.cursor, snap = held?.snap as MacroTarget | null | undefined, sel = draw.get(draw.selected);
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pr.w, pr.h); ctx.clip();
-    if (this.preview) paintDrawing(ctx, this.preview, pr, p, this.#shown ? 1 : 0.6);
+    const { draw, page } = this, { chart } = page, held = draw.cursor, snap = held?.snap as MacroTarget | null | undefined, sel = draw.get(draw.selected), lit = draw.hover ? draw.get(draw.hover.id) : null; this.#paintOn(ctx, pr, '');
+    for (const { id } of chart.strips) { const at = id === this.#pane || id === sel?.pane || id === lit?.pane ? chart.paneOf(id) : null; if (at) { ctx.save(); ctx.translate(0, at.top); this.#paintOn(ctx, at.pr, id); ctx.restore(); } }
+    if (snap && held) paintCaught(ctx, chart, snap, held.x, held.y + (this.#pane ? chart.paneOf(this.#pane)?.top ?? 0 : 0), this.#pointer?.touch ?? false, page.palette);
+  }
+  #paintOn(ctx: CanvasRenderingContext2D, pr: Projection, pane: string): void {
+    const { draw, page } = this, p = page.palette, s = page.settings.state, here = pane === this.#pane, at = here ? this.#pointer : null, snap = here ? draw.cursor?.snap as MacroTarget | null | undefined : null, sel = pane ? null : draw.get(draw.selected);
+    draw.shown(pane); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pr.w, pr.h); ctx.clip();
+    if (this.preview && !pane) paintDrawing(ctx, this.preview, pr, p, this.#shown ? 1 : 0.6);
     if (sel && !sel.hidden && this.evidence?.of === sel && this.evidence.is) paintHits(ctx, this.evidence.is, page.days, pr, colorOf(sel.style.color, p), p);
-    if (at && !at.touch && s.draw.magnet !== 'off' && s.catches.turns && ((draw.tool && !draw.pen) || draw.dragAxis === 'both')) paintReach(ctx, this.scene(), at.q, MAGNET_PX[s.draw.magnet].mouse, p);
+    if (at && !at.touch && s.draw.magnet !== 'off' && s.catches.turns && ((draw.tool && !draw.pen && !draw.refusal) || draw.dragAxis === 'both')) paintReach(ctx, this.scene(), at.q, MAGNET_PX[s.draw.magnet].mouse, p);
     if (snap?.rings.length) paintRings(ctx, snap.rings, pr, p);
-    ctx.restore();
-    paintEditing(ctx, draw, pr, p);
-    if (snap && held) paintCaught(ctx, page.chart, snap, held.x, held.y, at?.touch ?? false, p);
+    ctx.restore(); paintEditing(ctx, draw, pr, p, pane);
   }
 
   // ---- the rail --------------------------------------------------------------------------------------------------------------------
@@ -196,13 +234,18 @@ export class MacroDraw {
     (this.#magnet.lastChild as HTMLElement).textContent = s.draw.magnet === 'off' ? tc('Off', 'under the magnet: at most 6 letters') : magnetWord(s.draw.magnet); this.#magnet.classList.toggle('on', s.draw.magnet !== 'off'); this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.draw.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. Each point snaps to the nearest turn, candle, line or price and shows what it is. Hold Alt to place points freely. Right-click to choose what it catches.', { mode: magnetWord(s.draw.magnet) });
     this.#undo.disabled = !page.canUnmove(draw.list()) && (!draw.canUndo || draw.readOnly); this.#redo.disabled = !draw.canRedo || draw.readOnly; (this.#list.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#list.classList.toggle('lone', !n); this.#list.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
-    const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message?.warn === true);
+    const step = draw.hint(touch), words = draw.message?.text ?? (step && touch && !draw.pen && !draw.refusal ? `${step.replace(/\.$/, '')} · ${t('hold to aim')}` : step), placed = draw.draft?.points.length ?? 0; setHidden(this.#say, !words); this.#sayText.textContent = `${hand && !draw.message ? `${hand.name()} · ` : ''}${words ?? ''}`; this.#say.classList.toggle('warn', draw.message ? draw.message.warn === true : draw.refusal !== null);
     if (hand && this.#sayGlyph.dataset.tool !== hand.id) { this.#sayGlyph.dataset.tool = hand.id; this.#sayGlyph.replaceChildren(pictureOf(hand.glyph)); } setHidden(this.#sayGlyph, !hand);
     setHidden(this.#done, !(draw.tool && draw.most > draw.least && placed >= draw.least && !draw.pen)); setHidden(this.#back, !placed || draw.pen); setHidden(this.#cancel, !draw.tool);
     page.chart.hush('draw', draw.tool !== null || draw.selected !== null); this.#fly.sync(); this.#judge(); this.#card.sync(); this.#listOpen?.render((tools, body) => this.#listInto(tools, body)); this.place();
   }
   /** The days, the coin or what is on the chart changed. */
-  refresh(): void { this.evidence = null; this.sync(); }
+  refresh(): void {
+    this.evidence = null; const { draw } = this, { chart } = this.page, asked = draw.get(this.#wanted);
+    // A strip that was taken off takes what was being done in it along, and one that was asked for brings its drawing.
+    if (this.#pane && !chart.strips.some(s => s.id === this.#pane)) { this.#pane = ''; if (draw.draft) draw.disarm(); } draw.settingsChanged();
+    if (this.#wanted && (!asked || chart.paneOf(asked.pane ?? ''))) { this.#wanted = null; if (asked) draw.selected = asked.id; } this.sync();
+  }
   settingsChanged(): void { this.draw.settingsChanged(); this.sync(); }
   hide(): void { this.#phoneOut = false; this.draw.disarm(); this.#fly.close(); this.preview = null; }
   quiet(): void { this.#fly.close(); setHidden(this.root, true); }
@@ -213,7 +256,7 @@ export class MacroDraw {
   }
   /** Count the selected drawing's hits once it has been left alone for a moment. */
   #judge(): void {
-    const d = this.draw.get(this.draw.selected); if (!d) { this.evidence = null; return; } if (this.evidence?.of === d) return; window.clearTimeout(this.#judgeTimer);
+    const d = this.draw.get(this.draw.selected); if (!d || d.pane) { this.evidence = null; return; } if (this.evidence?.of === d) return; window.clearTimeout(this.#judgeTimer);
     this.#judgeTimer = window.setTimeout(() => { const now = this.draw.get(this.draw.selected); if (!now || this.draw.dragging) return; this.evidence = { of: now, is: countOf(now, this.env) }; this.#card.sync(); this.page.chart.invalidateOver(); }, this.evidence ? 160 : 30);
   }
 
@@ -235,13 +278,13 @@ export class MacroDraw {
   /** What can be done at a place: with the drawing under it, or with the place itself. */
   #menu(e: MouseEvent): void {
     const { draw, page } = this, { chart } = page, box = chart.over.getBoundingClientRect(), q = { x: e.clientX - box.left, y: e.clientY - box.top }; if (draw.tool) { draw.cancel(); return; } if (chart.flat !== 0) return;
-    draw.move(q, false, false); const d = draw.hover ? draw.get(draw.hover.id) : null, line = d ? null : page.movedLine(q.x, q.y), pr = chart.projection, at = pr.t(q.x), p = pr.p(q.y), day = Math.max(0, Math.min(page.allDays.n - 1, dayAt(page.allDays, at))), spot = el('span', { class: 'mc-spot' }); spot.style.left = `${q.x}px`; spot.style.top = `${q.y}px`; this.root.append(spot);
+    const own = this.#at(q.x, q.y); if (own) draw.move(own, false, false); const d = own && draw.hover ? draw.get(draw.hover.id) : null, pane = q.y < chart.plotH ? null : chart.paneAt(q.y), say = pane?.scale.say ?? macroPrice, line = d || q.y >= chart.plotH ? null : page.movedLine(q.x, q.y), pr = pane?.pr ?? chart.projection, at = pr.t(q.x), p = pr.p(q.y - (pane?.top ?? 0)), drawn = pane !== null || q.y < chart.plotH, day = Math.max(0, Math.min(page.allDays.n - 1, dayAt(page.allDays, at))), spot = el('span', { class: 'mc-spot' }); spot.style.left = `${q.x}px`; spot.style.top = `${q.y}px`; this.root.append(spot);
     const items: MenuItem[] = d ? [{ id: 'open', label: t('Open card') }, { id: 'copy', label: t('Make a copy beside it') }, { id: 'text', label: t('Copy as text') }, { id: 'lock', label: d.locked ? t('Unlock') : t('Lock') }, { id: 'hide', label: t('Hide') }, { id: 'off', label: t('Delete'), disabled: d.locked }]
-      : [...(line ? [{ id: 'home', label: t('Put {name} back in its place', { name: line.name }) }] : []), { id: 'level', label: t('Add level at {price}', { price: macroPrice(p) }) }, { id: 'day', label: t('Add line on {day}', { day: dayWords(at) }) }, { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }, { id: 'reset', label: t('Reset the chart'), tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }];
+      : [...(line ? [{ id: 'home', label: t('Put {name} back in its place', { name: line.name }) }] : []), ...(drawn ? [{ id: 'level', label: t('Add level at {price}', { price: say(p) }) }, { id: 'day', label: t('Add line on {day}', { day: dayWords(at) }) }] : []), { id: 'back', label: t('Go back to {day}', { day: dayWords(page.allDays.from + day * DAY) }), disabled: day < 60 || day >= page.allDays.n - 1 }, { id: 'all', label: t('The whole history') }, { id: 'reset', label: t('Reset the chart'), tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }];
     openMenu(spot, items, '', { onPreview: () => {}, onSelect: id => {
       if (d) { if (id === 'open') { draw.selected = d.id; this.sync(); chart.invalidate(); } else if (id === 'copy') draw.duplicate(d.id); else if (id === 'text') this.#card.copyText(d); else if (id === 'lock') draw.update(d.id, { locked: !d.locked }); else if (id === 'hide') draw.update(d.id, { hidden: true }); else draw.remove(d.id); }
-      else if (id === 'level') draw.place('level', {}, [{ t: at, p }]); else if (id === 'day') draw.place('vline', {}, [{ t: at, p }]); else if (id === 'back') page.goBackTo(day); else if (id === 'home') page.sendHome(line!.id); else if (id === 'reset') page.reset(); else page.span('all');
-    } }, 'left', { title: d ? entryFor(d)?.name() ?? '' : dayWords(at), onClose: () => spot.remove() });
+      else if (id === 'level') draw.place('level', {}, [{ t: at, p }], pane?.id); else if (id === 'day') draw.place('vline', {}, [{ t: at, p }], pane?.id); else if (id === 'back') page.goBackTo(day); else if (id === 'home') page.sendHome(line!.id); else if (id === 'reset') page.reset(); else page.span('all');
+    } }, 'left', { title: d ? this.titleOf(d) : dayWords(at), onClose: () => spot.remove() });
   }
 
   // ---- the list --------------------------------------------------------------------------------------------------------------------
@@ -256,7 +299,7 @@ export class MacroDraw {
     tools.append(el('div', { class: 'mc-sheet-row' }, led(t('Shown'), t('Show or hide all drawings'), s.shown, () => set({ shown: !s.shown })), led(t('Locked'), t('Drawings cannot be moved, changed or added'), s.locked, () => set({ locked: !s.locked })), led(t('Keep the tool'), t('Keep the tool active after each drawing'), s.keep, () => set({ keep: !s.keep }))));
     if (!all.length) { body.append(el('p', { class: 'panel-note', textContent: t('No drawings yet. Point to a drawing tool to preview it on the chart, and press to select it.') })); return; }
     const rows = all.map(d => {
-      const e = entryFor(d), name = el('button', { type: 'button', class: 'draw-list-name mc-list-name mc-flat', tip: t('Go to it') }, e ? pictureOf(e.glyph) : '', el('span', { textContent: e?.name() ?? t('Tool not available on this page') }), el('small', { textContent: d.text && d.kind !== 'kit' ? d.text : d.kind === 'level' ? macroPrice(d.points[0]!.p) : dayWords(Math.min(...d.points.map(q => q.t))) }));
+      const e = entryFor(d), name = el('button', { type: 'button', class: 'draw-list-name mc-list-name mc-flat', tip: t('Go to it') }, e ? pictureOf(e.glyph) : '', el('span', { textContent: this.titleOf(d) }), el('small', { textContent: [d.pane ? this.nameOf(d.pane) : '', d.text && d.kind !== 'kit' ? d.text : d.kind === 'level' ? (d.pane ? this.#sayOf(d.pane) ?? String : macroPrice)(d.points[0]!.p) : dayWords(Math.min(...d.points.map(q => q.t)))].filter(Boolean).join(' · ') }));
       (name.firstElementChild as HTMLElement | null)?.style.setProperty('color', colorOf(d.style.color, page.palette)); name.onclick = () => draw.find(d.id);
       const key = (icon: 'eye' | 'eyeOff' | 'lock' | 'trash', label: string, on: boolean, run: () => void, off = false): HTMLButtonElement => { const b = iconButton(icon, label, label); b.classList.add('mc-flat'); b.classList.toggle('on', on); b.disabled = off; b.onclick = run; return b; };
       const row = el('div', { class: `draw-list-row${d.hidden ? ' hidden-one' : ''}${d.id === draw.selected ? ' chosen' : ''}` }, name, key(d.hidden ? 'eyeOff' : 'eye', d.hidden ? tc('Show', 'a hidden drawing') : t('Hide'), false, () => draw.update(d.id, { hidden: !d.hidden }), draw.readOnly), key('lock', d.locked ? t('Unlock') : t('Lock'), d.locked, () => draw.update(d.id, { locked: !d.locked }), draw.readOnly), key('trash', t('Delete'), false, () => draw.remove(d.id), d.locked || draw.readOnly));

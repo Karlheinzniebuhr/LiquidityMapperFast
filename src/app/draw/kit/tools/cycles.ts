@@ -50,14 +50,14 @@ export const CYCLES: readonly Tool[] = [
     },
   },
   {
-    id: 'again', family: 'cycles', points: 1, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/><path d="M12 13v5M9.5 15.5h5"/>',
+    id: 'again', family: 'cycles', points: 1, candles: true, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The day')], glyph: '<path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/><path d="M12 13v5M9.5 15.5h5"/>',
     name: () => t('Same day, other years'), says: () => t('Marks the same day in other years, or the same point in other four-year stretches, and shows what followed each time.'),
     opts: { every: { kind: 'pick', label: () => t('Every'), start: '1', of: () => [['1', tn(1, '{n} year', '{n} years')], ['4', tn(4, '{n} year', '{n} years')]] }, within: { kind: 'pick', label: () => t('What followed'), start: '365', of: () => [['30', tn(30, '{n} day', '{n} days')], ['90', tn(90, '{n} day', '{n} days')], ['365', tn(1, '{n} year', '{n} years')]] } },
     build(c) { for (const x of years(c)) { c.upright(x.t, x.k === 0 ? { w: 1.6 } : { alpha: 0.75, dash: [4, 3] }); if (x.d < 0) continue; const q = c.at(x.t, c.days!.c[x.d]!), v = after(c.days!, x.d, Number(c.opt('within', '365'))); c.dot(q, 3.5); if (Number.isFinite(v)) c.text({ x: q.x + 7, y: q.y }, changeText(v), { look: { ink: v >= 0 ? 'good' : 'bad' } }); } },
     figures(c) { const within = Number(c.opt('within', '365')), all = years(c).filter(x => x.d >= 0).map(x => ({ x, v: after(c.days!, x.d, within) })), done = all.filter(z => Number.isFinite(z.v)); return [figure(t('Up afterwards'), t('{n} of {of}', { n: done.filter(z => z.v > 0).length, of: done.length })), ...all.slice(-12).map(z => figure(dayWords(z.x.t), Number.isFinite(z.v) ? changeText(z.v) : t('not over yet')))]; },
   },
   {
-    id: 'rhythm', family: 'cycles', points: 2, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M2 12h3l2-6 3 12 3-12 3 12 2-6h4"/>',
+    id: 'rhythm', family: 'cycles', points: 2, candles: true, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M2 12h3l2-6 3 12 3-12 3 12 2-6h4"/>',
     name: () => t('Find the rhythm'), says: () => t('Drag over a stretch. It tries every length of time to find the one the turns fit best, then shows how often shuffled turns find one as good.'), opts: { which: { kind: 'pick', label: () => t('Turns'), start: 'low', of: () => [['low', t('Lows')], ['high', t('Highs')], ['both', tc('Both', 'highs and lows')]] } },
     build(c) {
       const r = rhythm(c), x0 = c.pr.x(Math.min(c.a[0]!.t, c.a[1]!.t)), x1 = c.pr.x(Math.max(c.a[0]!.t, c.a[1]!.t)); c.fill([{ x: x0, y: -9 }, { x: x1, y: -9 }, { x: x1, y: c.pr.h + 9 }, { x: x0, y: c.pr.h + 9 }], { alpha: 0.04, soft: true }); for (const x of [x0, x1]) c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.45 }); if (!r) return;

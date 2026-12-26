@@ -77,6 +77,11 @@ export interface Drawing {
    * drawing was before the Macro view. It is the same line on either scale and bends on the other.
    */
   ruler?: 'growth';
+  /**
+   * The pane under the price it stands in (the Macro view), by its indicator's id: its points' `p` is then a reading of that indicator, which can
+   * be zero or less, and it is drawn there alone. Absent: on the price.
+   */
+  pane?: string;
 }
 
 /** How many drawings a coin keeps, how many in all, how long a text may be, and how many steps back Undo goes. */
@@ -171,14 +176,14 @@ const ID = /^d[0-9a-z]{4,24}$/;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const flag = (v: unknown, fallback: boolean): boolean => typeof v === 'boolean' ? v : fallback;
 
-/** One saved point, checked: a time on the chart and a price above zero; null for anything else. */
-function readAnchor(raw: unknown): Anchor | null {
+/** One saved point, checked: a time on the chart and a price above zero, or any finite `reading` in a pane; null for anything else. */
+function readAnchor(raw: unknown, reading = false): Anchor | null {
   const a = raw as { t?: unknown; p?: unknown } | null;
-  if (!a || typeof a !== 'object' || !finite(a.t) || !finite(a.p) || a.t < T_MIN || a.t > T_MAX || !(a.p > 0)) return null;
+  if (!a || typeof a !== 'object' || !finite(a.t) || !finite(a.p) || a.t < T_MIN || a.t > T_MAX || !(reading || a.p > 0)) return null;
   return { t: a.t, p: a.p };
 }
 
-const TOOL = /^[a-z][a-z0-9-]{0,23}$/, OPT = /^[a-z][a-zA-Z0-9]{0,23}$/;
+const TOOL = /^[a-z][a-z0-9-]{0,23}$/, OPT = /^[a-z][a-zA-Z0-9]{0,23}$/, PANE = /^[a-z][a-zA-Z0-9-]{0,31}$/;
 /** What was set for a tool, checked: at most 24 of them, each a word of its own form with a text, a number or a switch. */
 function readOpts(raw: unknown): DrawOpts {
   const out: Record<string, string | number | boolean> = {};
@@ -188,15 +193,16 @@ function readOpts(raw: unknown): DrawOpts {
 
 /**
  * One saved drawing, checked field by field: a known kind with exactly its number of points, each a time on the chart and a price above
- * zero, and an id of its own form; anything else is dropped (null). Its look falls back to the kind's where a field is not one of the choices.
+ * zero (in a pane: a reading), and an id of its own form; anything else is dropped (null), a position in a pane too: it is of prices alone. Its look falls back to the kind's where a field is not one of the choices.
  */
 export function readDrawing(raw: unknown): Drawing | null {
   const s = raw as Record<string, unknown> | null;
   if (!s || typeof s !== 'object' || typeof s.id !== 'string' || !ID.test(s.id) || !DRAW_KINDS.includes(s.kind as DrawKind)) return null;
   const kind = s.kind as DrawKind;
   if (!Array.isArray(s.points) || (kind === 'kit' ? s.points.length < 1 || s.points.length > MAX_KIT_POINTS || typeof s.tool !== 'string' || !TOOL.test(s.tool) : s.points.length !== ANCHORS[kind])) return null;
-  const points: Anchor[] = [];
-  for (const q of s.points) { const a = readAnchor(q); if (!a) return null; points.push(a); }
+  const pane = typeof s.pane === 'string' && PANE.test(s.pane) ? s.pane : null, points: Anchor[] = [];
+  if (s.pane !== undefined && (!pane || kind === 'position')) return null;
+  for (const q of s.points) { const a = readAnchor(q, pane !== null); if (!a) return null; points.push(a); }
   if (kind === 'position' && !positionOk(points)) return null;
   const d = DEFAULTS[kind], style = (s.style && typeof s.style === 'object' ? s.style : {}) as Record<string, unknown>;
   return {
@@ -209,34 +215,37 @@ export function readDrawing(raw: unknown): Drawing | null {
     extendLeft: flag(s.extendLeft, d.extendLeft), extendRight: flag(s.extendRight, d.extendRight),
     text: typeof s.text === 'string' ? s.text.slice(0, MAX_TEXT) : '',
     leader: flag(s.leader, d.leader), locked: flag(s.locked, false), hidden: flag(s.hidden, false),
-    // Only a level, a zone and a trend line carry a bell (a page from before 2026-11-26 kept one on a level only, every time).
-    alert: canAlert(kind) && flag(s.alert, false),
-    alertOnce: canAlert(kind) && flag(s.alertOnce, false),
+    // Only a level, a zone and a trend line on the price carry a bell (a page from before 2026-11-26 kept one on a level only, every time).
+    alert: canAlert(kind) && !pane && flag(s.alert, false),
+    alertOnce: canAlert(kind) && !pane && flag(s.alertOnce, false),
     created: finite(s.created) ? s.created : 0,
     ...(kind === 'kit' ? { tool: s.tool as string, opts: readOpts(s.opts) } : {}),
     ...(s.ruler === 'growth' ? { ruler: 'growth' as const } : {}),
+    ...(pane ? { pane } : {}),
   };
 }
 
 /**
- * Whether a drawing can be kept as it is: every point a time on the chart and a price above zero, and a position one (`positionOk`): what
+ * Whether a drawing can be kept as it is: every point a time on the chart and a price above zero (in a pane: a reading), and a position one (`positionOk`): what
  * `readDrawing` will read back.
  */
-export const fits = (d: Pick<Drawing, 'points' | 'kind'>): boolean => (d.kind !== 'kit' || (d.points.length > 0 && d.points.length <= MAX_KIT_POINTS)) && d.points.every(q => readAnchor(q) !== null) && (d.kind !== 'position' || positionOk(d.points));
+export const fits = (d: Pick<Drawing, 'points' | 'kind' | 'pane'>): boolean => (d.kind !== 'kit' || (d.points.length > 0 && d.points.length <= MAX_KIT_POINTS)) && d.points.every(q => readAnchor(q, !!d.pane) !== null) && (d.kind !== 'position' || (!d.pane && positionOk(d.points)));
 
 /**
  * The drawings kept, by coin. Version 2 is a document that holds a position: a page from before positions reads a document of a version
  * above 1 as a newer page's, shows none of it and writes nothing over it, where it would have dropped the positions it does not know at its
  * next save. Version 3 is one with a bell only a page since 2026-11-26 keeps (on a zone or a trend line, or one that goes off once): an older
  * page would read it as off, or as going off every time, and write that back. Version 4 is one with a drawing of the toolbox or a line straight
- * in growth (the Macro view), which a page from before would drop or bend. Without any of them the document stays version 1, which every page
+ * in growth (the Macro view), which a page from before would drop or bend. Version 5 is one with a drawing in a pane under the price, which a
+ * page from before would draw over the price, at a height of its own making. Without any of them the document stays version 1, which every page
  * reads.
  */
-export interface DrawDoc { version: 1 | 2 | 3 | 4; coins: Record<string, Drawing[]> }
-export const DRAW_DOC_VERSION = 4;
-/** The version a document is written as: 4 with a drawing of the toolbox or one straight in growth, 3 with a bell an older page would lose, 2 with a position, else 1. */
-export function versionOf(coins: Readonly<Record<string, readonly Drawing[]>>): 1 | 2 | 3 | 4 {
+export interface DrawDoc { version: 1 | 2 | 3 | 4 | 5; coins: Record<string, Drawing[]> }
+export const DRAW_DOC_VERSION = 5;
+/** The version a document is written as: 5 with a drawing in a pane, 4 with a drawing of the toolbox or one straight in growth, 3 with a bell an older page would lose, 2 with a position, else 1. */
+export function versionOf(coins: Readonly<Record<string, readonly Drawing[]>>): 1 | 2 | 3 | 4 | 5 {
   const all = Object.values(coins).flat();
+  if (all.some(d => d.pane)) return 5;
   if (all.some(d => d.kind === 'kit' || d.ruler)) return 4;
   if (all.some(d => (d.alert && d.kind !== 'level') || d.alertOnce)) return 3;
   return all.some(d => d.kind === 'position') ? 2 : 1;

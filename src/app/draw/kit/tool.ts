@@ -22,12 +22,15 @@ export const familySays = (f: Family): string => ({
 /** A row of a tool's card: what it is, what it comes to, and a lamp where it is a rule: kept, broken, or nearly. */
 export interface Figure { readonly label: string; readonly text: string; readonly lamp?: 'ok' | 'no' | 'near' }
 
-export type Opt =
+export type Opt = {
+  /** It reads the coin's candles: left out for a drawing in a pane under the price, where it would do nothing. */
+  readonly candles?: true;
+} & (
   | { readonly kind: 'switch'; label(): string; readonly start: boolean }
   | { readonly kind: 'pick'; label(): string; readonly start: string; of(): readonly (readonly [string, string])[] }
   | { readonly kind: 'number'; label(): string; readonly start: number; readonly min: number; readonly max: number; readonly step: number }
   /** Shares written one after another, for a person to add their own: "0, 0.5, 1". */
-  | { readonly kind: 'levels'; label(): string; readonly start: string };
+  | { readonly kind: 'levels'; label(): string; readonly start: string });
 
 export interface Tool {
   readonly id: string; readonly family: Family;
@@ -49,6 +52,8 @@ export interface Tool {
   readonly runs?: boolean;
   /** Only on Bitcoin. */
   readonly btc?: boolean;
+  /** It reads the coin's candles, its trades or its growth: it works on the price, not in a pane under it. */
+  readonly candles?: boolean;
   build(c: Ctx): void;
   figures?(c: Ctx): Figure[];
   settle?(d: Drawing, pr: Projection): Drawing;

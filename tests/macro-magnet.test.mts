@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATCHES, catchOn, pullAt, standing, stoodFor, tallOf, type MacroTarget, type Scene } from '../src/app/macro/magnet.ts';
 import { DAY, type Days } from '../src/app/macro/candles.ts';
-import { turnsOf } from '../src/app/macro/turns.ts';
+import { turnsOf, turnsOn } from '../src/app/macro/turns.ts';
 import type { Anchor } from '../src/app/draw/model.ts';
 import { daysOf, plotOf, when } from './kit-help.mts';
 
@@ -64,4 +64,19 @@ test('two drawings’ crossing wins over either of them', () => {
 test('whole numbers count for a level alone', () => {
   const y = scene().pr.y(1000) + 3, q = { x: 5, y }, a = catchOn(q, 'weak', false, 'both', null, scene({ level: true, bar: () => null }), only('lines')) as MacroTarget; assert.equal(a.p, 1000); assert.equal(a.more, 'A whole number');
   assert.equal(catchOn(q, 'weak', false, 'both', null, scene({ bar: () => null }), only('lines')), null);
+});
+
+test('in a strip the highs and lows of its own line are caught, then the line, its marks and whole readings, and never a candle', () => {
+  // A reading that swings between 20 and 80 a little wider each time, and has none for its first 40 days.
+  const n = 900, data = Float64Array.from({ length: n }, (_, i) => i < 40 ? NaN : 50 + (20 + i / 60) * Math.sin(i / 25)), own: Days = { ...days, n, o: data, h: data, l: data, c: data }, w = 1200, h = 160, t1 = days.from + n * DAY;
+  const pr = { w, h, x: (t: number) => (t - days.from) / (t1 - days.from) * w, t: (x: number) => days.from + x / w * (t1 - days.from), y: (v: number) => h - v / 100 * h, p: (y: number) => (h - y) / h * 100, plain: true }, say = (v: number): string => v.toFixed(1);
+  const s: Scene = { ...scene(), days: own, turns: turnsOn(data, false, 0.02), pr, bar: () => null, pane: { data, marks: [30, 70] }, say }, top = s.turns.filter(q => q.side === 'high').at(-1)!, x = pr.x(when(top.day)), y = pr.y(top.p);
+  assert.equal(tallOf(pr, top), top.size / 100 * h, 'as tall on the screen as its steps');
+  const got = catchOn({ x: x + 4, y: y + 5 }, 'weak', false, 'both', null, s, CATCHES)!; assert.equal(got.t, when(top.day)); assert.equal(got.p, data[top.day]); assert.equal(got.title, `High ${say(top.p)}`); assert.equal(got.day, null, 'no candles to show close up'); assert.match(got.more, /stood for \d+ days/);
+  const mid = catchOn({ x: pr.x(when(top.day - 39)), y: pr.y(data[top.day - 39]!) + 4 }, 'weak', false, 'both', null, s, CATCHES)!; assert.ok(Math.abs(data[Math.round((mid.t - days.from) / DAY - 0.5)]! - mid.p) < 1e-9, 'on the line, at a day of its own'); assert.equal(mid.title, say(mid.p));
+  // Far from the line, at the height of a mark; and a whole number for a level only.
+  const free = { x: pr.x(when(20)), y: pr.y(70) + 3 }, mark = catchOn(free, 'weak', false, 'both', null, s, CATCHES)!; assert.equal(mark.p, 70); assert.equal(mark.more, 'A line across the strip'); const low = { x: free.x, y: pr.y(90) + 1 }; assert.equal(catchOn(low, 'weak', false, 'both', null, s, CATCHES), null);
+  const round = catchOn(low, 'weak', false, 'both', null, { ...s, level: true }, CATCHES)!; assert.equal(round.p, 90); assert.equal(round.title, '90.0');
+  // Zero, in a line that goes below it, pulls hardest of all.
+  const under = { ...s, pr: { ...pr, y: (v: number) => h / 2 - v * 20, p: (q: number) => (h / 2 - q) / 20 }, pane: { data: new Float64Array(n).fill(NaN), marks: [] }, turns: [], level: true }; assert.equal(catchOn({ x: 5, y: h / 2 + 6 }, 'weak', false, 'both', null, under, CATCHES)?.p, 0);
 });

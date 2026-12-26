@@ -7,14 +7,15 @@ import { Ctx } from './context.ts';
 import { kit, type KitBook, type KitEnv } from './hook.ts';
 import { insideShapes, paintShapes, strokesOfShapes, type Shape } from './shapes.ts';
 import { least, most, stepsOf, type Figure } from './tool.ts';
+import { speaking } from './words.ts';
 
 /** The toolbox as the drawing code sees it (hook.ts): the tools of all.ts behind one door, with what a drawing looks like kept until something changes. */
 const kept = new WeakMap<Drawing, { key: string; env: KitEnv; shapes: Shape[] }>();
 /** What a drawing looks like on a plot. A tool draws itself from its second point on, or from its first where it takes only one. */
 export function shapesOf(d: Drawing, pr: Projection, draft = false, env: KitEnv = kit.env): Shape[] {
   const tool = toolOf(d.tool); if (!tool) return [];
-  const key = `${pr.w}|${pr.h}|${pr.t(0)}|${pr.t(pr.w)}|${pr.p(0)}|${pr.p(pr.h)}|${draft}`, held = kept.get(d); if (held && held.key === key && held.env.days === env.days && held.env.cost === env.cost) return held.shapes;
-  const c = new Ctx(d, pr, env, draft); if (d.points.length >= Math.min(2, least(tool))) tool.build(c); if (!draft) kept.set(d, { key, env, shapes: c.shapes }); return c.shapes;
+  const key = `${pr.w}|${pr.h}|${pr.t(0)}|${pr.t(pr.w)}|${pr.p(0)}|${pr.p(pr.h)}|${draft}`, held = kept.get(d); if (held && held.key === key && held.env.days === env.days && held.env.cost === env.cost && held.env.say === env.say) return held.shapes;
+  const c = new Ctx(d, pr, env, draft); if (d.points.length >= Math.min(2, least(tool))) speaking(env.say, () => tool.build(c)); if (!draft) kept.set(d, { key, env, shapes: c.shapes }); return c.shapes;
 }
 export function figuresOf(d: Drawing, pr: Projection, env: KitEnv = kit.env): Figure[] { const tool = toolOf(d.tool); return tool?.figures && d.points.length >= least(tool) ? tool.figures(new Ctx(d, pr, env)) : []; }
 

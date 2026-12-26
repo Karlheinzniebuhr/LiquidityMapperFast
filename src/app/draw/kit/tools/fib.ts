@@ -45,11 +45,11 @@ export const FIB: readonly Tool[] = [
   {
     id: 'fibo', family: 'fib', points: 2, runs: true, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'swing', steps: move, glyph: '<path d="M3 5h18M3 10h18M3 14h18M3 19h18"/><path d="M5 19 19 5" stroke-dasharray="2 2"/>',
     name: () => t('Fibonacci retracement'), says: () => t('The shares of a move people watch. Marks on the left show how much this coin actually gave back after earlier moves of that size, so you can see if they gather at the lines.'),
-    opts: { levels: levels(RETRACE), own: { kind: 'switch', label: () => t('Where this coin’s own moves turned'), start: true }, fill: { kind: 'switch', label: () => t('Fill between the lines'), start: true } },
+    opts: { levels: levels(RETRACE), own: { kind: 'switch', candles: true, label: () => t('Where this coin’s own moves turned'), start: true }, fill: { kind: 'switch', label: () => t('Fill between the lines'), start: true } },
     build(c) {
       const [a, b] = [c.a[0]!, c.a[1]!], t0 = Math.min(a.t, b.t), t1 = c.d.extendRight ? c.t1 : Math.max(a.t, b.t), price = (v: number): number => c.mix(b.p, a.p, v), all = levelsOf(c.opt('levels', RETRACE)), x0 = Math.max(0, c.pr.x(t0));
       if (c.opt('fill', true)) for (let i = 0; i + 1 < all.length; i++) c.between(() => price(all[i]!), () => price(all[i + 1]!), t0, t1, { alpha: all[i]! >= 0.5 && all[i + 1]! <= 0.65 ? 0.13 : i % 2 ? 0.03 : 0.055 });
-      c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.7 }); for (const v of all) { const p = price(v); if (!(p > 0)) continue; c.level(p, t0, t1, v === 0 || v === 1 ? { w: 1.6 } : {}); c.text({ x: x0 + (c.opt('own', true) ? 26 : 4), y: c.pr.y(p) - 8 }, `${shareOf(v)} · ${money(p)}`); }
+      c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.7 }); for (const v of all) { const p = price(v); if (!c.on(p)) continue; c.level(p, t0, t1, v === 0 || v === 1 ? { w: 1.6 } : {}); c.text({ x: x0 + (c.opt('own', true) && c.days ? 26 : 4), y: c.pr.y(p) - 8 }, `${shareOf(v)} · ${money(p)}`); }
       if (c.opt('own', true)) for (const v of backs(c)) { const y = c.pr.y(price(v)); c.line([{ x: x0 + 2, y }, { x: x0 + 20, y }], { w: 2, alpha: 0.42, ink: 'ink', soft: true }); }
     },
     figures(c) {
@@ -60,7 +60,7 @@ export const FIB: readonly Tool[] = [
     },
   },
   {
-    id: 'ownback', family: 'fib', points: 2, runs: true, look: { width: 1, color: 'purple' }, tested: 'price', auto: 'swing', steps: move, glyph: '<path d="M3 6h18M3 18h18"/><path d="M3 10h18v5H3z" fill="currentColor" fill-opacity=".25"/><path d="M5 18 19 6" stroke-dasharray="2 2"/>',
+    id: 'ownback', family: 'fib', points: 2, candles: true, runs: true, look: { width: 1, color: 'purple' }, tested: 'price', auto: 'swing', steps: move, glyph: '<path d="M3 6h18M3 18h18"/><path d="M3 10h18v5H3z" fill="currentColor" fill-opacity=".25"/><path d="M5 18 19 6" stroke-dasharray="2 2"/>',
     name: () => t('This coin’s own levels'), says: () => t('Fibonacci retracement without the famous numbers: the band where half of this coin’s pullbacks after similar moves ended, and the depth only one in ten went past.'),
     build(c) {
       const [a, b] = [c.a[0]!, c.a[1]!], s = backs(c), t0 = Math.min(a.t, b.t), t1 = c.d.extendRight ? c.t1 : Math.max(a.t, b.t), price = (v: number): number => c.mix(b.p, a.p, v), x0 = Math.max(0, c.pr.x(t0)) + 4; c.line([c.q[0]!, c.q[1]!], { w: 1, dash: [4, 4], alpha: 0.7 });
@@ -71,7 +71,7 @@ export const FIB: readonly Tool[] = [
     figures(c) { const s = backs(c); return [figure(t('Earlier moves like this'), tn(s.length, '{n} move', '{n} moves')), ...(s.length > 3 ? [figure(t('The middle move gave back'), shareOf(at(s, 0.5)))] : [])]; },
   },
   {
-    id: 'piles', family: 'fib', points: 2, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M3 6.75h9M3 8.25h12M3 9.75h7M3 15.75h10M3 17.25h6"/><path d="M15 8.25h6M13 15.75h8" stroke-dasharray="2 2"/>',
+    id: 'piles', family: 'fib', points: 2, candles: true, look: { width: 1, color: 'amber' }, tested: 'price', auto: 'range', steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="M3 6.75h9M3 8.25h12M3 9.75h7M3 15.75h10M3 17.25h6"/><path d="M15 8.25h6M13 15.75h8" stroke-dasharray="2 2"/>',
     name: () => t('Where levels pile up'), says: () => t('Draws retracements of every large move in a stretch at once and keeps only the prices where many line up, compared with how many would by chance.'), opts: { count: { kind: 'number', label: () => t('Prices'), start: 4, min: 1, max: 8, step: 1 } },
     build(c) {
       const from = Math.min(c.a[0]!.t, c.a[1]!.t), to = Math.max(c.a[0]!.t, c.a[1]!.t), x0 = c.pr.x(from), x1 = c.pr.x(to), all = piles(c, c.opt('count', 4)), near = c.days ? nearOf(c.days) : 0.02;
@@ -85,7 +85,7 @@ export const FIB: readonly Tool[] = [
     name: () => t('Fibonacci extension'), says: () => t('Extends the length of one move from where the next one starts.'), opts: { levels: levels(RUN) },
     build(c) {
       const [a, b, x] = c.a; if (!a || !b) return; c.line(c.q, { w: 1, dash: [4, 4], alpha: 0.8 }); if (!x) return; const t1 = c.d.extendRight ? c.t1 : x.t + Math.max(Math.abs(b.t - a.t), Math.abs(x.t - b.t));
-      for (const v of levelsOf(c.opt('levels', RUN))) { const p = c.g(c.f(x.p) + (c.f(b.p) - c.f(a.p)) * v); if (!(p > 0)) continue; c.level(p, x.t, t1, v === 1 ? { w: 1.6 } : {}); c.text({ x: Math.max(0, c.pr.x(x.t)) + 4, y: c.pr.y(p) - 8 }, `${shareOf(v)} · ${money(p)}`); } names(c, ['A', 'B', 'C']);
+      for (const v of levelsOf(c.opt('levels', RUN))) { const p = c.g(c.f(x.p) + (c.f(b.p) - c.f(a.p)) * v); if (!c.on(p)) continue; c.level(p, x.t, t1, v === 1 ? { w: 1.6 } : {}); c.text({ x: Math.max(0, c.pr.x(x.t)) + 4, y: c.pr.y(p) - 8 }, `${shareOf(v)} · ${money(p)}`); } names(c, ['A', 'B', 'C']);
     },
   },
   {

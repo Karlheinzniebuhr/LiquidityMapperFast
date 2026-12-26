@@ -27,11 +27,11 @@ export const GANN: readonly Tool[] = [
   {
     id: 'gannfan', family: 'gann', points: 2, look: { width: 1, color: 'blue' }, tested: 'price', auto: 'swing', steps: () => [t('The turn it starts from'), t('Where the 1×1 line passes through')], glyph: '<path d="M4 20 20 4M4 20 20 12M4 20l16-4M4 20 12 4M4 20 8 4"/>',
     name: () => t('Gann fan'), says: () => t('Lines that rise twice, three or four times as fast as the 1×1, or as many times slower. Which line is the 1×1 always depended on the paper’s scale. Here it can use this coin’s usual yearly pace.'),
-    opts: { pace: { kind: 'pick', label: () => t('1×1 is'), start: 'mine', of: () => [['mine', t('Through my second point')], ['own', t('Coin’s usual yearly pace')]] } },
+    opts: { pace: { kind: 'pick', candles: true, label: () => t('1×1 is'), start: 'mine', of: () => [['mine', t('Through my second point')], ['own', t('Coin’s usual yearly pace')]] } },
     build(c) {
       const [a, b] = [c.a[0]!, c.a[1]!]; if (a.t === b.t) return; const own = c.opt('pace', 'mine') === 'own' && c.days, on = b.t > a.t ? 1 : -1, k = own ? usualYear(c.days!) / YEAR * Math.sign(b.p - a.p || 1) : 0, end = on > 0 ? c.t1 : c.t0;
       for (const [u, v] of STEPS) {
-        const r = u / v, p = own ? (x: number): number => a.p * Math.exp(k * r * Math.abs(x - a.t)) : c.through(a, { t: b.t, p: c.g(c.f(a.p) + (c.f(b.p) - c.f(a.p)) * r) }); if (!own && !(c.g(c.f(a.p) + (c.f(b.p) - c.f(a.p)) * r) > 0)) continue;
+        const r = u / v, p = own ? (x: number): number => a.p * Math.exp(k * r * Math.abs(x - a.t)) : c.through(a, { t: b.t, p: c.g(c.f(a.p) + (c.f(b.p) - c.f(a.p)) * r) }); if (!own && !c.on(c.g(c.f(a.p) + (c.f(b.p) - c.f(a.p)) * r))) continue;
         if (own && !c.growth) { const from = Math.max(Math.min(a.t, end), c.t0), to = Math.min(Math.max(a.t, end), c.t1), pts: Pt[] = Array.from({ length: 81 }, (_, i) => { const x = from + (to - from) * i / 80; return c.at(x, p(x)); }); c.line(pts, { mark: 'price', ...(r === 1 ? { w: 2 } : { alpha: 0.8 }) }); } else c.curve(p, a.t, end, r === 1 ? { w: 2 } : { alpha: 0.8 });
         atEnd(c, p, c.t1, `${u}×${v}`);
       }
@@ -59,13 +59,13 @@ export const GANN: readonly Tool[] = [
     },
   },
   {
-    id: 'nine', family: 'gann', points: 1, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'price', auto: 'point', steps: () => [t('The turn to start from')], glyph: '<path d="M12 12h3v3H9V9h9v9H6V6h15v15H3V3h18"/>',
+    id: 'nine', family: 'gann', points: 1, candles: true, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'price', auto: 'point', steps: () => [t('The turn to start from')], glyph: '<path d="M12 12h3v3H9V9h9v9H6V6h15v15H3V3h18"/>',
     name: () => t('Square of Nine'), says: () => t('Prices around a chosen one on Gann’s number spiral. It counts in whatever units a price is written in, so a coin quoted in cents would get different lines. Check the count of hits before you trust them.'),
     opts: { every: { kind: 'pick', label: () => t('A line every'), start: '90', of: () => ['45', '90', '180', '360'].map(v => [v, `${v}°`] as const) }, turns: { kind: 'number', label: () => tc('Turns', 'around the middle'), start: 2, min: 1, max: 6, step: 1 } },
     build(c) { const a = c.a[0]!; c.dot(c.q[0]!, 4); c.level(a.p, a.t, c.t1, { w: 1.6 }); for (const x of nine(a.p, Number(c.opt('every', '90')), c.opt('turns', 2))) { const whole = Number.isInteger(x.turn); c.level(x.p, a.t, c.t1, whole ? { w: 1.6 } : { alpha: 0.7, dash: [4, 4] }); c.text({ x: Math.max(0, c.q[0]!.x) + 6, y: c.pr.y(x.p) - 8 }, `${Math.round(x.turn * 360)}° · ${money(x.p)}`); } },
   },
   {
-    id: 'natural', family: 'gann', points: 1, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The turn to count from')], glyph: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
+    id: 'natural', family: 'gann', points: 1, candles: true, ruler: 'none', look: { width: 1, color: 'blue' }, tested: 'time', auto: 'point', steps: () => [t('The turn to count from')], glyph: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>',
     name: () => t('Gann’s dates'), says: () => t('Marks the quarters of a year and anniversaries of a turn, which Gann watched for the next one.'), opts: { which: { kind: 'pick', label: () => t('Which'), start: 'both', of: () => [['both', t('Quarters, then years')], ['years', t('Years')], ['quarters', t('Quarters')]] } },
     build(c) { for (const x of dates(c)) { c.upright(x.t, x.years ? { w: 1.6 } : { alpha: 0.7, dash: [4, 4] }); c.text({ x: c.pr.x(x.t) + 4, y: c.pr.h - 12 }, x.years ? tn(x.years, '{n} year', '{n} years') : `${x.d}°`); } c.dot(c.q[0]!, 4); },
     figures: c => nextOf(c, dates(c).map(x => x.t)),

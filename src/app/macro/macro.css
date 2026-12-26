@@ -226,6 +226,7 @@ html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 @media (max-height: 520px) { html[data-bar="compact"] .mc-lines { flex-flow: row wrap; gap: 2px 8px; } }
 .mc-striptools { position: absolute; inset: 0; pointer-events: none; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
+.aiming .mc-striptools { visibility: hidden; }
 .mc-tall { --lone: var(--lone-tall-11); }
 .script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
 /* A line that goes from hollow to full: the price drawn in the strip's colours. */
@@ -357,6 +358,8 @@ html[data-material="glass"] .mc-drawing > .draw-editor:not(.glass-over) { backgr
 .mc-toolgrid > .mc-tool[hidden] { display: none; }
 .mc-toolgrid .mc-tool-take { align-items: flex-start; padding: 6px 8px; }
 .macro .mc-drawing > .draw-say.mc-say { top: auto; z-index: 54; }
+/* A finger that aims has read how to, and the glass needs the room; why a tool can't be used there stays. */
+.mc-say.aiming:not(.warn) { visibility: hidden; }
 /* A phone's list of tools is as wide as the screen: the next step waits until it closes. */
 .macro .mc-drawing.picking > .mc-say.phone { display: none; }
 .mc-say .draw-glyph { width: 15px; height: 15px; display: block; }

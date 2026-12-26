@@ -6,11 +6,12 @@ import { DRAW_DEFAULTS, readDrawSettings, type DrawSettings } from '../src/app/d
 import type { DrawStore } from '../src/app/draw/storage.ts';
 import type { DrawDoc } from '../src/app/draw/model.ts';
 import { MAX_PER_COIN, newDrawing } from '../src/app/draw/model.ts';
+import type { Projection } from '../src/app/draw/geometry.ts';
 
 const T = Date.UTC(2026, 9, 28, 0), H = 3_600_000;
 
 /** A map 1000 x 500 px over ten hours and the prices 100 to 200, with one candle (10:00 to 11:00 is not on it: 2:00 to 3:00, high 160). */
-function setup(o: { settings?: Partial<DrawSettings>; replay?: boolean; doc?: DrawDoc | null; walls?: { p: number; usd: number }[] } = {}) {
+function setup(o: { settings?: Partial<DrawSettings>; replay?: boolean; doc?: DrawDoc | null; walls?: { p: number; usd: number }[]; more?: Partial<DrawHost> } = {}) {
   const view = new View({ t0: T, t1: T + 10 * H, p0: 100, p1: 200 });
   let settings: DrawSettings = { ...DRAW_DEFAULTS, ...o.settings };
   let coin = 'BTC', saved: DrawDoc | null = o.doc === undefined ? { version: 1, coins: {} } : o.doc, reachedThem = true;
@@ -23,7 +24,7 @@ function setup(o: { settings?: Partial<DrawSettings>; replay?: boolean; doc?: Dr
     closesOnly: () => false, wallsAt: () => o.walls ?? [], restingAt: () => ({ bid: 1e6, ask: 0, step: 1 }),
     mark: () => 150, coin: () => coin, now: () => T + 9 * H, replaying: () => o.replay === true, settings: () => settings, reveal: () => { settings = { ...settings, shown: true }; },
     disarmOthers: () => calls.push('disarm-others'), focus: box => { calls.push('focus'); focused.push(box); },
-    inspect: box => inspected.push(box), alert: text => { alerts.push(text); return answer ? answer() : Promise.resolve(reachedThem); }, redraw: () => {},
+    inspect: box => inspected.push(box), alert: text => { alerts.push(text); return answer ? answer() : Promise.resolve(reachedThem); }, redraw: () => {}, ...o.more,
   };
   const store: DrawStore = { load: () => saved, save: doc => { if (failSave) return false; saved = JSON.parse(JSON.stringify(doc)); return true; }, onOtherTab: l => { other = l; } };
   const draw = new DrawController(host, store);
@@ -668,4 +669,28 @@ test('a bell switched on in another tab, not yet read here, survives a bell goin
   await Promise.resolve(); await Promise.resolve();
   assert.equal(s.draw.get(fired)!.alert, false, 'the bell that went off is off');
   assert.equal(s.saved!.coins.BTC!.find(d => d.id === other)!.alert, true, 'the other tab\'s bell is kept, not written over');
+});
+
+/** A pane under the map as tall as 100 px, whose readings run from +5 at its top to −5 at its foot. */
+const PANE: Projection = { w: 1000, h: 100, x: t => (t - T) / H * 100, t: q => T + q / 100 * H, y: p => (5 - p) * 10, p: q => 5 - q / 10, plain: true };
+test('a chart with panes takes a drawing in the pane the pointer is in, on readings below zero too, and shows, finds and moves it only there', () => {
+  let pane = 'zscore', there = true; const s = setup({ settings: { magnet: 'off' }, more: { pane: () => pane, proj: id => id === 'zscore' && there ? PANE : null } }), { draw } = s;
+  draw.arm('trend'); draw.click({ x: x(1), y: 20 }, false, false); assert.equal(draw.draft!.points[0]!.p, 3); draw.click({ x: x(4), y: 80 }, false, false);
+  const [d] = draw.list(); assert.equal(d!.pane, 'zscore'); assert.deepEqual(d!.points.map(q => q.p), [3, -3]); assert.deepEqual(draw.shown('zscore').map(q => q.id), [d!.id]); assert.deepEqual(draw.shown(''), []); assert.equal(s.saved!.version, 5);
+  assert.equal(draw.down({ x: x(1), y: 20 }, false), true); draw.move({ x: x(1), y: 60 }, false, false); draw.up(); assert.equal(draw.get(d!.id)!.points[0]!.p, -1); draw.undo(); assert.equal(draw.get(d!.id)!.points[0]!.p, 3);
+  // Over the map the same place holds nothing, and a drawing made there is of prices.
+  pane = ''; draw.selected = null; assert.equal(draw.click({ x: x(1), y: 20 }, false, false), false); draw.place('level', {}, [{ t: T, p: 150 }]); draw.place('level', {}, [{ t: T, p: -2 }], 'zscore'); assert.deepEqual(draw.list().map(q => q.pane ?? ''), ['zscore', '', 'zscore']);
+  // While its pane is off a drawing is kept and not shown.
+  there = false; assert.deepEqual(draw.shown('zscore'), []); assert.equal(draw.list().length, 3);
+});
+
+test('a tool that cannot be used where the pointer is says why, places nothing there and goes on elsewhere', () => {
+  let pane = 'zscore'; const s = setup({ settings: { magnet: 'off' }, more: { pane: () => pane, proj: () => PANE, refuses: kind => kind === 'position' ? 'Not here.' : null } }), { draw } = s; draw.arm('position'); assert.equal(draw.refusal, 'Not here.'); assert.equal(draw.hint(false), 'Not here.');
+  assert.equal(draw.click({ x: x(1), y: 20 }, false, false), true, 'the press is taken: nothing under it is meant'); assert.equal(draw.draft, null); assert.equal(draw.tool, 'position'); pane = ''; assert.equal(draw.refusal, null); draw.click({ x: x(1), y: y(150) }, false, false); assert.notEqual(draw.draft, null); draw.disarm(); pane = 'zscore'; draw.arm('level'); assert.equal(draw.refusal, null);
+});
+
+test('a page without panes neither shows nor lists nor deletes what was drawn in one, and keeps it as it was', () => {
+  const inPane = { ...newDrawing('trend', [{ t: T + H, p: -1 }, { t: T + 4 * H, p: 2 }], T), pane: 'zscore' }, level = newDrawing('level', [{ t: T, p: 150 }], T + 1), s = setup({ settings: { magnet: 'off' }, doc: { version: 5, coins: { BTC: [inPane, level] } } }), { draw } = s;
+  assert.equal(draw.list().length, 2); assert.deepEqual(draw.mine().map(d => d.id), [level.id]); assert.deepEqual(draw.shown().map(d => d.id), [level.id]); assert.equal(draw.click({ x: x(1), y: y(150) }, false, false), true); assert.equal(draw.selected, level.id);
+  draw.removeAll(); assert.deepEqual(draw.list().map(d => d.id), [inPane.id]); assert.deepEqual(s.saved!.coins.BTC!.map(d => [d.pane, d.points[0]!.p]), [['zscore', -1]]); draw.arm('level'); draw.click({ x: x(5), y: y(120) }, false, false); assert.equal(draw.list()[1]!.pane, undefined);
 });

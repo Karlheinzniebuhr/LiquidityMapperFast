@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pullOf, turnSizes, turnsOf } from '../src/app/macro/turns.ts';
+import { pullOf, turnSizes, turnsOf, turnsOn } from '../src/app/macro/turns.ts';
 import { daysUntil, DAY, type Days } from '../src/app/macro/candles.ts';
 import { evidenceFor, nearLevel, pullbacksOf } from '../src/app/macro/pullbacks.ts';
 import { cyclesOf, piecesOf } from '../src/app/macro/fold.ts';
@@ -55,4 +55,13 @@ test('a fold lays the pieces from a common start, and a great top counts only on
   assert.equal(pieces.length, 2); assert.deepEqual([...pieces[0]!.k], [1, 0.4, 0.2, 0.3, 1.2]); assert.ok(pieces[1]!.now && !pieces[0]!.now);
   assert.deepEqual(cyclesOf(p, 0.7), { tops: [2, 7], lows: [4, 9] });
   assert.deepEqual(cyclesOf(daysUntil(p, 8 * DAY), 0.7), { tops: [2], lows: [4] }, 'on day 8 nobody knew day 7 was a top');
+});
+
+test('a line of readings turns by its own steps, over gaps and below zero, and by its growth where its strip counts in that', () => {
+  const at = (a: number[], growth = false, share = 0.02): (number | string)[][] => turnsOn(Float64Array.from(a), growth, share).map(q => [q.day, q.side, Number(q.size.toFixed(6))]);
+  assert.deepEqual(at([50, 70, 40, 90, 30]), [[1, 'high', 20], [2, 'low', 30], [3, 'high', 50]]);
+  assert.deepEqual(at([NaN, NaN, -1, 2, NaN, -3, 0, NaN]), [[3, 'high', 3], [5, 'low', 3]], 'a day without a reading ends nothing');
+  assert.deepEqual(at([10, 60, 60, 60, 20]), [[3, 'high', 40]], 'of days that stand level the last');
+  assert.deepEqual(at([1, 4, 2, 8, 1], true), [[1, 'high', Number(Math.log(2).toFixed(6))], [2, 'low', Number(Math.log(2).toFixed(6))], [3, 'high', Number(Math.log(8).toFixed(6))]]); assert.deepEqual(at([0, -1, 4], true), [], 'only what is above zero can grow');
+  assert.deepEqual(at([50, 51, 50, 90, 30], false, 0.05).map(q => q[0]), [3], 'too small beside all it has covered'); assert.deepEqual(at([5, 5, 5]), []); assert.deepEqual(at([1]), []);
 });

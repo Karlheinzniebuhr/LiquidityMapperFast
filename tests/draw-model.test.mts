@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANCHORS, DRAW_FILE_FORMAT, MAX_PER_COIN, MAX_TEXT, MAX_UNDO, capReached, duplicate, exportText, fits, flipped, importInto, moved, newDrawing, newId, positionFigures, positionFromClicks, positionSide, readDoc, readDrawing, totalOf, versionOf, type DrawDoc } from '../src/app/draw/model.ts';
+import { ANCHORS, DRAW_DOC_VERSION, DRAW_FILE_FORMAT, MAX_PER_COIN, MAX_TEXT, MAX_UNDO, capReached, duplicate, exportText, fits, flipped, importInto, moved, newDrawing, newId, positionFigures, positionFromClicks, positionSide, readDoc, readDrawing, totalOf, versionOf, type DrawDoc } from '../src/app/draw/model.ts';
 import { History } from '../src/app/draw/history.ts';
 
 const T = Date.UTC(2026, 9, 28, 12);
@@ -44,7 +44,7 @@ test('a document keeps each coin\'s valid drawings once, at most a coin\'s cap, 
   const doc = readDoc({ version: 1, coins: { BTC: [b, a, a, { junk: true }], 'bad coin!': [a], ETH: 'no' } })!;
   assert.deepEqual(doc.coins.BTC!.map(d => d.id), [a.id, b.id], 'oldest first, each once, junk dropped');
   assert.deepEqual(Object.keys(doc.coins), ['BTC']);
-  assert.equal(readDoc({ version: 5, coins: {} }), null, 'a newer page wrote it: left alone');
+  assert.equal(readDoc({ version: DRAW_DOC_VERSION + 1, coins: {} }), null, 'a newer page wrote it: left alone');
   assert.deepEqual(readDoc(null), { version: 1, coins: {} });
   const many = Array.from({ length: MAX_PER_COIN + 5 }, (_, i) => newDrawing('level', [at(i, 1)], T + i));
   assert.equal(readDoc({ version: 1, coins: { BTC: many } })!.coins.BTC!.length, MAX_PER_COIN, 'the newest kept');
@@ -122,7 +122,7 @@ test('a document holding a position is version 2, which pages from before positi
   const olderPageReads = (raw: { version?: unknown }): boolean => !(typeof raw.version === 'number' && raw.version > 1);
   assert.equal(olderPageReads(JSON.parse(exportText(doc))), false);
   assert.equal(olderPageReads(JSON.parse(exportText({ version: 1, coins: { BTC: [level] } }))), true);
-  assert.equal(readDoc({ version: 5, coins: {} }), null, 'a version above this page\'s still is not read');
+  assert.equal(readDoc({ version: DRAW_DOC_VERSION + 1, coins: {} }), null, 'a version above this page\'s still is not read');
   const read = importInto({ version: 1, coins: {} }, exportText(doc), T + 5);
   assert.equal(read.error, null); assert.equal(read.added, 2); assert.equal(read.doc.version, 2);
 });
@@ -139,4 +139,14 @@ test('a document with a bell an older page would lose is version 3; a drawing re
   const read = importInto({ version: 1, coins: {} }, file);
   assert.equal(read.added, 1);
   assert.deepEqual([read.doc.coins.BTC![0]!.alert, read.doc.coins.BTC![0]!.alertOnce], [false, false], 'someone else\'s drawing never sends to this phone');
+});
+
+test('a drawing in a pane under the price keeps its pane and readings of any size, carries no bell, and makes its document version 5', () => {
+  const made = { ...newDrawing('trend', [at(0, -1.2), at(9, 0)], T), pane: 'mvrvz' }, read = readDrawing(JSON.parse(JSON.stringify({ ...made, alert: true, alertOnce: true })))!;
+  assert.equal(read.pane, 'mvrvz'); assert.deepEqual(read.points.map(q => q.p), [-1.2, 0]); assert.equal(read.alert, false); assert.equal(read.alertOnce, false); assert.ok(fits(made));
+  assert.equal(readDrawing({ ...made, pane: undefined }), null, 'on the price there is nothing at or below zero'); assert.ok(!fits({ ...made, pane: undefined }));
+  for (const pane of ['', 'RSI', 'a b', '<b>', 7, null, 'x'.repeat(40)]) assert.equal(readDrawing({ ...made, pane }), null, `${String(pane)} is no pane`);
+  assert.equal(readDrawing({ ...newDrawing('position', [at(0, 100), at(3, 95), at(3, 110)], T), pane: 'rsim' }), null, 'a position is of prices alone'); assert.equal(readDrawing({ ...newDrawing('level', [at(0, 70)], T), pane: 'rsim', points: [{ t: T, p: null }] }), null);
+  const doc = readDoc({ version: 5, coins: { BTC: [made, newDrawing('level', [at(0, 81_000)], T + 1)] } })!; assert.equal(doc.version, 5); assert.equal(doc.coins.BTC!.length, 2); assert.equal(versionOf({ BTC: [doc.coins.BTC![1]!] }), 1);
+  const back = importInto({ version: 1, coins: {} }, exportText(doc), T + 5); assert.equal(back.added, 2); assert.equal(back.doc.version, 5); assert.equal(back.doc.coins.BTC!.find(d => d.pane)?.pane, 'mvrvz', 'and through a file');
 });

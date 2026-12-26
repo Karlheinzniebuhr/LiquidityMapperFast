@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENTRIES, entryOf } from '../src/app/draw/kit/all.ts';
-import { cardOf, countOf, pointsFor } from '../src/app/draw/kit/own.ts';
+import { cardOf, countOf, paneCard, pointsFor } from '../src/app/draw/kit/own.ts';
+import type { Projection } from '../src/app/draw/geometry.ts';
 import { newDrawing, type Anchor, type Drawing } from '../src/app/draw/model.ts';
 import { daysOf, envOf, plotOf, walk, when } from './kit-help.mts';
 
@@ -28,4 +29,12 @@ test('a position says which of its two prices came first', () => {
 test('a line, a level and a box are counted against luck, also where they end before today', () => {
   const p = days.l[500]!; for (const d of [own('level', [{ t: when(500), p }]), own('trend', [{ t: when(300), p: days.l[300]! }, { t: when(500), p }], { extendRight: false }), own('zone', [{ t: when(480), p: p * 0.95 }, { t: when(520), p: p * 1.05 }])]) { const c = countOf(d, env); assert.ok(c, d.kind); assert.ok(c.at >= 0 && c.at <= c.of && c.low <= c.high); assert.equal(c.from > 500, true); }
   assert.equal(countOf(own('note', [{ t: when(500), p }]), env), null); assert.equal(countOf(own('level', [{ t: when(1399), p }]), env), null);
+});
+
+test('the card of a drawing in a pane says its readings, their steps or growth, and how the line stood to a level', () => {
+  const data = Float64Array.from({ length: 100 }, (_, i) => i < 10 || i === 99 ? NaN : i < 50 ? 40 : i < 70 ? 80 : 20), say = (v: number): string => `r${v.toFixed(1)}`, plain: Projection = { ...pr, plain: true }, rows = (d: Drawing, at = plain): string[] => paneCard({ ...d, pane: 'rsim' }, at, data, days.from, say).map(f => `${f.label}: ${f.text}`.replace(/\u00a0/g, ' '));
+  assert.deepEqual(rows(own('level', [{ t: when(20), p: 70 }])), ['Level: r70.0', 'Above it: 22 % of the days', 'Crossed: 2 times']);
+  const trend = rows(own('trend', [{ t: when(60), p: 80 }, { t: when(20), p: 40 }], { extendRight: true })); assert.match(trend[0]!, /^From: r40\.0 · /); assert.match(trend[1]!, /^To: r80\.0 · /); assert.equal(trend[2], 'Change: +r40.0'); assert.match(trend[3]!, /^Time: /); assert.equal(trend[4], 'Line today: r118.0', 'the last day with a reading is day 98');
+  const grew = rows(own('trend', [{ t: when(20), p: 40 }, { t: when(60), p: 80 }], { ruler: 'growth' }), pr); assert.match(grew[2]!, /^Change: \+100/); assert.match(grew[4]!, /^If extended to today: r15[0-9]/);
+  assert.deepEqual(rows(own('vline', [{ t: when(55), p: 1 }])).map(r => r.split(': ')[1]), ['r80.0']); assert.deepEqual(rows(own('vline', [{ t: when(3), p: 1 }])), []); assert.equal(rows(own('note', [{ t: when(20), p: -4 }])).length, 1); for (const r of [...trend, ...grew]) assert.doesNotMatch(r, /\$|NaN/);
 });

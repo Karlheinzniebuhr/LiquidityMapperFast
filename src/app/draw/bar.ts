@@ -275,7 +275,7 @@ export class DrawBar {
     this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.magnet) }));
     this.#magnet.dataset.tip = t('Magnet: {mode}. Weak lands a point on the open, high, low or close of the candle under the pointer when it is within a few pixels, Strong from further, Off never; walls of resting liquidity too while that is on in Drawings. Hold Alt to place freely. Click to change.', { mode: magnetWord(s.magnet) });
     this.#undo.disabled = !d.canUndo || d.readOnly; this.#redo.disabled = !d.canRedo || d.readOnly;
-    const n = d.list().length;
+    const n = d.mine().length;
     (this.#listButton.lastChild as HTMLElement).textContent = n ? String(n) : ''; this.#listButton.classList.toggle('lone', !n);
     this.#listButton.setAttribute('aria-label', tn(n, '{n} drawing', '{n} drawings'));
     this.#syncSelection();
@@ -430,7 +430,7 @@ export class DrawBar {
       switchRow(t('Keep the tool'), t('A tool stays armed after each drawing, for several in a row (Esc puts it away).'), s.keep, on => this.host.setSettings({ keep: on })),
       switchRow(t('Show drawings'), t('Draw them on the map. Hidden, they are kept as they are.'), s.shown, on => this.host.setSettings({ shown: on })),
       switchRow(t('Lock all'), t('Nothing can be added, moved, changed or deleted until unlocked.'), s.locked, on => this.host.setSettings({ locked: on })));
-    const list = [...d.list()].reverse();
+    const list = [...d.mine()].reverse();
     body.append(heading(tn(list.length, 'This coin: {n} drawing', 'This coin: {n} drawings')));
     if (!list.length) body.append(note(t('None yet. Pick a tool in the rail, then click on the map.')));
     const rows = el('div', { class: 'draw-list' });

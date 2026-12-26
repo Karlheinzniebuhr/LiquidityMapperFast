@@ -37,7 +37,7 @@ function slowing(c: Ctx): Slowing | null {
 
 export const CHANNELS: readonly Tool[] = [
   {
-    id: 'regress', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 17.28 20 7.28"/><path d="M4 12.28 20 2.28M4 21.28l16-10" stroke-dasharray="2 2"/>',
+    id: 'regress', family: 'channels', points: 2, candles: true, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 17.28 20 7.28"/><path d="M4 12.28 20 2.28M4 21.28l16-10" stroke-dasharray="2 2"/>',
     name: () => t('Fitted channel'), says: () => t('The straight line that best fits a stretch, with the band that held most of its days, and how well the band held afterwards.'),
     opts: { width: { kind: 'pick', label: () => t('The band holds'), start: 'most', of: () => [['most', t('90 % of its days')], ['all', t('All of its days')], ['two', t('Two standard deviations')]] } },
     build(c) {
@@ -50,7 +50,7 @@ export const CHANNELS: readonly Tool[] = [
     },
   },
   {
-    id: 'snug', family: 'channels', points: 2, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 15 20 5M4 19 20 9"/><path d="m5 17 3-4 3 2 3-5 3 2 3-5"/>',
+    id: 'snug', family: 'channels', points: 2, candles: true, runs: true, look: { right: true, width: 1 }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 15 20 5M4 19 20 9"/><path d="m5 17 3-4 3 2 3-5 3 2 3-5"/>',
     name: () => t('Tightest channel'), says: () => t('Finds the narrowest pair of parallel lines that holds every high and low in the stretch you drag over.'),
     build(c) {
       const f = snug(c); if (!f) return; const t0 = c.timeOf(f.from), t1 = c.timeOf(f.to), end = c.d.extendRight ? c.t1 : t1; c.between(f.lo, f.hi, t0, t1);
@@ -63,7 +63,7 @@ export const CHANNELS: readonly Tool[] = [
     },
   },
   {
-    id: 'slowing', family: 'channels', points: 2, ruler: 'growth', look: { right: true, width: 1, color: 'purple' }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 19.43C6 10.43 11 6.43 20 5.43"/><path d="M4 22.43c2-9 7-13 16-14" stroke-dasharray="2 2"/><path d="M4 15.43C6 6.43 11 2.43 20 1.43" stroke-dasharray="2 2"/>',
+    id: 'slowing', family: 'channels', points: 2, candles: true, ruler: 'growth', look: { right: true, width: 1, color: 'purple' }, tested: 'price', auto: 'range', steps: stretch, glyph: '<path d="M4 19.43C6 10.43 11 6.43 20 5.43"/><path d="M4 22.43c2-9 7-13 16-14" stroke-dasharray="2 2"/><path d="M4 15.43C6 6.43 11 2.43 20 1.43" stroke-dasharray="2 2"/>',
     name: () => t('Slowing channel'), says: () => t('A bending channel where growth slows as a coin ages. Fits a straight line to the stretch you drag over, with time also counted in multiples since the coin began.'),
     build(c) {
       const f = slowing(c); if (!f) return; const price = (add: number): PriceAt => x => Math.exp(f.at + add + f.k * Math.log(Math.max(1, (x - f.born) / DAY))), t0 = c.timeOf(f.from), t1 = c.timeOf(f.to);

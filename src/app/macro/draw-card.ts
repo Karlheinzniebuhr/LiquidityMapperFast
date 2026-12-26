@@ -12,7 +12,7 @@ import { colorOf } from '../draw/paint.ts';
 import { entryFor, toolOf } from '../draw/kit/all.ts';
 import { long } from '../draw/kit/context.ts';
 import type { Evidence } from '../draw/kit/evidence.ts';
-import { cardOf } from '../draw/kit/own.ts';
+import { cardOf, paneCard } from '../draw/kit/own.ts';
 import type { Opt } from '../draw/kit/tool.ts';
 import { DAY, dayAt } from './candles.ts';
 import { dayWords } from './dates.ts';
@@ -54,7 +54,7 @@ export class DrawCard {
 
   #fill(x: Drawing): void {
     const { d } = this, { page } = d, moving = d.draw.dragging, key = `${x.points.map(q => `${q.t},${q.p}`).join()}|${JSON.stringify(x.opts ?? 0)}|${x.extendLeft}${x.extendRight}|${page.days.n}|${page.day}|${d.evidence?.of === x}`; if (key === this.#said || (moving && this.#said)) return; this.#said = key;
-    const rows = cardOf(x, page.chart.projection, d.env); this.#figures.replaceChildren(...rows.flatMap(f => [el('dt', {}, ...(f.lamp ? [el('i', { class: `mc-lamp ${f.lamp}` })] : []), f.label), el('dd', { textContent: f.text })])); setHidden(this.#figures, !rows.length);
+    const at = x.pane ? page.chart.paneOf(x.pane) : null, rows = !x.pane ? cardOf(x, page.chart.projection, d.env) : at ? paneCard(x, at.pr, at.scale.data, page.days.from, at.scale.say) : []; this.#figures.replaceChildren(...rows.flatMap(f => [el('dt', {}, ...(f.lamp ? [el('i', { class: `mc-lamp ${f.lamp}` })] : []), f.label), el('dd', { textContent: f.text })])); setHidden(this.#figures, !rows.length);
     if (d.evidence?.of === x) { const e = d.evidence.is; setHidden(this.#luck, !e); if (e) this.#luck.replaceChildren(...this.#count(x, e)); } else if (!this.#luck.childElementCount) setHidden(this.#luck, true);
   }
   /** Its hits on a scale from none up, with the stretch most lines drawn elsewhere reach, and the same in words. */
@@ -73,14 +73,16 @@ export class DrawCard {
 
   #build(first: Drawing): void {
     const { draw, page } = this.d, id = first.id, e = entryFor(first), tool = toolOf(first.tool), set = (patch: Partial<Drawing>): void => draw.update(id, patch), now = (): Drawing | null => draw.get(id), off = (x: Drawing): boolean => x.locked || draw.readOnly;
-    const pic = e ? pictureOf(e.glyph) : pictureOf(CLOSE), name = el('b', { textContent: e?.name() ?? t('Tool not available on this page') }), about = el('p', { class: 'mc-dcard-says', textContent: e?.says() ?? '', hidden: true });
+    const pic = e ? pictureOf(e.glyph) : pictureOf(CLOSE), name = el('b', { textContent: [this.d.titleOf(first), first.pane ? this.d.nameOf(first.pane) : ''].filter(Boolean).join(' · ') }), about = el('p', { class: 'mc-dcard-says', textContent: e?.says() ?? '', hidden: true });
     const help = el('button', { type: 'button', class: 'help', textContent: '?', ariaLabel: t('What this shows'), tip: t('What this shows') }); help.onclick = () => { setHidden(about, !about.hidden); help.classList.toggle('open', !about.hidden); };
+    // What a tool adds of its own it reads from the price: not so in a strip under it.
+    setHidden(help, !!first.pane);
     const fold = el('button', { type: 'button', class: 'draw-icon mc-fold-key', ariaLabel: tc('Fold', 'a card'), tip: t('Show only the name, or all of it') }); this.#sync.push(() => { lone(fold, this.#folded ? MORE : LESS, 13); }); fold.onclick = () => { this.#folded = !this.#folded; this.sync(); };
     const close = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Close'), tip: t('Close card (Esc)') }); lone(close, CLOSE, 13); close.onclick = () => { draw.selected = null; this.d.sync(); page.chart.invalidate(); };
     this.#sync.push(x => { pic.style.color = colorOf(x.style.color, page.palette); });
     const toggle = (icon: GlyphName, label: string, tip: string, read: (x: Drawing) => boolean, write: (x: Drawing, on: boolean) => Partial<Drawing>, lockable = true): HTMLButtonElement => { const b = iconButton(icon, label, tip); b.onclick = () => { const x = now(); if (x) set(write(x, !read(x))); }; this.#sync.push(x => { b.classList.toggle('on', read(x)); b.setAttribute('aria-pressed', String(read(x))); b.disabled = lockable ? off(x) : draw.readOnly; }); return b; };
 
-    const opts = tool?.opts ? el('div', { class: 'mc-opts' }, ...Object.entries(tool.opts).map(([k, o]) => this.#option(k, o, () => now()?.opts ?? {}, v => { const x = now(); if (x) set({ opts: { ...x.opts, [k]: v } }); }))) : null;
+    const can = Object.entries(tool?.opts ?? {}).filter(([, o]) => !first.pane || !o.candles), opts = can.length ? el('div', { class: 'mc-opts' }, ...can.map(([k, o]) => this.#option(k, o, () => now()?.opts ?? {}, v => { const x = now(); if (x) set({ opts: { ...x.opts, [k]: v } }); }))) : null;
     const colors = el('div', { class: 'draw-swatches', role: 'group', ariaLabel: t('Colour') }, ...DRAW_COLORS.map(c => { const b = el('button', { type: 'button', class: 'draw-swatch', ariaLabel: colorName(c), tip: colorName(c) }); b.onclick = () => { const x = now(); if (x) set({ style: { ...x.style, color: c } }); }; this.#sync.push(x => { b.classList.toggle('on', x.style.color === c); b.setAttribute('aria-pressed', String(x.style.color === c)); b.style.setProperty('--swatch', colorOf(c, page.palette)); b.disabled = off(x); }); return b; }));
     const widths = el('div', { class: 'seg draw-widths', role: 'group', ariaLabel: t('Line width') }, ...DRAW_WIDTHS.map(w => { const b = el('button', { type: 'button', textContent: String(w), ariaLabel: t('Line width {n} px', { n: String(w) }), tip: t('Line width {n} px', { n: String(w) }) }); b.onclick = () => { const x = now(); if (x) set({ style: { ...x.style, width: w } }); }; this.#sync.push(x => { b.classList.toggle('on', x.style.width === w); b.disabled = off(x); }); return b; }));
     const look: HTMLElement[] = [];
@@ -95,7 +97,7 @@ export class DrawCard {
     this.#sync.push(x => { if (document.activeElement !== text) text.value = x.text; text.disabled = off(x); });
 
     const keys: HTMLElement[] = [];
-    if (canAlert(first.kind)) keys.push(toggle('bell', t('Alert'), t('Rings a bell when the price reaches it, once, in the Live view'), x => x.alert, (x, on) => on ? { alert: true, alertOnce: true, ...(alertEnded(x, Date.now()) ? { extendRight: true } : {}) } : { alert: false }));
+    if (canAlert(first.kind) && !first.pane) keys.push(toggle('bell', t('Alert'), t('Rings a bell when the price reaches it, once, in the Live view'), x => x.alert, (x, on) => on ? { alert: true, alertOnce: true, ...(alertEnded(x, Date.now()) ? { extendRight: true } : {}) } : { alert: false }));
     const copy = iconButton('copy', t('Copy'), t('Make a copy beside it')), asText = el('button', { type: 'button', class: 'draw-icon', ariaLabel: t('Copy as text'), tip: t('Copy as text (Ctrl+C): paste it on any chart here, or save it anywhere') }), away = iconButton('trash', t('Delete'), t('Delete it (Delete key)'), 'draw-icon danger'); lone(asText, TEXT);
     copy.onclick = () => draw.duplicate(id); asText.onclick = () => { const x = now(); if (x) this.copyText(x); }; away.onclick = () => draw.remove(id); this.#sync.push(x => { copy.disabled = draw.readOnly; away.disabled = off(x); });
     keys.push(toggle('lock', t('Lock'), t('When locked, it cannot be moved, changed or deleted'), x => x.locked, (_x, on) => ({ locked: on }), false), copy, asText, toggle('eye', t('Hide'), t('Hide it: show it again from your drawings list'), () => false, () => ({ hidden: true }), false), away);
@@ -125,14 +127,18 @@ export class DrawCard {
   #corner(x: Drawing): { x: number; y: number } {
     const c = this.d.page.chart, pr = c.projection, { w, h } = this.#size, m = 10, top = c.legendRight > c.plotW - w - 20 ? c.legendBottom + 6 : m, corners = [{ x: pr.w - w - m, y: top }, { x: pr.w - w - m, y: pr.h - h - m }, { x: m, y: pr.h - h - m }, { x: m, y: c.legendBottom + 6 }], marks: { x: number; y: number; k: number }[] = [];
     const bars = c.bars(); for (let i = 0; i < bars.n; i++) { const at = pr.x((bars.t[i]! + bars.end[i]!) / 2); if (at < 0 || at > pr.w) continue; marks.push({ x: at, y: pr.y(bars.h[i]!), k: 1 }, { x: at, y: pr.y(bars.l[i]!), k: 1 }); }
-    for (const q of handlesOf(x, pr)) marks.push({ x: q.x, y: q.y, k: 80 }); for (const s of strokesOf(x, pr).slice(0, 80)) for (let k = 0; k <= 8; k++) { const a = Math.max(0, Math.min(pr.w, s.a.x)), b = Math.max(0, Math.min(pr.w, s.b.x)); if (s.a.x === s.b.x) { marks.push({ x: s.a.x, y: k / 8 * pr.h, k: 3 }); continue; } const at = a + (b - a) * k / 8; marks.push({ x: at, y: s.a.y + (s.b.y - s.a.y) * (at - s.a.x) / (s.b.x - s.a.x), k: 3 }); }
+    if (!x.pane) for (const q of handlesOf(x, pr)) marks.push({ x: q.x, y: q.y, k: 80 }); for (const s of x.pane ? [] : strokesOf(x, pr).slice(0, 80)) for (let k = 0; k <= 8; k++) { const a = Math.max(0, Math.min(pr.w, s.a.x)), b = Math.max(0, Math.min(pr.w, s.b.x)); if (s.a.x === s.b.x) { marks.push({ x: s.a.x, y: k / 8 * pr.h, k: 3 }); continue; } const at = a + (b - a) * k / 8; marks.push({ x: at, y: s.a.y + (s.b.y - s.a.y) * (at - s.a.x) / (s.b.x - s.a.x), k: 3 }); }
     let best = corners[0]!, least = Infinity; corners.forEach((q, i) => { const n = marks.reduce((sum, v) => sum + (v.x > q.x - 6 && v.x < q.x + w + 6 && v.y > q.y - 6 && v.y < q.y + h + 6 ? v.k : 0), i * 2) + (q.y + h > pr.h || q.y < 0 ? 400 : 0); if (n < least) { least = n; best = q; } }); return best;
   }
   place(): void {
     if (this.root.hidden) return; const c = this.d.page.chart, s = this.root.style, x = this.d.draw.get(this.d.draw.selected); if (!x) return;
-    if (compactBar()) { if (this.#placed !== 'phone') { this.#placed = 'phone'; s.left = s.top = s.maxHeight = ''; } return; }
+    // On a phone along the foot; over the strip a drawing lies in where there is room, so what was drawn stays in sight.
+    if (compactBar()) {
+      const at = x.pane ? c.paneOf(x.pane) : null, over = at && at.top > this.root.offsetHeight + 12 ? `${Math.round(c.height - at.top + 6)}px` : '', key = `phone|${over}`;
+      if (this.#placed !== key) { this.#placed = key; s.left = s.top = s.maxHeight = ''; s.bottom = over; } return;
+    }
     const measured = this.root.offsetHeight > 0 && !this.#spot; if (measured) { this.#size = { w: this.root.offsetWidth, h: this.root.offsetHeight }; this.#spot = this.#corner(x); }
     const at = this.#mine ? { x: this.#mine.x * c.width, y: this.#mine.y * c.height } : this.#spot ?? { x: 10, y: 10 }, left = Math.round(Math.max(4, Math.min(c.width - this.#size.w - 4, at.x))), top = Math.round(Math.max(4, Math.min(c.height - Math.min(this.#size.h, c.height - 8) - 4, at.y))), key = `${left}|${top}|${c.height}`;
-    if (key !== this.#placed) { this.#placed = key; s.left = `${left}px`; s.top = `${top}px`; s.maxHeight = `${c.height - 8}px`; }
+    if (key !== this.#placed) { this.#placed = key; s.left = `${left}px`; s.top = `${top}px`; s.bottom = ''; s.maxHeight = `${c.height - 8}px`; }
   }
 }

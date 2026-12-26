@@ -6,7 +6,7 @@ import { RUNS_ON, TOO_ROUGH } from './ahead.ts';
 import { paintFigure, paintReadingRing, restAt, words, type Level } from './ahead-paint.ts';
 import { DAY, type Days } from './candles.ts';
 import { groupName, leansOf } from './catalog.ts';
-import { traceOf, type Pointer, type StripArt, type StripRoom } from './chart.ts';
+import { traceOf, type Pointer, type StripArt, type StripRoom, type StripScale } from './chart.ts';
 import { published } from './cards.ts';
 import { dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -46,7 +46,8 @@ export class AllStrip implements StripArt {
   height(chart: number, narrow: boolean): number { return mapHeight(chart, narrow); }
   #rowsOn(days: Days): readonly MapRow[] { if (this.#rows?.of !== days.from) this.#rows = { of: days.from, rows: mapRows(days.from) }; return this.#rows.rows; }
   #colours(p: Palette): { inks: HeatInks; lut: Uint32Array } { const inks = heatInks(p); if (!this.#lut || this.#lut.of.low !== inks.low || this.#lut.of.high !== inks.high) this.#lut = { of: inks, colours: heatLut(inks) }; return { inks, lut: this.#lut.colours }; }
-  #room(ctx: CanvasRenderingContext2D, r: StripRoom): MapRoom { const px = ctx.getTransform().a || 1; return mapRoom(r.h, counts, y => Math.round((r.top + y) * px) / px - r.top); }
+  #px = 1; #room(ctx: CanvasRenderingContext2D, r: StripRoom): MapRoom { this.#px = ctx.getTransform().a || 1; return this.#roomIn(r); }
+  #roomIn(r: StripRoom): MapRoom { const px = this.#px; return mapRoom(r.h, counts, y => Math.round((r.top + y) * px) / px - r.top); }
   /** The reading's scale. */
   #scale(r: StripRoom, l: Lane): (v: number) => number { const top = r.top + l.y + 4, foot = r.top + l.y + l.h - 5; return v => foot - v * (foot - top); }
 
@@ -172,6 +173,8 @@ export class AllStrip implements StripArt {
     const at = clamp(restAt(q.y, y(now.read)), top, foot), v = at === y(now.read) ? now.read : (foot - at) / (foot - top); return { y: at, v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(now.read, heatInks(r.p)), beside: true };
   }
   high(r: StripRoom, v: number): number | null { const l = this.#last; return l ? this.#scale(r, l.room.line)(v) : null; }
+  /** The reading's own: the rows under it have none. */
+  scale(r: StripRoom): Pick<StripScale, 'y' | 'v'> & { readonly h: number } | null { if (!this.page.votes || !this.page.ready(TOGETHER)) return null; const { line: l } = this.#roomIn(r), f = this.#scale(r, l), foot = f(0) - r.top, tall = foot - (f(1) - r.top); return { y: v => foot - v * tall, v: y => (foot - y) / tall, h: l.y + l.h }; }
   /** What is at a height in the strip: a signal's id, or that of the reading over the rows. */
   #hit(r: StripRoom, room: MapRoom, y: number): string {
     const at = y - r.top, { rows } = room; if (at < 4 || at >= r.h) return ''; if (!rows.length || at <= rows[0]!.y - 3) return TOGETHER;

@@ -8,7 +8,13 @@ import type { Figure } from './tool.ts';
 
 /** The words and small marks the tools share. */
 export { changeText, dayWords, multipleText, shareText };
-export const money = macroPrice, coins = coinsText;
+export const coins = coinsText;
+/** How a price is said while a drawing is built: in dollars, and in a pane under the price as its indicator says a reading. */
+let voice: ((v: number) => string) | undefined;
+export function speaking<T>(say: ((v: number) => string) | undefined, build: () => T): T { const was = voice; voice = say; try { return build(); } finally { voice = was; } }
+export const money = (v: number): string => (voice ?? macroPrice)(v);
+/** How far it is from one price to another: as a growth, and as a number of steps in a pane that counts in them. */
+export const went = (c: Ctx, a: number, b: number): string => c.pr.plain ? `${b < a ? '−' : '+'}${money(Math.abs(b - a))}` : changeText(b / a - 1);
 /** A length of time in the unit that says it best. */
 export function lasted(days: number): string {
   const { n, unit } = lengthOf(days); return unit === 'day' ? tn(n, '{n} day', '{n} days') : unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');

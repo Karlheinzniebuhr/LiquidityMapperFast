@@ -37,7 +37,7 @@ export function roundPrices(p0: number, p1: number, steps: readonly number[]): n
 
 export const LINES: readonly Tool[] = [
   {
-    id: 'pace', family: 'lines', points: 2, runs: true, look: { right: true }, tested: 'price', auto: 'swing', glyph: '<path d="M4 18.5 20 5.5"/><path d="M4 18.5h9" stroke-dasharray="2 2"/><path d="M10 18.5a7 7 0 0 0-1.6-4.2"/>',
+    id: 'pace', family: 'lines', points: 2, candles: true, runs: true, look: { right: true }, tested: 'price', auto: 'swing', glyph: '<path d="M4 18.5 20 5.5"/><path d="M4 18.5h9" stroke-dasharray="2 2"/><path d="M10 18.5a7 7 0 0 0-1.6-4.2"/>',
     name: () => t('Pace line'), says: () => t('Measures a line’s steepness as yearly growth, so it stays the same however you stretch the chart. Also shows how rare that pace is for this coin.'),
     build(c) {
       const [a, b] = c.a as [typeof c.a[0], typeof c.a[0]], price = c.run(a!, b!, c.d.extendLeft, c.d.extendRight); if (!price) return;
@@ -67,7 +67,7 @@ export const LINES: readonly Tool[] = [
     },
   },
   {
-    id: 'crowded', family: 'lines', points: 2, ruler: 'none', tested: 'price', auto: 'range', look: { width: 1 }, glyph: '<path d="M3 7h18M3 17h18"/><path d="m4 13 3-6 3 6 3-6 3 6"/>',
+    id: 'crowded', family: 'lines', points: 2, candles: true, ruler: 'none', tested: 'price', auto: 'range', look: { width: 1 }, glyph: '<path d="M3 7h18M3 17h18"/><path d="m4 13 3-6 3 6 3-6 3 6"/>',
     name: () => t('Crowded prices'), says: () => t('Marks the prices where the market turned most often in a stretch you drag over, with thicker lines for more turns.'), steps: () => [t('Where the stretch starts'), t('Where it ends')],
     opts: { count: { kind: 'number', label: () => t('Prices'), start: 5, min: 1, max: 12, step: 1 } },
     build(c) {
@@ -81,7 +81,7 @@ export const LINES: readonly Tool[] = [
     figures(c) { return levelsIn(c).map(l => figure(money(l.p), [l.high ? tn(l.high, '{n} high', '{n} highs') : '', l.low ? tn(l.low, '{n} low', '{n} lows') : ''].filter(Boolean).join(', '))); },
   },
   {
-    id: 'rounds', family: 'lines', points: 1, ruler: 'none', tested: 'price', auto: 'point', look: { width: 1, color: 'purple' }, glyph: '<path d="M3 6h18M3 12h18M3 18h18" stroke-dasharray="1.5 2.5"/><path d="M8 4v16" />',
+    id: 'rounds', family: 'lines', points: 1, candles: true, ruler: 'none', tested: 'price', auto: 'point', look: { width: 1, color: 'purple' }, glyph: '<path d="M3 6h18M3 12h18M3 18h18" stroke-dasharray="1.5 2.5"/><path d="M8 4v16" />',
     name: () => t('Round prices'), says: () => t('Does the market turn at $100,000 because it is round? Draws every round price from the day you pick and counts how often it turned at one.'), steps: () => [t('The day to start from')],
     opts: { steps: { kind: 'pick', label: () => t('Which'), start: '1 5', of: () => [['1', '1 · 10 · 100'], ['1 5', '1 · 5 · 10'], ['1 2 5', '1 · 2 · 5 · 10'], ['1 2 3 4 5 6 7 8 9', t('Every step')]] } },
     build(c) {
@@ -91,7 +91,7 @@ export const LINES: readonly Tool[] = [
     },
   },
   {
-    id: 'since', family: 'lines', points: 1, ruler: 'none', auto: 'point', look: { width: 1 }, glyph: '<path d="M4.5 3v18"/><path d="M4.5 12h15" stroke-dasharray="2 2"/><path d="m15.5 8 4 4-4 4"/>',
+    id: 'since', family: 'lines', points: 1, candles: true, ruler: 'none', auto: 'point', look: { width: 1 }, glyph: '<path d="M4.5 3v18"/><path d="M4.5 12h15" stroke-dasharray="2 2"/><path d="m15.5 8 4 4-4 4"/>',
     name: () => t('Since here'), says: () => t('From a day and price to today: the change, time passed, and the best and worst on the way.'), steps: () => [t('Where to count from')],
     build(c) {
       const a = c.a[0]!, q = c.q[0]!, last = c.last; c.level(a.p, a.t, last, { mark: undefined, dash: [4, 3] }); if (!c.days) return;

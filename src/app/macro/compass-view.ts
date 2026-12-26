@@ -5,9 +5,9 @@ import type { Indicator } from './catalog.ts';
 import { DAY } from './candles.ts';
 import { passesOf, type Pass } from './ahead-marks.ts';
 import { restAt, type Level, type WayStep } from './ahead-paint.ts';
-import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom } from './chart.ts';
+import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom, type StripScale } from './chart.ts';
 import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
-import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
+import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripRuler, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassState, type DailyFiles } from './compass-source.ts';
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
 import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
@@ -71,7 +71,7 @@ export class CompassView implements StripArt {
     const c = this.page.settings.state.compass.line ? this.drawn : null; if (!c) return null;
     return this.#line ??= { i: BALANCE, made: { lines: [{ key: 'compass|balance', name: t('Compass balance'), data: c.balance }], read: c.reading }, place: new Float64Array(0), since: c.curveSince };
   }
-  strip(): ChartStrip | null { const c = this.drawn; return c ? { id: COMPASS, name: t('Compass'), color: '', data: c.reading, log: true, place: new Float64Array(0), marks: [], since: 0, say: readingText, art: this } : null; }
+  strip(): ChartStrip | null { const c = this.drawn; return c ? { id: COMPASS, name: t('Compass'), color: '', data: c.reading, log: true, place: new Float64Array(0), marks: [...Object.values(DOOR).map(k => c.file.levels[k]!), 1], since: 0, say: readingText, art: this } : null; }
   set(patch: Partial<{ on: boolean; line: boolean; rails: boolean; stripes: boolean }>): void { const { settings } = this.page; settings.set({ compass: { ...settings.state.compass, ...patch } }); }
 
   /** The page draws again: what is due is asked for. Where nothing of it is drawn, an open card hears from here that its file has come. */
@@ -165,6 +165,7 @@ export class CompassView implements StripArt {
     const own = day < 0 ? NaN : c.reading[day]!, at = restAt(q.y, y(own)), v = at === q.y ? stripM(r, levels)(at) : own; return { y: at, v, say: readingText, read: d => c.reading[d]! > 0 ? c.reading[d]! : NaN, ...traceOf(r, d => c.reading[d]!, y), ...(day < 0 ? {} : { ink: zoneInks(this.page.palette)[zoneOf(own, levels)]! }), carded: this.#carded };
   }
   high(r: StripRoom, v: number): number | null { const c = this.drawn; return c ? stripY(r, c.file.levels)(v) : null; }
+  scale(r: StripRoom): Pick<StripScale, 'y' | 'v'> | null { const c = this.drawn; return c ? stripRuler(r.h, c.file.levels) : null; }
   /** What the pointer is on: a row beside the strip, or a signal's mark in it. */
   #see(q: Pointer | null, r: StripRoom, c: Compass): void {
     const { chart } = this.page, inside = q !== null && q.region === 'strip' && q.y >= r.top && q.y < r.top + r.h, bay = inside ? bayOf(r, c.last) : null, { levels } = c.file; let row: Signal | null = null, said: InfoLine[] | null = null;

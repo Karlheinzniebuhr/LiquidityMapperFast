@@ -233,12 +233,12 @@ function inView(d: Drawing, pr: Projection): boolean {
 }
 
 /**
- * The committed drawings on the map's canvas, clipped to the plot; the tags of the levels for the price axis, placed with the key levels'
- * (the person's own come first).
+ * The committed drawings on the map's canvas, clipped to the plot, or those of one `pane` under it; the tags of the levels for the price axis,
+ * placed with the key levels' (the person's own come first).
  */
-export function paintDrawings(ctx: CanvasRenderingContext2D, draw: DrawController, pr: Projection, p: Palette): KeyTag[] {
+export function paintDrawings(ctx: CanvasRenderingContext2D, draw: DrawController, pr: Projection, p: Palette, pane = ''): KeyTag[] {
   draw.noteSize = d => noteSizeOf(ctx, d);
-  const list = draw.shown(), tags: KeyTag[] = [];
+  const list = draw.shown(pane), tags: KeyTag[] = [];
   if (!list.length) return tags;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pr.w, pr.h); ctx.clip();
   for (const d of list) {
@@ -262,13 +262,13 @@ function caughtText(field: SnapField, price: string, size: string): string {
   }
 }
 
-/** What belongs to editing, on its own canvas: the hovered drawing lit, the selection's handles, the drawing being placed, the magnet's catch. */
-export function paintEditing(ctx: CanvasRenderingContext2D, draw: DrawController, pr: Projection, p: Palette): void {
+/** What belongs to editing, on its own canvas: the hovered drawing lit, the selection's handles, the drawing being placed, the magnet's catch: over the price, or in one `pane` under it. */
+export function paintEditing(ctx: CanvasRenderingContext2D, draw: DrawController, pr: Projection, p: Palette, pane = ''): void {
   plotBox = { x0: -CUT, y0: -CUT, x1: pr.w + CUT, y1: pr.h + CUT };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pr.w, pr.h); ctx.clip();
-  const hovered = draw.hover && draw.hover.id !== draw.selected ? draw.shown().find(d => d.id === draw.hover!.id) ?? null : null;
+  const list = draw.shown(pane), here = draw.pane === pane, hovered = draw.hover && draw.hover.id !== draw.selected ? list.find(d => d.id === draw.hover!.id) ?? null : null;
   if (hovered) strokeSegments(ctx, strokesOf(hovered, pr), colorOf(hovered.style.color, p), hovered.style.width + 3, false, p, 0.3);
-  const sel = draw.shown().find(d => d.id === draw.selected);
+  const sel = list.find(d => d.id === draw.selected);
   if (sel) {
     const color = colorOf(sel.style.color, p);
     strokeSegments(ctx, strokesOf(sel, pr), color, sel.style.width + 4, false, p, 0.22);
@@ -277,8 +277,8 @@ export function paintEditing(ctx: CanvasRenderingContext2D, draw: DrawController
       ctx.strokeStyle = sel.locked ? p.muted : color; ctx.lineWidth = 1.5; ctx.strokeRect(h.x - 4, h.y - 4, 8, 8);
     }
   }
-  const draft = draw.draft, cursor = draw.cursor;
-  if (draw.tool) {
+  const draft = here ? draw.draft : null, cursor = here ? draw.cursor : null;
+  if (draw.tool && here) {
     const kind = draw.tool, points = [...(draft?.points ?? []), ...(cursor ? [cursor.at] : [])];
     // A position as it would be with the next point where the pointer is (a target twice as far as the stop while only that is placed);
     // none while the pointer is on the wrong side of the entry.

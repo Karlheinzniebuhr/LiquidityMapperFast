@@ -8,7 +8,7 @@ import { figuresOf, shapesOf } from './book.ts';
 import { evidenceOf, type Evidence } from './evidence.ts';
 import type { KitEnv } from './hook.ts';
 import { least, type Figure } from './tool.ts';
-import { changeText, coins, dayWords, figure, lasted, money, shareText, t, tn, yearlyText } from './words.ts';
+import { changeText, coins, dayWords, figure, lasted, money, shareText, t, tc, tn, yearlyText } from './words.ts';
 
 /**
  * Every drawing in the toolbox's terms, the page's own kinds (a level, a trend line, a box …) beside the tools: a place on the chart to start from,
@@ -58,6 +58,24 @@ export function coinsIn(cost: CostMap, lo: number, hi: number, at: number): { n:
 /** Separate stays of the closes between two prices: days no more than ten apart are one. */
 function stays(days: Days, lo: number, hi: number, from = 0): { days: number; visits: number } {
   let n = 0, visits = 0, last = -99; for (let i = from; i < days.n; i++) { const c = days.c[i]!; if (c < lo || c > hi) continue; n++; if (i - last > 10) visits++; last = i; } return { days: n, visits };
+}
+
+/**
+ * The figures of a drawing in a pane under the price, whose readings by day are `data` from the day `from` on and said by `say`: where it runs from
+ * and to, and for a level how the readings stood to it. What a tool says of its own is about prices and their growth, and is left out.
+ */
+export function paneCard(d: Drawing, pr: Projection, data: Float64Array, from: number, say: (v: number) => string): Figure[] {
+  const [a, b] = d.points, out: Figure[] = []; if (!a) return out; let last = data.length - 1; while (last >= 0 && !Number.isFinite(data[last]!)) last--;
+  if (d.kind === 'level') {
+    let above = 0, of = 0, crossed = 0, was: boolean | null = null; for (let i = 0; i <= last; i++) { const v = data[i]!; if (!Number.isFinite(v)) continue; const over = v > a.p; of++; if (over) above++; if (was !== null && over !== was) crossed++; was = over; }
+    out.push(figure(t('Level'), say(a.p))); if (of) out.push(figure(t('Above it'), t('{share} of the days', { share: shareText(above / of) })), figure(t('Crossed'), tn(crossed, '{n} time', '{n} times'))); return out;
+  }
+  const on = (t: number): number => data[Math.floor((t - from) / DAY)] ?? NaN; if (d.kind === 'vline') { const v = on(a.t); return Number.isFinite(v) ? [figure(dayWords(a.t), say(v))] : out; }
+  if (!b) return [figure(dayWords(a.t), say(a.p))];
+  const steps = pr.plain === true, e = d.points.length > 2 && d.kind === 'kit' ? d.points[d.points.length - 1]! : b, [s, z] = a.t <= e.t ? [a, e] : [e, a], days = (z.t - s.t) / DAY;
+  out.push(figure(tc('From', 'where it starts'), `${say(s.p)} · ${dayWords(s.t)}`), figure(t('To'), `${say(z.p)} · ${dayWords(z.t)}`), figure(t('Change'), steps ? `${z.p < s.p ? '−' : '+'}${say(Math.abs(z.p - s.p))}` : changeText(z.p / s.p - 1)), figure(tc('Time', 'how long'), lasted(days)));
+  if (d.kind === 'trend' && days > 0 && last >= 0) { const end = from + (last + 0.5) * DAY, k = d.ruler === 'growth' ? Math.log(z.p / s.p) / (z.t - s.t) : (z.p - s.p) / (z.t - s.t), at = d.ruler === 'growth' ? s.p * Math.exp(k * (end - s.t)) : s.p + k * (end - s.t); if (steps || at > 0) out.push(figure(d.extendRight || z.t >= end ? t('Line today') : t('If extended to today'), say(at))); }
+  return out;
 }
 
 /** The figures of a drawing's card. */

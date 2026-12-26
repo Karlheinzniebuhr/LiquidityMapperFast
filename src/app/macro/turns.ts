@@ -6,7 +6,7 @@ import type { Days } from './candles.ts';
  * larger one, the Fibonacci tool finds the swing under the pointer by it, and the labels on the chart are the largest of them. A high made
  * yesterday is small until price has fallen from it: nothing here knows what comes next. Pure; tests/macro-turns.test.mts.
  */
-export interface Turn { readonly day: number; readonly side: 'high' | 'low'; readonly p: number; /** Its size as a growth: 0.69 is a doubling into it and a halving after. */ readonly size: number }
+export interface Turn { readonly day: number; readonly side: 'high' | 'low'; readonly p: number; /** Its size as a growth: 0.69 is a doubling into it and a halving after. Of a line of readings counted in steps (`turnsOn`), that many of them. */ readonly size: number }
 
 /** Every day's high and low by size, in the order of the days; `size` 0 where the day turned nothing. */
 export function turnSizes(days: Days): { high: Float64Array; low: Float64Array } {
@@ -47,6 +47,17 @@ export function turnsOf(days: Days, least: number, sizes = turnSizes(days)): Tur
     if (sizes.low[i]! >= least) out.push({ day: i, side: 'low', p: days.l[i]!, size: sizes.low[i]! });
   }
   return out;
+}
+
+/**
+ * The highs and lows of a line of readings, an indicator's in its strip, by the same measure: as a growth where the strip counts in growth, else in
+ * its own steps. A gap in it ends nothing; of days that stand level the last is the turn. `share`: the smallest that counts, as a part of all the
+ * line has ever covered.
+ */
+export function turnsOn(data: Float64Array, growth: boolean, share: number): Turn[] {
+  const at: number[] = [], out: Turn[] = []; for (let i = 0; i < data.length; i++) if (Number.isFinite(data[i]!) && (!growth || data[i]! > 0)) at.push(i); if (at.length < 3) return out;
+  const up = Float64Array.from(at, i => growth ? Math.log(data[i]!) : data[i]!), down = up.map(v => -v), high = prominence(up, i => up[i]!), low = prominence(down, i => down[i]!); let lo = Infinity, hi = -Infinity; for (const v of up) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const least = Math.max(1e-12, share * (hi - lo)); at.forEach((day, k) => { if (high[k]! >= least) out.push({ day, side: 'high', p: data[day]!, size: high[k]! }); if (low[k]! >= least) out.push({ day, side: 'low', p: data[day]!, size: low[k]! }); }); return out;
 }
 
 /**

@@ -6,7 +6,7 @@ import { placeFor } from '../src/app/draw/kit/auto.ts';
 import { book, figuresOf, shapesOf } from '../src/app/draw/kit/book.ts';
 import { NO_ENV, kit } from '../src/app/draw/kit/hook.ts';
 import { FAMILIES, familyName, familySays, least, levelsOf, most, stepsOf } from '../src/app/draw/kit/tool.ts';
-import { handlesOf, strokesOf } from '../src/app/draw/geometry.ts';
+import { handlesOf, strokesOf, type Projection } from '../src/app/draw/geometry.ts';
 import { daysOf, envOf, plotOf, walk, when } from './kit-help.mts';
 
 const days = daysOf(walk(1600, 11)), env = envOf(days), log = plotOf(days, true, 0, 1750), lin = plotOf(days, false, 0, 1750), BAD = /NaN|undefined|Infinity|null|\[object/;
@@ -64,4 +64,25 @@ test('the drawing code takes a tool\'s lines, handles and inside from the toolbo
   kit.book = book; kit.env = env; assert.ok(strokesOf(d, log).length > 4); assert.deepEqual(handlesOf(d, log).map(h => [h.t, h.p]), [[[0], [0]], [[1], [1]]]); kit.book = null; kit.env = NO_ENV;
   assert.equal(entryFor({ kind: 'kit', tool: 'fork', opts: { form: 'schiff' }, extendLeft: false, extendRight: false })!.id, 'fork-schiff'); assert.equal(entryFor({ kind: 'trend', extendLeft: true, extendRight: true })!.id, 'endless');
   assert.deepEqual(levelsOf('1; 0.5,0.5 x 0'), [0, 0.5, 1]);
+});
+
+/** A pane under the price, whose readings run in steps through zero, and one whose readings grow. */
+const STEPS: Projection = { w: 1200, h: 150, x: log.x, t: log.t, y: v => 75 - v * 20, p: y => (75 - y) / 20, plain: true }, GROWS: Projection = { w: 1200, h: 150, x: log.x, t: log.t, y: v => 120 - Math.log(v) * 40, p: y => Math.exp((120 - y) / 40) };
+test('every tool that does not read candles draws itself in a pane, on readings below zero too, and says readings there and no prices', () => {
+  const say = (v: number): string => `${v.toFixed(2)} pts`, inPane = { ...NO_ENV, say }; assert.ok(TOOLS.filter(x => !x.candles).length > 50, 'most of them do'); let said = 0;
+  for (const x of TOOLS) for (const [pr, value] of [[STEPS, (i: number) => i % 2 ? -1.5 - i / 9 : 2.2], [GROWS, (i: number) => i % 2 ? 0.8 : 3 + i]] as const) {
+    if (x.candles) continue; const all = Array.from({ length: Math.max(least(x), Math.min(most(x), 5)) }, (_, i) => ({ t: when(500 + i * 110), p: value(i) }));
+    const d = { ...book.settle({ ...make(x.id, all, pr === GROWS), pane: 'reading' }, pr) }, shapes = shapesOf(d, pr, false, inPane); assert.ok(shapes.length > 0, `${x.id} draws something`);
+    for (const s of shapes) { if (s.k === 'text') { assert.doesNotMatch(s.text, BAD, x.id); assert.doesNotMatch(s.text, /\$/, `${x.id}: ${s.text}`); if (s.text.includes('pts')) said++; } else if (s.k === 'dot') assert.ok(Number.isFinite(s.x + s.y), x.id); else assert.ok(s.pts.every(q => Number.isFinite(q.x + q.y)), `${x.id}: ${s.k}`); }
+    assert.ok(handlesOf(d, pr).every(q => Number.isFinite(q.x + q.y)), x.id); assert.ok(strokesOf(d, pr).every(q => Number.isFinite(q.a.x + q.a.y + q.b.x + q.b.y)), x.id);
+  }
+  assert.ok(said > 5, 'readings, in the pane’s own words');
+});
+
+test('a switch or a choice that would change nothing in a pane is marked as one for candles, and no other is', () => {
+  const inPane = { ...NO_ENV, say: (v: number): string => v.toFixed(2) };
+  for (const x of TOOLS.filter(q => !q.candles)) for (const [key, o] of Object.entries(x.opts ?? {})) {
+    const seen = (own: Record<string, string | number | boolean>): string => JSON.stringify([STEPS, GROWS].map(pr => { const d = make(x.id, Array.from({ length: Math.max(least(x), Math.min(most(x), 5)) }, (_, i) => ({ t: when(500 + i * 110), p: i % 2 ? pr === STEPS ? -1.5 - i / 9 : 0.8 : 3 + i })), pr === GROWS); return shapesOf(book.settle({ ...d, pane: 'reading', opts: { ...d.opts, ...own } }, pr), pr, false, inPane); }));
+    const home = seen({}), others = o.kind === 'switch' ? [!o.start] : o.kind === 'pick' ? o.of().map(q => q[0]) : o.kind === 'number' ? [o.min, o.max] : ['0.1, 0.9']; assert.equal(others.some(v => seen({ [key]: v }) !== home), !o.candles, `${x.id}: ${key}`);
+  }
 });

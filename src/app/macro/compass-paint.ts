@@ -36,6 +36,8 @@ const HEAD = 20, FOOT = 6;
 export function stripY(r: Pick<StripRoom, 'top' | 'h'>, levels: readonly number[]): (m: number) => number { const head = r.top + HEAD, foot = r.top + r.h - FOOT; return m => foot - placeOf(m, levels) * (foot - head); }
 /** The reading a height in the strip stands for. */
 export function stripM(r: Pick<StripRoom, 'top' | 'h'>, levels: readonly number[]): (y: number) => number { const head = r.top + HEAD, foot = r.top + r.h - FOOT, [lo, hi] = rulerEnds(levels); return y => lo * (hi / lo) ** clamp((foot - y) / (foot - head), 0, 1); }
+/** The same scale from the strip's own top edge, both ways and past both ends: a line drawn in the strip does not bend where the ruler stops. */
+export function stripRuler(h: number, levels: readonly number[]): { readonly y: (m: number) => number; readonly v: (y: number) => number } { const foot = h - FOOT, tall = foot - HEAD, [lo, hi] = rulerEnds(levels), long = Math.log(hi / lo); return { y: m => foot - Math.log(m / lo) / long * tall, v: y => lo * Math.exp((foot - y) / tall * long) }; }
 const dayX = (r: StripRoom, d: number): number => r.view.xOf(r.days.from + (d + 0.5) * DAY, r.plotW);
 
 /** Draw a line in the colour of the zone it is in, changing exactly where the zones meet; only the zones between its lowest and its highest reading. */
