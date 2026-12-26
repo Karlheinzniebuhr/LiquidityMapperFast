@@ -2,7 +2,7 @@
 import { el } from '../dom.ts';
 import { compactBar, isCoarse } from '../device.ts';
 import { makeDraggable } from '../drag.ts';
-import { bookOf, figureCaption, readingMinutes, sectionsOf, sectionsShown, type Block, type Book, type FigureId, type Section } from './content.ts';
+import { bookOf, figureCaption, readingMinutes, sectionsOf, sectionsShown, type Block, type Book, type FigureId, type Section, type Way } from './content.ts';
 import { createFigure } from './figures.ts';
 import { parseInline } from './markup.ts';
 import { blockPath, buildIndex, canSearch, entriesOf, search, snippet, type Found, type Piece } from './search.ts';
@@ -54,7 +54,7 @@ async function loadWords(): Promise<void> {
 }
 
 /** Every block, list item and key row carries where it stands (`data-b`, `search.ts`'s `blockPath`), so a search result can take the reader to it. */
-function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: number) => string, show: (part: SceneId | undefined, path: string) => Node[], way: (to: 'tour' | 'course' | undefined) => Node[]): HTMLElement {
+function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: number) => string, show: (part: SceneId | undefined, path: string) => Node[], way: (to: Way | undefined) => Node[]): HTMLElement {
   switch (block.t) {
     case 'p': { const p = el('p'); p.dataset.b = at(); p.append(inline(tg(block.text)), ...show(block.show, at()), ...way(block.go)); return p; }
     case 'list': { const ul = el('ul'); block.items.forEach((item, i) => { const li = el('li'); li.dataset.b = at(i); li.append(inline(tg(item)), ...show(block.show?.[i], at(i))); ul.append(li); }); return ul; }
@@ -68,10 +68,10 @@ function renderBlock(block: Block, figures: { dispose(): void }[], at: (item?: n
   }
 }
 
-function renderSection(section: Section, index: number, figures: { dispose(): void }[], show: (section: string, part: SceneId, path: string) => void, go: (to: 'tour' | 'course') => void): HTMLElement {
+function renderSection(section: Section, index: number, figures: { dispose(): void }[], show: (section: string, part: SceneId, path: string) => void, go: (to: Way) => void): HTMLElement {
   const root = el('section', { class: 'guide-section', id: `guide-${section.id}` }), tours = macroTour();
   const key = (part: SceneId | undefined, path: string): Node[] => !part || !tours?.can(part) ? [] : [document.createTextNode(' '), el('button', { type: 'button', class: 'guide-show', textContent: t('Show me'), tip: t('Plays on the page itself. A button there brings you back to this line.'), onclick: () => show(section.id, part, path) })];
-  const way = (to: 'tour' | 'course' | undefined): Node[] => !to || !tours ? [] : [el('button', { type: 'button', class: to === 'tour' ? 'guide-tour' : 'guide-go', textContent: to === 'tour' ? t('Take the tour') : t('Take the course'), onclick: () => go(to) })];
+  const way = (to: Way | undefined): Node[] => !to || !tours ? [] : [el('button', { type: 'button', class: to === 'tour' ? 'guide-tour' : 'guide-go', textContent: to === 'tour' ? t('Take the tour') : to === 'course' ? t('Take the course') : t('Start this chapter of the course'), onclick: () => go(to) })];
   root.append(el('h2', {}, el('span', { class: 'num' }), tg(section.title)));
   section.blocks.forEach((block, b) => root.append(renderBlock(block, figures, item => blockPath(index, b, item), key, way)));
   return root;
@@ -106,7 +106,7 @@ export async function openGuide(section?: string, at?: string): Promise<void> {
   const scroller = el('div', { class: 'guide-scroll', tabIndex: -1 }), article = el('article', { class: 'guide-article' });
   const links = new Map<string, HTMLAnchorElement>(), roots = new Map<string, HTMLElement>(), tops: Record<Book, number> = { live: 0, macro: 0 };
   // What a passage says, played on the page: the guide makes way for it, and comes back to the passage when it is asked to.
-  SECTIONS.forEach((section, i) => { const root = renderSection(section, i, figures, (id, part, path) => { close(); macroTour()?.play(part, () => showGuide(id, path)); }, to => { close(); if (to === 'tour') macroTour()?.play(); else macroTour()?.course(); }); roots.set(section.id, root); article.append(root); });
+  SECTIONS.forEach((section, i) => { const root = renderSection(section, i, figures, (id, part, path) => { close(); macroTour()?.play(part, () => showGuide(id, path)); }, to => { close(); if (to === 'tour') macroTour()?.play(); else macroTour()?.course(to === 'course' ? undefined : to); }); roots.set(section.id, root); article.append(root); });
   /** The other view's guide in place of this one: its sections, its contents, its tour and how long it takes to read. */
   function turnTo(next: Book): void {
     if (dialog.dataset.book) tops[book] = scroller.scrollTop; book = next; dialog.dataset.book = next; links.clear(); toc.replaceChildren(); select.replaceChildren(); let group: HTMLOptGroupElement | null = null;

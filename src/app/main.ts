@@ -304,8 +304,8 @@ async function main(): Promise<void> {
   toolbar.otherView = () => (inMacro() ? views.page : null);
   // Each view has a tour of its own, played on that view: the guide's keys go over to it first when the other one shows.
   setTourStarter(() => { if (inMacro()) void views.go('live').then(() => { if (!inMacro()) toolbar.startTour(); }); else toolbar.startTour(); });
-  setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' || part === 'signals' ? currentCoin().coin === 'BTC' : part !== 'compass'),
-    course: () => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.course.take(); }); } });
+  setMacroTours({ play: (part, back) => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.tour.take(part, back); }); }, can: part => views.page?.tour.can(part) ?? (part === 'coins' || part === 'signals' || part === 'followed' ? currentCoin().coin === 'BTC' : part !== 'compass'),
+    course: chapter => { void views.go('macro', undefined, false, true).then(() => { if (inMacro()) void views.page?.course.take(chapter); }); } });
   if (asksForMacro(location.search)) document.documentElement.dataset.view = 'macro';
   if (isLoopbackOrigin()) views.warm();
   // Run locally, the status bar's first button: set up the recorder on one's own computer, or update the copy this page comes from. Connect AI

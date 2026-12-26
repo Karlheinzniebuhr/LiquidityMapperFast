@@ -28,6 +28,8 @@ export class Stage {
   instead: Mark | null = null;
   /** The day the drawn hand points at (between two while it moves); null: there is no hand. */
   hand: number | null = null;
+  /** The price it stands at there, where that is not the day's close: on a line, or among what followed. */
+  price: number | null = null;
   /** Whether the hand has just pressed: 0 to 1, let go again at 0. */
   press = 0;
   /** A place the hand rests at that is no day: a key of the bar. */
@@ -38,7 +40,7 @@ export class Stage {
 
   add(m: Mark): () => void { this.#marks.add(m); return () => { this.#marks.delete(m); }; }
   /** Nothing of a scene stays behind it. */
-  clear(): void { this.#marks.clear(); this.instead = null; this.hand = null; this.at = null; this.press = 0; this.release(); for (const n of [...this.root.children]) if (n !== this.#canvas) n.remove(); }
+  clear(): void { this.#marks.clear(); this.instead = null; this.hand = this.price = null; this.at = null; this.press = 0; this.release(); for (const n of [...this.root.children]) if (n !== this.#canvas) n.remove(); }
   /** Whether the chart's pointer is the tour's hand. */
   get mine(): boolean { return this.#mine; }
   /** The chart's pointer goes back to the visitor. */
@@ -58,6 +60,8 @@ export class Stage {
   priceAt(y: number): number { const c = this.page.chart; return c.view.pOf(y - this.#chart.y, c.plotH); }
   /** Where a day closed, on the page. */
   on(day: number): Pt { const d = this.page.allDays, i = Math.max(0, Math.min(d.n - 1, Math.round(day))); return { x: this.x(day), y: this.y(d.c[i]!) }; }
+  /** Where the hand stands: on its day's close, or at the price it was given. */
+  tip(day: number): Pt { const q = this.on(day); return this.price === null ? q : { x: q.x, y: this.y(this.price) }; }
   /** Where a part of the page is, or null when it is not to be seen (a dial that slid out of a phone's row). */
   box(node: Element | null): Box | null {
     if (!node) return null; const r = node.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
@@ -69,13 +73,13 @@ export class Stage {
   frame(now: number): void {
     const a = this.page.root.getBoundingClientRect(), b = this.page.chart.root.getBoundingClientRect(); this.#home = { x: a.left, y: a.top, w: a.width, h: a.height }; this.#chart = { x: b.left - a.left, y: b.top - a.top };
     if (this.hand !== null) {
-      const c = this.page.chart, q = this.on(this.hand), x = q.x - this.#chart.x, y = Math.max(0, Math.min(c.plotH - 1, q.y - this.#chart.y)), key = `${x.toFixed(1)}|${y.toFixed(1)}|${this.page.days.n}`; this.#mine = true;
+      const c = this.page.chart, q = this.tip(this.hand), x = q.x - this.#chart.x, y = Math.max(0, Math.min(c.plotH - 1, q.y - this.#chart.y)), key = `${x.toFixed(1)}|${y.toFixed(1)}|${this.page.days.n}`; this.#mine = true;
       if (key !== this.#put || !c.pointer) { this.#put = key; c.pointer = { x, y, region: 'plot', touch: false, alt: false }; c.invalidateOver(); }
     }
     const r = pixelRatio(), w = deviceLength(a.left, a.width, r), h = deviceLength(a.top, a.height, r), c = this.#canvas; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(r, 0, 0, r, 0, 0);
     this.root.classList.toggle('lent', this.instead !== null); for (const m of this.instead ? [this.instead] : this.#marks) draw(m, g, this, now);
-    const tip = this.at ?? (this.hand === null ? null : this.on(this.hand)); if (tip) this.#paintHand(g, tip);
+    const tip = this.at ?? (this.hand === null ? null : this.tip(this.hand)); if (tip) this.#paintHand(g, tip);
   }
   #paintHand(g: CanvasRenderingContext2D, q: Pt): void {
     g.save(); g.translate(q.x, q.y); const k = 1 - 0.14 * this.press;

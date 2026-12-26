@@ -130,7 +130,7 @@ export class Board implements ChartGuest {
   /** How far what the hand can take has come: it waits until the window stands and all its days are there. */
   get #ready(): number { return this.still ? 1 : clamp((this.#t - this.#move - this.#grow) / GROW, 0, 1); }
   #come(m: Mark): number { const at = this.#born.get(keyOf(m)) ?? -Infinity; return at === -Infinity ? 1 : clamp((this.#t - at) / GROW, 0, 1); }
-  behind(g: CanvasRenderingContext2D, box: GuestRoom): void { const s = this.#scene; if (!s || s.blind) return; const r = this.#room(g, box); for (const m of s.marks ?? []) if (m.k === 'days' || m.k === 'band') behind(r, m, this.#come(m)); }
+  behind(g: CanvasRenderingContext2D, box: GuestRoom): void { const s = this.#scene; if (!s || s.blind) return; const r = this.#room(g, box); for (const m of s.marks ?? []) if (m.k === 'days' || m.k === 'band' || (m.k === 'curve' && m.faint)) behind(r, m, this.#come(m)); }
   over(g: CanvasRenderingContext2D, box: GuestRoom): void {
     const s = this.#scene; if (!s) return; this.#box = box; this.#light(box.p); const size = `${box.w}|${box.h}`, r = this.#room(g, box);
     // Another size (a turned screen, a panel of another height): the same scene, laid out anew.

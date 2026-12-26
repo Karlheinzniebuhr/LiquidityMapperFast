@@ -198,7 +198,12 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-hz-words > * { color: var(--muted); } .mc-hz-words > b { color: var(--text); font-weight: 600; } .mc-hz-words > * + *::before { content: " · "; font-weight: 400; color: var(--muted); }
 .mc-hz .mc-by { white-space: nowrap; }
 /* The row of what followed earlier times: lines going apart from one point, in the colour of what was crossed. */
-.mc-fw { background: color-mix(in srgb, var(--bg) 88%, transparent); flex-wrap: wrap; } .mc-fw .mc-hz-name { white-space: nowrap; } .mc-fw .mc-hz-words::before { content: none; }
+.mc-fw { background: color-mix(in srgb, var(--bg) 88%, transparent); flex-wrap: wrap; } .mc-fw .mc-hz-name { white-space: nowrap; } .mc-fw .mc-hz-words::before { content: none; } .mc-fw b.up { color: var(--candle-up); } .mc-fw b.down { color: var(--candle-down); }
+/* The sentence of today's day is a key to those days alone: it reads as the words beside it, underlined. */
+.mc-fw .mc-fw-days { min-height: 0; height: auto; padding: 0; border: 0; border-radius: 2px; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; white-space: normal; text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.mc-fw .mc-fw-days:is(:hover, [aria-pressed="true"]) { text-decoration-style: solid; } .mc-fw .mc-fw-days::before { display: inline-block; white-space: pre; }
+/* On a phone each sentence has its own line: room for the stroke under it, and for a finger above and below. */
+.mc-fw.slim .mc-hz-words { letter-spacing: -.02em; } .mc-fw.slim .mc-fw-days { position: relative; margin: 1px 0 3px; text-underline-offset: 2px; } .mc-fw.slim .mc-fw-days::after { content: ""; position: absolute; inset: -13px 0; }
 .mc-fw-key { flex: none; width: 15px; height: 12px; background: var(--key); -webkit-mask: var(--mc-fan) center / 100% 100% no-repeat; mask: var(--mc-fan) center / 100% 100% no-repeat; --mc-fan: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='2.6' cy='7' r='1.5' fill='%23000'/%3E%3Cpath d='M2.6 7 6 5.6 8.6 2.6 14 1.2M2.6 7 7.4 6 14 6.1M2.6 7 6.4 8.6 9 8.1 14 10.8'/%3E%3C/svg%3E"); }
 /* On a phone two short lines, as high as the key they stand beside: pointed at or not, the row is as tall. */
 .mc-hz.slim { flex-wrap: wrap; } .mc-hz.slim .mc-hz-words { display: flex; flex-direction: column; line-height: 12px; } .mc-hz.slim > .mc-hz-words[hidden] { display: none; } .mc-hz.slim .mc-hz-words::before, .mc-hz.slim .mc-hz-words > * + *::before { content: none; }

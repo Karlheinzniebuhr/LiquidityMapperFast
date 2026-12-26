@@ -53,7 +53,7 @@ test('each view has a guide of its own, and only what is true of both stands in 
   assert.equal(live.length + macro.length - 1, SECTIONS.filter(s => !s.members).length, 'none is lost, but what is for some members alone'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   // Long enough to say what each part is for, short enough for one sitting; the page itself teaches first (the tour, the course).
-  const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 20, `${minutes} minutes`);
+  const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 25, `${minutes} minutes`);
 });
 
 test('the numbers in the chapter on all signals are those of the page', () => {
@@ -88,7 +88,7 @@ test('what the guide says of the course is what the course is', () => {
 
 test('"Show me" makes way for the tour, and the key there leads back to the same line', async () => {
   const played: { part: SceneId | undefined; back: (() => void) | undefined }[] = []; let live = 0; setTourStarter(() => { live++; });
-  let courses = 0; setMacroTours({ play: (part, back) => { played.push({ part, back }); }, can: part => part !== 'compass', course: () => { courses++; } });
+  let courses = 0; const chapters: unknown[] = []; setMacroTours({ play: (part, back) => { played.push({ part, back }); }, can: part => part !== 'compass', course: chapter => { courses++; chapters.push(chapter); } });
   await withGuide('macro', async ({ page, open, dialog }) => {
     await open(); const keys = (): FakeElement[] => dialog().querySelectorAll('.guide-show'); assert.equal(keys().length, shows.filter(s => s.part !== 'compass').length, 'none that would show nothing here');
     const key = keys().find(k => /magnet/i.test(k.parent!.textContent))!, line = key.parent!.dataset.b; key.click();
@@ -98,6 +98,8 @@ test('"Show me" makes way for the tour, and the key there leads back to the same
     const head = (): FakeElement => dialog().querySelector('.guide-head .guide-tour')!, first = (): FakeElement[] => dialog().querySelector('#guide-macro-tour')!.querySelectorAll('button');
     assert.equal(head().hidden, true); assert.deepEqual(first().map(b => b.textContent), ['Take the tour', 'Take the course']); first()[0]!.click(); assert.equal(played.length, 2); assert.equal(played[1]!.part, undefined); assert.equal(live, 0); assert.equal(page.body.querySelector('dialog.guide'), null);
     await open(); first()[1]!.click(); assert.equal(courses, 1); assert.equal(played.length, 2); assert.equal(page.body.querySelector('dialog.guide'), null, 'the guide is out of the way of the course too');
+    // What followed has a chapter of the course of its own, and its page in the guide leads straight to that.
+    await open('macro-followed'); const own = dialog().querySelector('#guide-macro-followed')!.querySelector('.guide-go')!; assert.equal(own.textContent, 'Start this chapter of the course'); own.click(); assert.deepEqual(chapters, [undefined, 'followed']); assert.equal(page.body.querySelector('dialog.guide'), null);
     await open('start'); assert.equal(head().hidden, false); head().click(); assert.equal(live, 1); assert.equal(played.length, 2);
   });
 });

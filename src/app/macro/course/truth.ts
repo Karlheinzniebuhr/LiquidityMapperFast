@@ -1,6 +1,7 @@
 import { DAY, type Days } from '../candles.ts';
 import { indicator } from '../catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type LeftTable } from '../data.ts';
+import { momentsOf, overOn } from '../followed.ts';
 import { traceOf } from '../here.ts';
 import { sma } from '../math.ts';
 
@@ -300,6 +301,16 @@ export class Truth {
   /** Whether the price was higher a year after a day; and after how many of a hundred days from one to another it was, or was at least so many times as high. */
   higher(day: number): boolean { return this.close(day + AHEAD) > this.close(day); }
   risen(from: number, to: number, by = 0): number { return this.#keep(`risen/${from}/${to}/${by}`, () => { let n = 0; for (let i = from; i <= to; i++) if (by ? this.close(i + AHEAD) >= by * this.close(i) : this.higher(i)) n++; return 100 * n / (to - from + 1); }); }
+
+  // ---- what followed the earlier times ---------------------------------------------------------------------------------------------
+
+  /** The days on which the gauge went over 70 after a month in a row under it, and those on which the price went under its average of 200 weeks after a month over it, up to the end of what is counted: as the page itself finds them (followed.ts). */
+  get heated(): readonly number[] { return this.#keep('heated', () => momentsOf(i => this.heat[i]!, () => 70, this.at(COUNTED) + 1).filter(m => m.to === 'above').map(m => m.day)); }
+  get sunk(): readonly number[] { return this.#keep('sunk', () => momentsOf(i => this.close(i), i => this.average(1400)[i]!, this.at(COUNTED) + 1).filter(m => m.to === 'below').map(m => m.day)); }
+  /** The day it was back over that average for good, the first of a month in a row. */
+  backOver(day: number): number { return overOn(i => this.close(i), i => this.average(1400)[i]!, { day, to: 'below' }, this.at(COUNTED) + 1); }
+  /** The year after one day, laid on the day and price of another: a price for each day from that one on. */
+  laid(day: number, on: number): Float64Array { return this.#keep(`laid ${day}/${on}`, () => { const out = new Float64Array(on + AHEAD + 1).fill(NaN), k = this.close(on) / this.close(day); for (let i = 0; i <= AHEAD; i++) out[on + i] = k * this.close(day + i); return out; }); }
 
   // ---- falls and bells -------------------------------------------------------------------------------------------------------------
 

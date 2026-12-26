@@ -1,7 +1,7 @@
 // What followed the earlier times a price crossed a line (macro/followed.ts): which days count, what is taken from each, and nothing that was not known.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOST_PATHS, countOn, momentOn, momentsOf, overOn, pathsOf, reachOf, swingsOn, type Asking, type Path } from '../src/app/macro/followed.ts';
+import { MOST_PATHS, anyOn, countOn, momentOn, momentsOf, overOn, pathsOf, reachOf, swingsOn, type Asking, type Path } from '../src/app/macro/followed.ts';
 import { AVERAGE, FELL, PRICE } from '../src/app/macro/followed-figure.ts';
 import { paintDay, paintEnds, type Figure, type Lay } from '../src/app/macro/followed-paint.ts';
 import { BACK } from '../src/app/macro/streaks.ts';
@@ -52,6 +52,17 @@ test('nothing after the day a time began is shown beside it: an earlier one that
   assert.deepEqual(pathsOf(q, all, first!), { all: 0, paths: [] }); assert.equal(paths[0]!.over, 40, 'the month back had gone by when the next one began'); assert.deepEqual(countOn(paths, 90), { up: 0, down: 0, of: 0 });
 });
 
+test('laid on a later day of its own, a time shows what came after that day alone: what it had gained before is gone from it', () => {
+  const q = asking(price), all = momentsOf(q.read, q.line, q.n), now = all.at(-1)!, own = pathsOf(q, all, now).paths, late = pathsOf({ ...q, since: 40 }, all, now).paths; assert.deepEqual(late.map(p => p.day), [200, 280]); assert.deepEqual([own[0]!.grew[40], late[0]!.grew[0]], [120 / 90, 1]);
+  for (const [i, p] of late.entries()) for (let d = 0; d <= 60; d++) assert.ok(Math.abs(p.grew[d]! - own[i]!.grew[40 + d]! / own[i]!.grew[40]!) < 1e-12, `${p.day} on day ${d}`); assert.equal(late[0]!.over, 40, 'when it was over is still counted from the day it began'); assert.deepEqual(late.map(p => p.grew.length), [101, 96], 'no further than was known when this one began');
+  // Scaled to today's swings it stays one time on the day it is laid on.
+  for (const p of pathsOf({ ...q, since: 40, scaled: true }, all, now).paths) assert.equal(p.grew[0], 1);
+});
+
+test('what a count is held against: any day at all, of those whose price so many days on was known', () => {
+  const c = Float64Array.from([1, 2, 3, 2, 2, 5, NaN, 4]); assert.deepEqual(anyOn(c, 0, 7, 1), { up: 3, of: 5 }); assert.deepEqual(anyOn(c, 0, 5, 2), { up: 2, of: 4 }); assert.deepEqual(anyOn(c, 3, 5, 2), { up: 1, of: 1 }); assert.deepEqual(anyOn(c, 3, 4, 2), { up: 0, of: 0 }); assert.deepEqual(anyOn(price, 0, price.length - 1, price.length), { up: 0, of: 0 });
+});
+
 test('of many times the newest are shown and all are counted', () => {
   const close = Float64Array.from([...flat(110, 200), ...Array.from({ length: 11 }, () => [...flat(90, 35), ...flat(110, 35)]).flat(), 90]), q = asking(close), all = momentsOf(q.read, q.line, q.n), got = pathsOf(q, all, all.at(-1)!);
   assert.equal(got.all, 11); assert.equal(got.paths.length, MOST_PATHS); assert.deepEqual(got.paths.map(p => p.day), Array.from({ length: MOST_PATHS }, (_, i) => 200 + 70 * (11 - MOST_PATHS + i)));
@@ -86,11 +97,11 @@ test('in a low chart only as many figures as there is room for, the one pointed 
     const said: string[] = [], ys: number[] = [], ctx = new Proxy({}, { get: (_, k) => k === 'measureText' ? (q: string) => ({ width: q.length * 6 }) : (...a: unknown[]) => { if (k === 'fillText' && a[0]) { said.push(String(a[0])); ys.push(Number(a[2])); } }, set: () => true }) as unknown as CanvasRenderingContext2D;
     const l = { r: { w: 900, h, p: { bg: '#fff', text: '#000', muted: '#777' }, view: { xOf: (q: number, w: number) => q / 864e5 / 400 * w, yOf: (q: number, at: number) => at * (1 - Math.log10(q) / 2) } }, from: 0, price: 10 } as unknown as Lay;
     const figures: Figure[] = [['2012', 9], ['2015', 3], ['2017', 2], ['2020', 1.5], ['2022', 0.8]].map(([name, grew], i) => ({ name: String(name), grew: Number(grew), day: 300, faint: 1, lit: i === 2 }));
-    (day ? (o: Parameters<typeof paintEnds>[3]) => paintDay(ctx, l, [...figures, { name: 'now', grew: 0.7, day: 300 }], 1, o) : (o: Parameters<typeof paintEnds>[3]) => paintEnds(ctx, l, [...figures, { name: 'now', grew: 0.7, day: 300 }, { name: '', grew: 1, day: 300, said: 'from $10' }], o))({ color: '#f00', up: '#00f', down: '#f60', shown: 1, top }); return { said, ys };
+    (day ? (o: Parameters<typeof paintEnds>[3]) => paintDay(ctx, l, [...figures, { name: 'now', grew: 0.7, day: 300 }], 1, o) : (o: Parameters<typeof paintEnds>[3]) => paintEnds(ctx, l, [...figures, { name: 'now', grew: 0.7, day: 300 }], o))({ color: '#f00', up: '#00f', down: '#f60', shown: 1, top }); return { said, ys };
   };
-  const names = (q: { said: string[] }): string[] => q.said.filter(s => /^(\d{4}|now|from)/.test(s));
+  const names = (q: { said: string[] }): string[] => q.said.filter(s => /^(\d{4}|now)/.test(s));
   for (const day of [false, true]) {
-    assert.equal(names(drawn(400, 0, day)).length, day ? 6 : 7); assert.deepEqual(names(drawn(76, 0, day)), ['2012', '2017', '2020', '2022', 'now'], 'five have room, and the oldest between them goes'); assert.deepEqual(names(drawn(60, 20, day)), ['2017', 'now']);
+    assert.equal(names(drawn(400, 0, day)).length, 6); assert.deepEqual(names(drawn(76, 0, day)), ['2012', '2017', '2020', '2022', 'now'], 'five have room, and the oldest between them goes'); assert.deepEqual(names(drawn(60, 20, day)), ['2017', 'now']);
     for (const [h, top] of [[400, 0], [200, 120], [90, 0], [60, 20], [60, 58], [30, 300]] as const) for (const y of drawn(h, top, day).ys) assert.ok(y >= 7 && y <= h - 7, `${y} in ${h} from ${top}`); assert.deepEqual(drawn(60, 58, day).said, [], 'no room at all: none');
   }
 });

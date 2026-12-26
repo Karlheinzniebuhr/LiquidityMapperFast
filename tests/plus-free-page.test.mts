@@ -45,6 +45,12 @@ test('the pages a visitor reads say Plus is a membership on Patreon, which takes
   assert.match(privacy, /It keeps no names, emails or payment details\./);
   assert.match(privacy, /On patreon\.com, Patreon's own privacy policy applies\./);
   assert.match(privacy, /<h2>What is counted<\/h2>/, 'what is counted stays');
+  // What the EU's law wants a visitor told: why each thing is used, who else handles it, how long it is kept, what they can ask for and of whom.
+  for (const head of ['Traders on the map', 'Why this site may use it', 'Who else handles it', 'How long it is kept', 'Your rights', 'Who is responsible']) assert.ok(privacy.includes(`<h2>${head}</h2>`), head);
+  assert.match(privacy, /It does not add a name to any address and does not try to find out who is behind it\./);
+  for (const why of ['a contract', 'your consent', 'legitimate interest']) assert.ok(privacy.includes(why), why);
+  assert.match(privacy, /The list of paying members is rebuilt from Patreon about every 15 minutes\./);
+  assert.match(privacy, /complain to the data protection authority where you live or work\./);
   // The date each page last changed: the launch's, written in on the day.
   for (const file of LEGAL) assert.match(read(file), /last changed (\{LAUNCH DATE\}|\d{1,2} [A-Z][a-z]+ 20\d\d)</, file);
   const plus = SECTIONS.find(s => s.id === 'plus');

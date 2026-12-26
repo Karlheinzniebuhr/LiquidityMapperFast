@@ -23,7 +23,7 @@ import type { Caption, DepthBar, FigureRow, Strip } from './strip.ts';
  * future hidden, so that what the page is for (what could be known then?) is felt before it is explained. Nothing a scene does is kept: it is
  * drawn with settings lent for the time (state.ts `lend`), and the tour takes away what it put up (tour.ts).
  */
-export type SceneId = 'life' | 'yours' | 'coins' | 'then' | 'before' | 'after' | 'now' | 'more' | 'dial' | 'signals' | 'fold' | 'ruler' | 'data' | 'compass';
+export type SceneId = 'life' | 'yours' | 'coins' | 'then' | 'before' | 'after' | 'now' | 'more' | 'dial' | 'signals' | 'fold' | 'ruler' | 'data' | 'compass' | 'followed';
 /** What has happened in this tour so far: the day the visitor took (or the page for them), and the day like today with what they said of it. */
 export interface Story { day: number; pick: LikeDay | null; shown: number[]; said: 'ahead' | 'behind' | null }
 export interface Take {
@@ -90,7 +90,7 @@ async function oneDial({ page, film, stage }: Take, day: number): Promise<void> 
 async function glide({ film, stage }: Take, to: number, ms: number): Promise<void> { const from = stage.hand ?? to; await film.over(ms, k => { stage.hand = from + (to - from) * ease(k); }); stage.hand = to; }
 /** The hand goes to a key of the bar and presses it. */
 async function pressKey({ film, stage }: Take, of: () => Box | null, run: () => void): Promise<void> {
-  const b = of(), a = stage.hand !== null ? stage.on(stage.hand) : { x: stage.plot.x + stage.plot.w / 2, y: stage.plot.y + stage.plot.h * 0.4 }; if (!b) { run(); return; } stage.hand = null; stage.release();
+  const b = of(), a = stage.hand !== null ? stage.tip(stage.hand) : { x: stage.plot.x + stage.plot.w / 2, y: stage.plot.y + stage.plot.h * 0.4 }; if (!b) { run(); return; } stage.hand = stage.price = null; stage.release();
   await film.over(800, k => { const e = ease(k); stage.at = { x: a.x + (b.x + b.w * 0.6 - a.x) * e, y: a.y + (b.y + b.h * 0.6 - a.y) * e }; });
   const off = stage.add(ring(of)); await film.over(380); await film.over(140, k => { stage.press = k; }); run(); await film.over(200, k => { stage.press = 1 - k; }); await film.over(500); off();
 }
@@ -330,8 +330,38 @@ const compass: Scene = {
     for (const day of f.stops.slice(0, -1).slice(-4)) { await glide(k, day, 700); await film.over(900); } await glide(k, f.last, 700); await k.read();
   },
 };
+/** The line it is shown on: most of its crossings lie years apart. */
+const LINE = 'sma200w';
+/**
+ * What followed the last times the price crossed a line: the hand rests on it, as a visitor's would, and presses; then the days this time has behind it
+ * alone, and what came after as many days, from today's price on.
+ */
+const followed: Scene = {
+  id: 'followed', ms: 30_000, can: page => page.coin === 'BTC', set: { on: [LINE], holders: 'off', ladder: false, horizon: { on: false }, followed: { months: 12, calm: false, today: false } },
+  captions: () => [
+    { id: 'followed', title: t('Press a line'), body: t('Point at a line to see how long the price has been past it. Press to show what followed each earlier crossing, drawn from this crossing’s day and price.') },
+    { id: 'followed-ahead', title: t('What followed'), body: t('Point at a day to see how far each earlier line had moved. The row at the top left counts how many were higher, alongside what is usual from any day.') },
+    { id: 'followed-days', title: t('The days so far'), body: t('Press the first figures in the row to see only these days across the whole chart: where did this time pull away from the earlier ones?') },
+    { id: 'followed-today', title: t('From today’s price'), body: t('The button with the months can also start all lines at today’s price. What each line gained or lost before that point is left out.') },
+  ],
+  play: async k => {
+    const { page, film, stage, f } = k, { chart, followed: view } = page; page.settings.lend({ compass: { ...page.settings.state.compass, on: false } }); k.say('followed'); page.want(LINE); await film.over(700); let gone = false;
+    try { await film.ask(9000, (async () => { while (!gone && !page.ready(LINE)) await new Promise(done => window.setTimeout(done, 100)); return null; })()); } finally { gone = true; }
+    const key = view.latest(LINE), line = chart.lines.find(l => l.id === LINE)?.data; if (!key || !line) { await k.read(); return; }
+    // It comes to the line a little before today, where that lies off the candles or among them, and rests there until the box is out.
+    const at = Math.max(0, f.last - 10), a = closeOf(page, f.last), b = line[at]!, mid = (v: number): number => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * v); stage.hand = f.last; stage.price = a; await film.over(500);
+    await film.over(1000, v => { stage.hand = f.last + (at - f.last) * ease(v); stage.price = mid(ease(v)); }); await film.over(2600); await k.read(); await film.over(140, v => { stage.press = v; });
+    // It lets go while the lines come out, so no box lies over them: the arrow stays where it pressed, a finger is lifted.
+    const rested = stage.tip(at); view.show(key); stage.hand = stage.price = null; stage.release(); if (!isCoarse()) stage.at = rested; await film.over(200, v => { stage.press = 1 - v; }); await film.over(1900);
+    // Along the newest of the lines, so what its box and the row say goes with it.
+    const q = view.shown, row = page.followedLine; if (!q) { await k.read(); return; } const last = Math.min(f.last, q.to), from = last + Math.round((q.to - last) * 0.1), to = q.to - Math.round((q.to - last) * 0.06), c = q.at(from); k.say('followed-ahead');
+    if (stage.at) await film.over(800, v => { const e = ease(v); stage.at = { x: rested.x + (stage.x(from) - rested.x) * e, y: rested.y + (stage.y(c) - rested.y) * e }; }); stage.at = null; await film.over(5600, v => { const day = from + (to - from) * ease(v); stage.hand = day; stage.price = q.at(day); }); await k.read();
+    const press = async (id: string, key: string, next: Parameters<typeof view.turn>[0]): Promise<void> => { k.say(id); await pressKey(k, () => stage.box(row.querySelector(key)), () => view.turn(next)); stage.at = null; await film.over(1800); await k.read(); };
+    if (row.querySelector('.mc-fw-days')) await press('followed-days', '.mc-fw-days', { months: 0 }); if (q.live) await press('followed-today', '.mc-by', { months: 12, today: true });
+  },
+};
 
 /** The tour, in its order. */
 export const STORY: readonly Scene[] = [life, yours, coins, then, before, after, now, more];
 /** What can be looked at by itself, from the tour's end or from the guide. */
-export const LOOKS: Partial<Record<SceneId, Scene>> = { dial, signals, fold, ruler, data, compass };
+export const LOOKS: Partial<Record<SceneId, Scene>> = { dial, signals, fold, ruler, data, compass, followed };

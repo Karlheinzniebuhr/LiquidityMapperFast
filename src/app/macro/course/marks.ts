@@ -92,6 +92,7 @@ export function disc(g: CanvasRenderingContext2D, p: Palette, x: number, y: numb
 export function behind(r: Room, m: Mark, k: number): void {
   const { g, p } = r; if (k <= 0) return; g.save(); g.globalAlpha = k;
   if (m.k === 'days') { const x0 = r.x(m.from - 0.5), x1 = Math.max(x0 + 2, r.x(m.to + 0.5)); g.globalAlpha = k * (m.tone === 'plain' || !m.tone ? 0.1 : p.dark ? 0.26 : 0.16); g.fillStyle = fill(p, m.tone); g.fillRect(x0, 0, x1 - x0, r.h); }
+  if (m.k === 'curve' && m.faint) trace(r, m, k);
   if (m.k === 'band') { const [x0, x1, y0, y1] = bandBox(r, m); g.globalAlpha = k * (m.tone === 'plain' || !m.tone ? 0.13 : p.dark ? 0.3 : 0.2); g.fillStyle = fill(p, m.tone); g.fillRect(x0, y0, x1 - x0, y1 - y0); }
   g.restore();
 }
@@ -166,10 +167,13 @@ export function over(r: Room, m: Mark, k: number): void {
 function* along(r: Room, m: Of<'curve'>, step: number): Generator<Spot> {
   const from = Math.max(m.from, Math.floor(dayAt(r, 0))), to = Math.min(m.to, Math.ceil(dayAt(r, r.w))), by = Math.max(1, step / (r.x(1) - r.x(0))); for (let d = from; ; d += by) { const i = Math.min(to, Math.round(d)), v = m.of[i]; if (v !== undefined && Number.isFinite(v)) yield { x: r.x(i), y: r.y(v) }; if (i >= to) return; }
 }
-function curve(r: Room, m: Of<'curve'>, k: number): void {
+function trace(r: Room, m: Of<'curve'>, k: number): void {
   const { g, p } = r, path = new Path2D(), of = [...along(r, m, 1)], end = of[of.length - 1]; if (!end) return; of.forEach((q, i) => { if (i) path.lineTo(q.x, q.y); else path.moveTo(q.x, q.y); });
-  g.save(); g.beginPath(); g.rect(0, 0, of[0]!.x + (end.x - of[0]!.x) * Math.min(1, k * 1.2) + 2, r.h); g.clip(); g.lineJoin = 'round'; if (m.tone === 'accent') { g.strokeStyle = p.bg; g.lineWidth = 5; g.globalAlpha *= 0.7; g.stroke(path); g.globalAlpha /= 0.7; } g.strokeStyle = m.tone || !m.dashed ? ink(p, m.tone) : p.muted; g.lineWidth = m.tone === 'accent' ? 2.4 : 1.5; if (m.dashed) g.setLineDash([5, 4]); g.stroke(path); g.restore();
-  if (m.words) words(r, m.words, end.x, end.y, { tone: m.tone, off: 10, sides: ['up', 'down', 'left'], key: `curve ${m.id}`, tie: true });
+  g.save(); g.beginPath(); g.rect(0, 0, of[0]!.x + (end.x - of[0]!.x) * Math.min(1, k * 1.2) + 2, r.h); g.clip(); g.lineJoin = 'round'; if (m.tone === 'accent') { g.strokeStyle = p.bg; g.lineWidth = 5; g.globalAlpha *= 0.7; g.stroke(path); g.globalAlpha /= 0.7; } g.strokeStyle = m.faint || (!m.tone && m.dashed) ? p.muted : ink(p, m.tone); g.lineWidth = m.tone === 'accent' ? 2.4 : m.faint ? 1.1 : 1.5; if (m.faint) g.globalAlpha *= 0.75; if (m.dashed) g.setLineDash([5, 4]); g.stroke(path); g.restore();
+}
+/** The line, unless it lies behind the price, and its words at its end. */
+function curve(r: Room, m: Of<'curve'>, k: number): void {
+  if (!m.faint) trace(r, m, k); if (!m.words) return; let end: Spot | null = null; for (const q of along(r, m, 24)) end = q; if (end) words(r, m.words, end.x, end.y, { tone: m.tone, off: 10, sides: ['up', 'down', 'left'], key: `curve ${m.id}`, tie: true });
 }
 /** Each day as a bar from its lowest price to its highest, with a tick to the right where it closed. */
 function spans(r: Room, m: Of<'spans'>): void {

@@ -186,7 +186,7 @@ export const chapter: Chapter = {
   end: c => found(c) ? tn(c.m.looked!, 'Your signal of {a} and {b} days fit on the first try, and {k} other pairs fit just as well.', 'After looking at {n} pairs, you found your signal of {a} and {b} days, and {k} others fit just the same.', { a: c.m.short!, b: c.m.long!, k: count(c.T.field.length - 1) }) : t('The pair of {a} and {b} days is one of {n} pairs that fit the first three highs.', { a: FAMOUS[0], b: FAMOUS[1], n: count(c.T.field.length) }),
   own: () => t('Two averages were chosen because they had crossed at three known highs. Their real test began the day after.'),
   names: () => t('Many call the pair of 111 and 350 days the “Pi Cycle Top”. Shaping a rule until it fits the past is called “overfitting”. The Golden Ratio Multiplier, the Two-Year Multiplier and Terminal Price also look for a ceiling, and face the same question.'),
-  on: () => t('Up to now we’ve looked only at the price on the chart. Yet every coin carries its own price too, from the day it last moved.'),
+  on: () => t('You can tweak a rule until it fits the past. What if you tweak nothing, and simply lay what happened before over today?'),
 };
 function toy(c: Ctx, n: number): Scene { return { ...sceneOf(c, FROM, UNTIL, UNTIL, []), climb: { times: n, short: FIRST[0], long: FIRST[1] } }; }
 /** The days since 2019 on which the famous pair rang. */

@@ -52,6 +52,8 @@ export class AheadView implements ChartGuest {
   #passes: readonly Pass[] = []; #lit = -1; #tapped = false; #card: HoverCard | null = null;
   constructor(private page: MacroPage, private compass: CompassView, private map: AllStrip, private horizon: HorizonView | null = null, private followed: FollowedView | null = null) {}
   get edge(): number { return this.compass.edge; }
+  get start(): number | null { return this.followed?.start ?? null; }
+  get note(): string { return this.followed?.note ?? ''; }
   /** Told when another place is supposed, or none. */
   tell(f: () => void): void { this.#listeners.add(f); }
 

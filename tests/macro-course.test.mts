@@ -5,6 +5,7 @@ import { lampOf } from '../src/app/macro/bar.ts';
 import { INDICATORS, leansOf, type Indicator, type Input } from '../src/app/macro/catalog.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import * as cost from '../src/app/macro/course/chapters/cost.ts';
+import * as followed from '../src/app/macro/course/chapters/followed.ts';
 import * as halving from '../src/app/macro/course/chapters/halving.ts';
 import * as heat from '../src/app/macro/course/chapters/heat.ts';
 import { FIRST, SECOND } from '../src/app/macro/course/chapters/hindsight.ts';
@@ -52,6 +53,8 @@ const SENTENCES = ORDER.flatMap(n => { const s = readFileSync(`src/app/macro/cou
 const GREAT = ((): string[] => { const out: string[] = []; let top = 0; for (let i = 0; i <= x; i++) { if (T.close(i) <= top) continue; top = T.close(i); let low = top; for (let k = i + 1; k <= x && T.close(k) <= top; k++) low = Math.min(low, T.close(k)); if (low < top / 2) out.push(iso(i)); } return out.filter(d => d >= '2012' && d < '2025'); })();
 /** For the halvings: how many new coins came for every thousand in the year after each, how many days it took to the highest close of the next two years, and how many times the price of the halving that was. */
 const MADE1000 = HALVINGS.map(at).map(i => 1000 * (T.coins(i + 365) / T.coins(i) - 1)), TOPPED = HALVINGS.map(at).map(i => T.most(i, i + 730)), TOOK = TOPPED.map((d, k) => d - at(HALVINGS[k]!)), ROSE = TOPPED.map((d, k) => T.close(d) / close(HALVINGS[k]!));
+/** The course as somebody meets it who has said nothing yet; the eleven days of the chapter on earlier times, and how far the price had gone some days after one. */
+const F: Ctx = { T, m: { dk: 0 }, tries: 0 }, ELEVEN = followed.eleven(F), gone = (day: number, n: number): number => T.close(day + n) / T.close(day) - 1;
 /** How often something holds for all of so many days that chance picks from the years the course draws from. */
 const tries = (n: number, holds: (day: number) => boolean): number => { const r = rng(11), [from, to] = halving.EVER.map(at) as [number, number]; let k = 0; for (let i = 0; i < 40_000; i++) if (Array.from({ length: n }, () => from + Math.floor(r() * (to - from + 1))).every(holds)) k++; return k / 40_000; };
 /** What a sentence claims, by some of its words, and the fact behind it. A sentence with a number in it, in digits or in words, has to be here. */
@@ -104,6 +107,16 @@ const CLAIMS: readonly (readonly [words: RegExp, holds: () => boolean])[] = [
   [/the price only doubled in the year before the October 2025 high/, () => near(close(pair.LAST) / T.close(at(pair.LAST) - 365), 2, 0.05) && T.most(at('2025-01-01'), x) === at(pair.LAST)],
   // "The Pi Cycle Top Indicator", April 2019.
   [/published (a pair that became famous|it in April 2019)|^Many call the pair of 111 and 350 days/, () => { const r = T.rings(...pair.FAMOUS, at(pair.WROTE), at('2023-12-31')); return pair.FAMOUS.join() === '111,350' && r.length === 1 && r[0] === at(LATER[0]) - 1 && near((r[0]! - at(pair.WROTE)) / 365, 2, 0.05) && T.average(111)[at(LATER[1])]! < 1.2 * T.average(350)[at(LATER[1])]!; }],
+  // followed
+  [/All eleven times before, the price was higher a year later|Eleven out of eleven|Eleven times in a row didn’t talk you|^Now look at the eleven themselves|^It was, all eleven times/, () => { const d = at(followed.TWELFTH); return ELEVEN.length === 11 && ELEVEN.every(k => T.higher(k)) && T.heated[11] === d && !T.higher(d) && T.heated.every(k => T.heat[k]! > 70 && T.heat.slice(k - 30, k).every(v => v <= 70)); }],
+  [/nearly three in four had a higher price a year later, with no gauge at all/, () => followed.any(F) === 73],
+  [/^How many of the eleven fell within the year after an earlier one|those eleven aren’t eleven separate cases|^All eleven times, yes, though \{n\} of them/, () => followed.within(ELEVEN) === 7 && ELEVEN.filter(d => ELEVEN.some(k => k < d && d - k <= 365)).length === 7],
+  [/^One of the eleven began on/, () => ELEVEN[2] === at(followed.THIRD)],
+  [/^Nearly all of the rise had already happened|of the eleven years ended lower/, () => { const d = at(followed.THIRD), now = T.close(d + followed.LATER); return Math.max(...T.days.c.slice(d + followed.LATER, d + 366)) < 1.02 * now && now > 6 * T.close(d) && ELEVEN.filter(k => T.close(k + 365) < T.close(k + 42)).length === 2 && followed.fell(F) === 2; }],
+  [/average over the last 200 weeks\. All three times before, it was higher a year later/, () => { const d = at(followed.UNDER); return T.sunk[3] === d && T.sunk.slice(0, 4).every(k => T.higher(k) && T.close(k) < T.average(1400)[k]! && T.close(k - 1) >= T.average(1400)[k - 1]!); }],
+  [/^It stayed below that average for \{n\} days\. The three times before/, () => T.sunk.slice(0, 4).map(d => followed.stayed(F, d)).join() === '1,44,7,276'],
+  [/^Back to the weekly RSI\. Six weeks after the twelfth time/, () => followed.LATER === 6 * 7 && [followed.TENTH, followed.TWELFTH].map(at).every(d => { const before = T.heated.filter(k => k < d); return before.length >= 9 && before.every(k => gone(k, 42) > gone(d, 42)); })],
+  [/^The question is open again\. On \{day\}, the price fell below its 200-week average, and three weeks later/, () => { const d = at(followed.NOW), line = T.average(1400); return d + 21 === x && T.close(d) < line[d]! && Array.from({ length: 30 }, (_, k) => d - 1 - k).every(k => T.close(k) >= line[k]!); }],
   // cost
   [/half of all computing power was gone/, () => near(T.powerSince(at(cost.BAN))[at(cost.GONE)]!, 50, 3) && Array.from({ length: 120 }, (_, k) => at(cost.BAN) + k).every(i => T.power[i]! >= T.power[at(cost.GONE)]!)],
   [/a third of the computing power was still missing|loses a third of its machines/, () => near(sum(Array.from({ length: 31 }, (_, k) => T.powerSince(at(cost.BAN))[at(cost.AUGUST) - k]!)) / 31, 67, 4)],
@@ -283,6 +296,14 @@ test('the numbers the story hangs on are the ones the script was written from', 
   // Each of them is the highest of its own rise: from the low before to the low after.
   worth.PEAKS.forEach((d, i) => { const low = [at('2011-01-01'), at('2011-11-19'), at(LOWS[2015]), at(LOWS[2018]), at(LOWS[2022]), x]; assert.equal(iso(T.widest(low[i]!, low[i + 1]!)), d); });
   assert.equal(T.most(at('2025-01-01'), x), at(worth.TOP)); assert.deepEqual([worth.EVE, worth.JUMP].map(d => at(d)), [jump - 1, jump]);
+  // What followed the earlier times: how the years ended, how far down the fourth went first, and two that began alike.
+  { const years = (d: string): string[] => [usd(close(d)), usd(T.close(at(d) + 365)), String(Math.round(100 * gone(at(d), 42))), String(Math.round(100 * gone(at(d), 365)))]; assert.deepEqual([followed.TWELFTH, followed.THIRD, followed.TENTH, followed.UNDER].map(years), [['$64,774', '$17,070', '-22', '-74'], ['$166', '$388', '574', '133'], ['$11,801', '$39,845', '-12', '238'], ['$22,136', '$25,129', '-4', '14']]);
+    const d = at(followed.UNDER), low = Array.from({ length: 366 }, (_, k) => d + k).reduce((a, b) => T.close(b) < T.close(a) ? b : a); assert.deepEqual([iso(low), low - d, usd(T.close(low)), Math.round(100 * (T.close(low) / T.close(d) - 1))], [LOWS[2022], 160, '$15,781', -29]); assert.equal(Math.round(100 * gone(at(followed.NOW), 21)), -33);
+    // The frame holds every line but one, which leaves the top; and it is the same before an answer as after it.
+    for (const id of ['twelfth', 'under', 'left'] as const) {
+      const q = followed.chapter.questions[id]!, before = q.scene(F), after = q.judge({ kind: 'dk' }, F).look!, lines = (before.marks ?? []).filter(m => m.k === 'curve').filter(m => m.faint), [lo, hi] = before.reach!; assert.deepEqual([before.from, before.to, before.reach], [after.from, after.to, after.reach], id); assert.equal(lines.length, id === 'under' ? 3 : 8, id);
+      const over = lines.filter(m => { const v = Array.from({ length: 366 }, (_, i) => m.of[m.from + i]!); assert.ok(Math.min(...v) > lo!, m.id); return Math.max(...v) > hi!; }); assert.deepEqual(over.map(m => m.words), id === 'left' ? ['Dec 2012 +8,273 %'] : [], id); assert.equal(lines.filter(m => m.words).length, 2, id);
+    } }
   // Signals of two averages: how many of all there are fit the three highs, what became of them, when the famous one rang, and how steep the climbs were.
   assert.deepEqual([T.pairs, T.field.length, ...(['next', 'last'] as const).map(k => T.field.filter(q => q[k]).length)], [19_291, 1024, 139, 0]); assert.deepEqual(T.rings(...pair.FAMOUS, at('2012-01-01'), x).map(iso), ['2013-04-05', '2013-12-05', '2017-12-17', '2021-04-12']);
   { const mean = (n: number, i: number): number => { let s = 0; for (let k = 0; k < n; k++) s += T.close(i - k); return s / n; }, fits = new Set(T.field.map(q => `${q.a} ${q.b}`)), r = rng(3), tops = TOPS.map(at);

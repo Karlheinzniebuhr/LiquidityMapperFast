@@ -12,12 +12,14 @@ import type { SceneId } from '../macro/tour/scenes.ts';
  * `part` is the heading the contents list shows above a section: it starts a group of sections, which run on until the next `part`.
  * `book`: each of the page's two views has a guide of its own in the one window (`sectionsOf`); a section without one is the Live view's.
  * `show` on a block (for a list: by item): the part of the Macro view's tour that shows what is said there, played on the page by its "Show me".
- * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course.
+ * `go` on a paragraph: a key under it that starts what it tells of, the whole of that tour or the course, or one chapter of the course.
  */
 export type FigureId = 'anatomy' | 'macro-anatomy' | 'level-select' | 'colours' | 'recording' | 'zoom-price' | 'zoom-time' | 'pan' | 'flow' | 'mirror' | 'footprint' | 'plus-history' | 'plus-groups' | 'plus-trades' | 'plus-heal' | 'macro-compass' | 'macro-followed' | 'macro-horizon' | 'positions-life' | 'positions-size' | 'positions-pane' | 'market-orders' | 'scales' | 'skiron' | 'argus' | 'argus-stripe';
 
+/** Where the key under a paragraph leads: the tour, the course, or the chapter of the course with that id. */
+export type Way = 'tour' | 'course' | 'followed';
 export type Block =
-  | { t: 'p'; text: string; show?: SceneId; go?: 'tour' | 'course' }
+  | { t: 'p'; text: string; show?: SceneId; go?: Way }
   | { t: 'list'; items: string[]; show?: Readonly<Record<number, SceneId>> }
   | { t: 'note'; kind?: 'tip' | 'warn'; text: string }
   | { t: 'fig'; id: FigureId; caption: string }
@@ -725,16 +727,20 @@ export const SECTIONS: readonly Section[] = [
   {
     id: 'macro-followed', title: 'What followed', book: 'macro',
     blocks: [
-      { t: 'p', text: 'The price falls below its 200-week average, or a signal appears on the Compass. What did the price do the times before? **What followed** draws each earlier path from this crossing\'s day and price.' },
+      { t: 'p', text: 'The price falls below its 200-week average, or a signal appears on the Compass. What did the price do the times before? **What followed** draws each earlier path from this crossing\'s day and price.', show: 'followed' },
       { t: 'fig', id: 'macro-followed', caption: 'A made-up price. The lines show what happened after the first three falls below the average, all starting at the fourth.' },
       { t: 'list', items: [
         '**Press an indicator line in the price chart** or a level in a strip while its box with the days is showing. On a phone, tap twice. The earlier paths start at the last crossing before the day you pressed and show only what was known then. Press again or use [[Esc]] to hide them.',
         '**Press a Compass mark** to see what followed earlier signals of the same kind.',
-        '**Each line shows one earlier crossing**. Older lines are fainter, and the label at the end shows how far the price had moved. This time\'s candles run among them. *So far* marks a time still under way, and **↑** a line that has left the top of the chart.',
-        '**Point at a day** to see where each line stood. Near a line, a box shows its lowest and highest close and when the price crossed back.',
-        '**The button with the months** sets how far the lines run: 6, 12 or 24 months. Bitcoin swung far more in its early years. The same menu can draw each line *at today\'s swings*, scaling it to match the price swings in the year before this crossing.',
+        '**Each line shows one earlier crossing**. Older lines are fainter, and the label at the end shows how far the price had moved. An **↑** marks a line that goes off the top of the chart. The dotted line and the grey tag on the price scale mark the price at the crossing.',
+        '**The thin vertical line marks today**, and the dots on it show where each earlier line stood after the same number of days. The row at the top left says how far this time has moved and whether it is above, below or among the earlier ones.',
+        '**How many were higher by the end** is shown in the same row, next to how often that happened from any day in those years. If the two are close, the crossing itself made little difference.',
+        '**Point at a day**, and the row and labels update to that day. Near a line, a box shows how far it had moved from the crossing and from the day this time has reached, its lowest and highest close, and when the price crossed back.',
+        '**Press the first figures in the row** to see only the days so far across the whole chart: where did this time pull away from the earlier ones? Press again to go back to the months ahead.',
+        '**The button with the months** sets how far the lines run: 6, 12 or 24 months. *At today\'s price* starts each line from the same number of days after its crossing, set to today\'s price, so what it gained or lost before then is left out. *Scaled to today\'s swings* adjusts each line to match the price swings in the year before this crossing, as Bitcoin swung far more in its early years.',
         '**Short crossings count too**. On its day, nobody knows how long one will last. The box with the days leaves out periods under five days.',
       ] },
+      { t: 'p', go: 'followed', text: 'What can a handful of earlier lines tell you? The course has a chapter on this, with real days from Bitcoin\'s history so you can judge for yourself.' },
       { t: 'note', kind: 'warn', text: 'There were few earlier crossings, and each had its own causes. The lines show only what happened then.' },
     ],
   },

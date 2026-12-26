@@ -5,6 +5,7 @@ import { note, openedPanel, togglePanel } from './ui.ts';
 import { t } from './i18n.ts';
 import { FREE_DAYS } from './plus/config.ts';
 import { lifeFigure } from './positions/life-figure.ts';
+import type { ChapterId } from './macro/course/order.ts';
 import type { SceneId } from './macro/tour/scenes.ts';
 
 /**
@@ -473,7 +474,7 @@ export const takeTour = (): void => { if (tourStarter) tourStarter(); else showT
  * The Macro view's own tour as its guide plays it: all of it, or the part that shows one thing, with a key that leads `back` to where it was asked
  * for. The view is opened for it when the other one shows. `can`: whether that part has something to show (on this coin, for this visitor).
  */
-export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean; /** Its course, from where it was left. */ course(): void }
+export interface MacroTours { play(part?: SceneId, back?: () => void): void; can(part: SceneId): boolean; /** Its course, from where it was left, or one chapter of it. */ course(chapter?: ChapterId): void }
 let macroTours: MacroTours | null = null;
 export const setMacroTours = (to: MacroTours): void => { macroTours = to; };
 export const macroTour = (): MacroTours | null => macroTours;

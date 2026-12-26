@@ -52,7 +52,7 @@ export const about = (p: number, figures = 3): string => usd(Number(p.toPrecisio
 /** A share in whole per cent, without its sign. */
 export const pct = (share: number): string => String(Math.round(Math.abs(share) * 100));
 /** A change with its sign: +2 %, −14 %, 0 %. */
-export const change = (share: number): string => { const n = Math.round(share * 100); return n === 0 ? '0 %' : `${n > 0 ? '+' : '−'}${Math.abs(n)} %`; };
+export const change = (share: number): string => { const n = Math.round(share * 100); return n === 0 ? '0 %' : `${n > 0 ? '+' : '−'}${plain(Math.abs(n))} %`; };
 /** What is left of a hundred dollars, or what they have become. */
 export const hundred = (from: number, to: number): string => { const v = 100 * to / from; return usd(v < 100 ? Math.min(99, Math.round(v)) : v >= 1e6 ? v : v >= 1e4 ? Number(v.toPrecision(2)) : Math.round(v)).replace(/\.00$/, ''); };
 /** How many times: 25, 2.6, 1.3. */

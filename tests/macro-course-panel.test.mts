@@ -114,12 +114,12 @@ test('Enter takes what is chosen, but a key that has the keyboard answers for it
   });
 });
 
-test('the card of every indicator leads to the chapter that puts its idea to the test, and every chapter is led to by one', async () => {
+test('the card of every indicator leads to the chapter that puts its idea to the test, and every chapter but that on earlier times is led to by one', async () => {
   const cards = [...INDICATORS.map(i => i.id), TOGETHER], named = ORDER.flatMap(id => IDEAS[id]); assert.deepEqual(named.filter(id => !cards.includes(id)), [], 'an indicator that is not there'); assert.equal(new Set(named).size, named.length, 'one that is named twice'); assert.deepEqual(cards.filter(id => !chapterOf(id)), [], 'an indicator no chapter is about');
   await withPanel(d => {
     const door = new CourseDoor({} as MacroPage), opened: unknown[] = []; door.take = id => { opened.push(id); return Promise.resolve(); };
     for (const id of cards) { const of = door.lineTo(id) as unknown as FakeElement[]; assert.equal(of.length, 1, id); for (const b of of) { assert.equal(b.tagName, 'BUTTON'); assert.ok(b.textContent.length <= 46, 'it has one line on a phone'); d.page.body.append(b); b.click(); assert.equal(opened.at(-1), chapterOf(id)); } }
-    assert.deepEqual(ORDER.filter(id => !opened.includes(id)), []);
+    assert.deepEqual(ORDER.filter(id => !opened.includes(id)), ['followed'], 'that one is led to from the menu of “What followed” (macro-followed-view.test.mts)');
   });
 });
 

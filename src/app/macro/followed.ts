@@ -36,25 +36,37 @@ export function swingsOn(close: Float64Array, day: number): number {
   let n = 0, sum = 0, all = 0; for (let i = Math.max(1, day - 364); i <= day; i++) { const g = Math.log(close[i]! / close[i - 1]!); if (!Number.isFinite(g)) continue; n++; sum += g; all += g * g; } return n > 1 ? Math.sqrt(Math.max(0, (all - sum * sum / n) / (n - 1))) : NaN;
 }
 
-/** An earlier time: its day, the price on each day after it as a multiple of that day's (1 on the day itself), how many days after it the close was lowest and highest, and after how many the moment was over (-1: not within what is shown). */
+/**
+ * An earlier time: the day it began; the price on each day from the one it is laid on, as a multiple of that one's (1 on the day itself); how many days
+ * after that one the close was lowest and highest; and how many days after it began it was over (-1: not by the day this one began).
+ */
 export interface Path { readonly day: number; readonly grew: Float64Array; readonly low: number; readonly high: number; readonly over: number }
 /** The most earlier times shown, the newest: more lines than these are not told apart. */
 export const MOST_PATHS = 8;
-export interface Asking { readonly read: ByDay; readonly line: ByDay; readonly close: Float64Array; /** How many days on, and whether each time's growth is brought to how much the price moves now. */ readonly days: number; readonly scaled: boolean }
+export interface Asking {
+  readonly read: ByDay; readonly line: ByDay; readonly close: Float64Array;
+  /** How many days on, and whether each time's growth is brought to how much the price moves now; and so many days after it began each is laid on this one: 0, the day it began itself. */
+  readonly days: number; readonly scaled: boolean; readonly since?: number;
+}
 
-/** The earlier times that went the same way as `at`, the oldest first, and how many there were in all. */
+/** The earlier times that went the same way as `at`, the oldest first, and how many there were in all. One that has no day after the one it would be laid on is not among them. */
 export function pathsOf(q: Asking, moments: readonly Moment[], at: Moment): { readonly paths: readonly Path[]; readonly all: number } {
-  const mine = moments.filter(m => m.to === at.to && m.day < at.day), { close } = q, now = q.scaled ? swingsOn(close, at.day) : 1;
-  return { all: mine.length, paths: mine.slice(-MOST_PATHS).map(m => {
-    const by = q.scaled ? now / swingsOn(close, m.day) : 1, k = Number.isFinite(by) && by > 0 ? by : 1, grew = new Float64Array(Math.min(q.days, at.day - m.day) + 1), over = overOn(q.read, q.line, m, at.day + 1) - m.day; let low = 0, high = 0;
-    for (let i = 0; i < grew.length; i++) { const p = close[m.day + i]!; grew[i] = p > 0 ? (p / close[m.day]!) ** k : grew[i - 1] ?? 1; if (grew[i]! < grew[low]!) low = i; if (grew[i]! > grew[high]!) high = i; }
-    return { day: m.day, grew, low, high, over: over > 0 && over < grew.length ? over : -1 };
+  const { close, since = 0 } = q, mine = moments.filter(m => m.to === at.to && m.day < at.day), now = q.scaled ? swingsOn(close, at.day) : 1;
+  return { all: mine.length, paths: mine.filter(m => !since || at.day - m.day > since).slice(-MOST_PATHS).map(m => {
+    const by = q.scaled ? now / swingsOn(close, m.day) : 1, k = Number.isFinite(by) && by > 0 ? by : 1, from = m.day + since, base = close[from]!, grew = new Float64Array(Math.min(q.days, at.day - from) + 1), end = overOn(q.read, q.line, m, at.day + 1); let low = 0, high = 0;
+    for (let i = 0; i < grew.length; i++) { const p = close[from + i]!; grew[i] = p > 0 ? (p / base) ** k : grew[i - 1] ?? 1; if (grew[i]! < grew[low]!) low = i; if (grew[i]! > grew[high]!) high = i; }
+    return { day: m.day, grew, low, high, over: end < 0 ? -1 : end - m.day };
   }) };
 }
 
 /** Of the times that are known so many days on, how many stood higher than they had begun, and how many lower. */
 export function countOn(paths: readonly Path[], day: number): { readonly up: number; readonly down: number; readonly of: number } {
   let up = 0, down = 0, of = 0; for (const { grew } of paths) { const g = grew[day]; if (g === undefined) continue; of++; if (g > 1) up++; else if (g < 1) down++; } return { up, down, of };
+}
+
+/** The same of any day at all, from `first` on, whose price so many days on was known by the day `last`: what a count of a few times is held against. */
+export function anyOn(close: Float64Array, first: number, last: number, on: number): { readonly up: number; readonly of: number } {
+  let up = 0, of = 0; for (let i = first; i + on <= last; i++) { const a = close[i]!, b = close[i + on]!; if (!(a > 0) || !(b > 0)) continue; of++; if (b > a) up++; } return { up, of };
 }
 
 /**

@@ -6,7 +6,7 @@ import { t } from '../../i18n.ts';
  * one can be added or moved without a word changing anywhere.
  */
 export const PARTS = [
-  { name: () => t('The price alone'), of: ['heat', 'line', 'pair'] },
+  { name: () => t('The price alone'), of: ['heat', 'line', 'pair', 'followed'] },
   { name: () => t('The price on each coin'), of: ['loss', 'worst', 'worth', 'half'] },
   { name: () => t('The coins that move'), of: ['fewer', 'wall', 'old'] },
   { name: () => t('The coins being made'), of: ['cost', 'halving'] },
@@ -23,6 +23,7 @@ export const IDEAS: Readonly<Record<ChapterId, readonly string[]>> = {
   heat: ['rsiw', 'rsim', 'mayer', 'sma200d'],
   line: ['sma200w', 'bmsb', 'power', 'floors', 'rainbow', 'ahr999', 'cvdd', 'balanced', 'delta'],
   pair: ['golden', 'ma2y', 'picycle', 'terminal'],
+  followed: [],
   loss: ['lossshare'],
   worst: ['fall', 'realized', 'median'],
   worth: ['mvrv', 'mvrvz', 'nupl', 'sth', 'lthmvrv', 'aviv', 'nvt', 'thermo'],
