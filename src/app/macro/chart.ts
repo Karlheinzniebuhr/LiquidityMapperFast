@@ -12,7 +12,8 @@ import { distToSegment, type Projection } from '../draw/geometry.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
-import { LOSS, MacroView, PROFIT, Stretch, dragZoom, priceTicks, priceZoom, roomFor, steadyPrice, withRoom, zoomPress, type Prices, type Scale, type ZoomPress } from './scale.ts';
+import { LOSS, MacroView, PROFIT, Stretch, between, dragZoom, nearly, priceTicks, priceZoom, roomFor, steadyPrice, turnPrices, withRoom, zoomPress, type Fit, type Prices, type Scale, type ZoomPress } from './scale.ts';
+import { wheelAxes, wheelFactor } from '../panes/heat-zoom.ts';
 import { pulledTo } from './pull.ts';
 import type { CostMap, Holders } from './data.ts';
 import { HALVINGS } from './fold.ts';
@@ -128,6 +129,10 @@ const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMe
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** How far along a movement is at each frame, 0 to 1. Its time runs from its first frame on and no faster than frames come, so a busy computer slows a movement down and never skips it. */
 function journey(ms: number): (now: number) => number { let at = 0, last = NaN; return now => { if (last <= now) at += Math.min(50, now - last); last = now; return clamp(at / ms, 0, 1); }; }
+/** How far a journey is that starts and ends gently. */
+const gently = (s: number): number => s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
+/** How fast the chart comes after the wheel (ms), and how little is left of it when it is there (a logarithm). */
+const COMES = 45, THERE = 0.004;
 const BANDS = ['#4c6ef5', '#228be6', '#15aabf', '#12b886', '#40c057', '#a9c22f', '#fab005', '#fd7e14', '#fa5252'];
 
 /** What a strip is at its least (px): one that draws itself needs room for its words. */
@@ -361,14 +366,14 @@ export class MacroChart {
   get endRoom(): number { return this.striped ? STRIPE_WORDS + 3 : 12; }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
   go(t0: number, t1: number, ms = 420): void { if (!(t1 > t0)) return;
-    this.auto = true;
+    this.#follow(ms);
     const v = this.view, a0 = v.t0, a1 = v.t1, spanA = Math.max(DAY, a1 - a0), spanB = Math.max(DAY, t1 - t0);
     if (ms <= 0 || reducedMotion() || !(a1 > a0) || document.hidden) { v.t0 = t0; v.t1 = t1; this.#move = null; this.#changedView(); return; }
     const clock = journey(ms), id = ++this.#moving;
     // The place that stands still on the screen while the span changes, so the journey is one zoom and not a slide and a zoom.
     const grow = Math.abs(spanB - spanA) > spanA * 1e-3, still = grow ? (a0 * spanB - t0 * spanA) / (spanB - spanA) : 0;
     this.#move = { id, until: now => {
-      const s = clock(now), e = s < 0.5 ? 4 * s ** 3 : 1 - (-2 * s + 2) ** 3 / 2;
+      const s = clock(now), e = gently(s);
       if (grow) { const span = spanA * (spanB / spanA) ** e, f = (still - a0) / spanA; v.t0 = still - f * span; v.t1 = v.t0 + span; }
       else { v.t0 = a0 + (t0 - a0) * e; v.t1 = a1 + (t1 - a1) * e; }
       if (s >= 1) { v.t0 = t0; v.t1 = t1; }
@@ -400,7 +405,35 @@ export class MacroChart {
     } };
     this.invalidate();
   }
-  #stop(): void { this.#move = null; if (this.flat !== 0 && this.flat !== 1) { this.flat = Math.round(this.flat); if (!this.flat) this.measure = null; } }
+  #stop(): void { this.#move = this.#turn = null; if (this.flat !== 0 && this.flat !== 1) { this.flat = Math.round(this.flat); if (!this.flat) this.measure = null; } }
+  /** What the wheel was turned by and the chart has yet to do (a logarithm, over 0: out): on which axes, and about what place. */
+  #turn: { left: number; readonly axes: string; x: number; y: number; still: number } | null = null;
+  /**
+   * The wheel, as on the live map: over the plot it zooms time and prices together, by the same factor, about the place pointed at; over the price scale the
+   * prices alone, elsewhere (and with Shift) time alone. The chart comes after it over a few frames, and what it is turned by meanwhile adds up.
+   */
+  #wheel(by: number, axes: readonly ('time' | 'price')[], x: number, y: number, region: Region): void {
+    const key = axes.join(), had = this.#turn?.axes === key ? this.#turn.left : 0; if (!this.#turn || this.#turn.axes !== key) this.#stop(); if (axes.includes('price')) this.#take();
+    const turn = this.#turn = { left: had + by, axes: key, x: clamp(x, 0, this.plotW), y: clamp(y, 0, this.plotH), still: axes.length > 1 ? this.#still(x, y, region) : 0 };
+    // Back out at the window the candles ask for: they lead it again.
+    const out = turn.left > 0, there = (): void => { this.#turn = null; const fit = out && axes.length > 1 ? this.#fitOf(this.bars()) : null; if (fit && nearly(this.view, fit)) this.#follow(180); };
+    if (reducedMotion() || document.hidden) { this.#turned(turn.left, turn); there(); this.#move = null; this.#changedView(); return; }
+    let last = performance.now(); const id = ++this.#moving;
+    this.#move = { id, until: now => {
+      const dt = clamp(now - last, 1, 40), done = Math.abs(turn.left) < THERE, part = done ? turn.left : turn.left * (1 - Math.exp(-dt / COMES)); last = now; turn.left -= part;
+      this.#turned(part, turn); if (done) there(); this.onView(); return !done;
+    } };
+    this.invalidate();
+  }
+  /** A part of it done. */
+  #turned(part: number, { axes, x, y, still }: { readonly axes: string; readonly x: number; readonly y: number; readonly still: number }): void {
+    const v = this.view, by = Math.exp(part); if (axes === 'price') { this.#zoomPrices(by, y); return; }
+    const both = axes !== 'time', was = both ? this.#fitOf(this.bars()) : null, allowed = this.#allowed(by); v.zoomTime(allowed, x, this.plotW); this.#hold();
+    if (both) turnPrices(v, { by: allowed, turned: by, still, height: this.plotH, was, fit: this.#fitOf(this.bars()), top: this.#top });
+  }
+  /** The prices follow the candles again: from where a hand had put them they go there over `ms`, as the days do. */
+  #follow(ms: number): void { this.#from = !this.auto && ms > 0 && !reducedMotion() && !document.hidden ? { prices: this.prices, clock: journey(ms) } : null; this.auto = true; }
+  #from: { readonly prices: Prices; readonly clock: (now: number) => number } | null = null;
   /** The highest price there has been. */
   get #top(): number { let top = 0; for (const p of this.days.h) if (p > top) top = p; return top; }
   #zoomPrices(factor: number, y: number): void { this.#take(); this.view.zoomPrice(priceZoom(this.view, factor, this.#top), y, this.plotH); }
@@ -510,10 +543,10 @@ export class MacroChart {
   set prices(to: Prices) { this.#stretch.end(); this.view.p0 = to.p0; this.view.p1 = to.p1; }
   readonly #stretch = new Stretch(); #asked: number | null = null; #let: number | null = null;
   /** A hand moves the prices: they are its own from where they stand, and what is kept beyond them does not pull them back. */
-  #take(): void { this.auto = false; this.#stretch.end(); this.#let = this.#guest?.holds?.() ?? null; }
+  #take(): void { this.auto = false; this.#from = null; this.#stretch.end(); this.#let = this.#guest?.holds?.() ?? null; }
   /** The window of prices for this frame. */
   #setPrices(bars: Bars): void {
-    if (this.led) { this.#stretch.end(); return; } const v = this.view; ({ p0: v.p0, p1: v.p1 } = this.prices); if (this.auto) this.#fitPrices(bars);
+    if (this.led) { this.#stretch.end(); return; } const v = this.view; ({ p0: v.p0, p1: v.p1 } = this.prices); if (this.auto) this.#fitPrices(bars); else this.#from = null;
     const asked = this.#guest?.holds?.() ?? null; if (this.auto || asked !== this.#let) this.#let = null; if (asked === null && !this.#stretch.rest) return;
     const to = this.#stretch.to({ p0: v.p0, p1: v.p1 }, this.#let === null ? asked : null, v.scale, this.plotH, performance.now(), reducedMotion() || document.hidden, this.#guest?.clear); v.p0 = to.p0; v.p1 = to.p1; if (to.moving) this.invalidate();
   }
@@ -523,12 +556,16 @@ export class MacroChart {
     if (asked !== null) { const { up, down } = roomFor(this.prices, asked, this.view.scale, this.plotH, this.#guest?.clear); if (up || down) this.invalidate(); }
   }
 
-  /** The prices that hold the candles in view, with room for the legend above them and for Replay's bar under the lowest one and its label. */
   #fitPrices(bars: Bars): void {
+    const v = this.view, to = this.#fitOf(bars), from = this.#from; if (!to) return; const at = from ? gently(from.clock(performance.now())) : 1; if (at >= 1) this.#from = null; else this.invalidate();
+    ({ p0: v.p0, p1: v.p1 } = from && at < 1 ? between(from.prices, to, 1 - at, v.scale) : to);
+  }
+  /** The prices that hold the candles in view, with room for the legend above them and for Replay's bar under the lowest one and its label. */
+  #fitOf(bars: Bars): Fit | null {
     const v = this.view; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
-    const more = this.#guest?.reach?.(v.t0, v.t1); if (more) { lo = Math.min(lo, more.lo); hi = Math.max(hi, more.hi); } if (!(hi > 0) || !(lo > 0)) return;
-    const foot = clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3), fit = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), foot), beside = more?.free ? withRoom(lo, Math.max(hi, more.free), v.scale, 0.07, foot) : fit, { p0, p1 } = beside.p1 > fit.p1 ? beside : fit; v.p0 = p0; v.p1 = p1;
+    const more = this.#guest?.reach?.(v.t0, v.t1); if (more) { lo = Math.min(lo, more.lo); hi = Math.max(hi, more.hi); } if (!(hi > 0) || !(lo > 0)) return null;
+    const foot = clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3), fit = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), foot), beside = more?.free ? withRoom(lo, Math.max(hi, more.free), v.scale, 0.07, foot) : fit; return { ...(beside.p1 > fit.p1 ? beside : fit), lo, hi };
   }
 
   /** Every day's close, none left out: a ring on a day has to lie on the line. */
@@ -1168,16 +1205,15 @@ export class MacroChart {
     over.addEventListener('pointercancel', e => end(e, true));
     over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
     over.addEventListener('wheel', e => {
-      e.preventDefault(); this.#stop(); const { x, y } = this.#at(e), region = this.regionAt(x, y), unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 200 : 1, dy = clamp(e.deltaY * unit, -240, 240), dx = clamp(e.deltaX * unit, -240, 240);
-      if (Math.abs(dx) > Math.abs(dy) && !e.shiftKey) v.pan(-dx, 0, this.plotW, this.plotH);
-      else if (region === 'axis' || e.shiftKey) this.#zoomPrices(Math.exp((dy || dx) * 0.0016), clamp(y, 0, this.plotH));
-      else v.zoomTime(this.#allowed(Math.exp(dy * 0.0016)), clamp(x, 0, this.plotW), this.plotW);
-      this.#hold(); this.#changedView();
+      e.preventDefault(); const { x, y } = this.#at(e), region = this.regionAt(x, y);
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.shiftKey) { this.#stop(); v.pan(-clamp(e.deltaX * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 200 : 1), -240, 240), 0, this.plotW, this.plotH); this.#hold(); this.#changedView(); return; }
+      // With Shift some browsers turn the wheel sideways. The coins' column beside the plot has the prices' scale, as the profile beside the live map has.
+      const by = Math.log(wheelFactor(e.deltaY || e.deltaX, e.deltaMode, this.plotH)); if (by) this.#wheel(by, this.led ? ['time'] : wheelAxes(region === 'plot' ? 'plot' : region === 'axis' || region === 'ladder' ? 'scale' : 'time', e.shiftKey), x, y, region);
     }, { passive: false });
     over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (this.edgeAt(x, y) >= 0 && !this.tools?.cursor()) return;
       // A line that was pulled goes back, by itself, by its tag, or by what it left in its place.
       const mine = region === 'axis' ? this.tagAt(y) : region === 'plot' && !this.tools?.cursor() ? this.lineUnder(x, y) : null; if (mine && (mine.ghost || mine.by !== mine.home)) { this.onHome(mine.id); return; }
-      if (region === 'axis') { this.auto = true; this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
+      if (region === 'axis') { this.#follow(260); this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
     over.addEventListener('contextmenu', e => { if (this.#aim || right) { e.preventDefault(); return; } const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
   }
   /** The colour of a rising or a falling candle's body, as the chart draws it. */

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MacroView, Stretch, roomFor, dragZoom, priceTicks, priceZoom, steadyPrice, withRoom, zoomPress } from '../src/app/macro/scale.ts';
+import { MacroView, Stretch, between, nearly, roomFor, dragZoom, priceTicks, priceZoom, steadyPrice, turnPrices, withRoom, zoomPress, type Fit } from '../src/app/macro/scale.ts';
 import { FOOT_H, stripHeights } from '../src/app/macro/chart.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
@@ -44,6 +44,41 @@ test('room above and below is the share asked for on either scale', () => {
   const g = withRoom(10, 1000, 'log', 0.1, 0.2); near(Math.log(1000 / g.p0) / Math.log(g.p1 / g.p0), 0.9); near(Math.log(10 / g.p0) / Math.log(g.p1 / g.p0), 0.2);
   const f = withRoom(100, 200, 'linear', 0.1, 0.1); near((200 - f.p0) / (f.p1 - f.p0), 0.9);
   assert.ok(withRoom(5, 5, 'log').p1 > 5, 'a price that never moved still has a window');
+});
+
+/** What candles from `lo` to `hi` ask for on a log scale: as much again of their own height, three quarters of it over them. */
+const fitted = (lo: number, hi: number): Fit => { const tall = Math.log(hi / lo); return { lo, hi, p0: lo * Math.exp(-0.25 * tall), p1: hi * Math.exp(0.75 * tall) }; };
+const height = (q: { p0: number; p1: number }): number => Math.log(q.p1 / q.p0), wheel = (v: MacroView, turned: number, still: number, was: Fit | null, fit: Fit | null = was, by = turned): void => { turnPrices(v, { by, turned, still, height: 400, was, fit, top: 126_000 }); };
+const onto = (v: MacroView, q: { p0: number; p1: number }): void => { v.p0 = q.p0; v.p1 = q.p1; };
+
+test('in, a turn of the wheel zooms the prices by the days’ own factor about the price held still; back out, it is the window the candles ask for again', () => {
+  // Pressed in the middle of it, where the candles stay in sight by themselves.
+  const v = view('log'), fit = fitted(8, 12), still = 10; onto(v, fit); const y = v.yOf(still, 400), full = height(fit); wheel(v, 0.9, still, fit); near(height(v), full * 0.9); near(v.yOf(still, 400), y); wheel(v, 0.9, still, fit); near(height(v), full * 0.81); near(v.yOf(still, 400), y); assert.ok(!nearly(v, fit));
+  // Out, wherever the pointer is by then.
+  wheel(v, 1 / 0.9, 3, fit); near(height(v), full * 0.9); near(v.yOf(still, 400), y); wheel(v, 1 / 0.9, 40, fit); near(v.p0, fit.p0); near(v.p1, fit.p1); assert.ok(nearly(v, fit)); wheel(v, 1.3, 40, fit); near(v.p0, fit.p0); near(v.p1, fit.p1);
+  // On equal steps the same, and without a candle in view by the wheel alone.
+  const l = view('linear'), of: Fit = { lo: 40, hi: 60, p0: 30, p1: 80 }; onto(l, of); wheel(l, 0.8, 50, of); near(l.p1 - l.p0, 40); near(l.yOf(50, 400), 240); wheel(l, 1.25, 50, of); near(l.p0, 30); near(l.p1, 80); onto(v, { p0: 1, p1: 100 }); wheel(v, 0.5, 10, null); near(v.p0, 10 ** 0.5); near(v.p1, 10 ** 1.5);
+});
+test('in, the candles in view are kept in sight for as long as they fit, and then it goes into the place pointed at, without a leap', () => {
+  // Pointed at the lowest candle, a third of the way down a window far taller below it than above.
+  const v = view('log'), fit = fitted(40, 126); onto(v, { p0: 1, p1: 300 }); let was = { p0: v.p0, p1: v.p1 }, lost = 0; for (let i = 0; i < 120; i++) {
+    wheel(v, 0.97, 41, fit); const fits = height(v) >= Math.log(126 / 40) / 0.92, all = v.p1 >= 126 && v.p0 <= 40; if (fits) assert.ok(all, `${i}: ${v.p0} to ${v.p1}`); else if (!all) lost++;
+    for (const [a, b] of [[was.p0, v.p0], [was.p1, v.p1]]) assert.ok(Math.abs(Math.log(b! / a!)) < 0.13 * Math.log(was.p1 / was.p0), `${i}: ${a} to ${b}`); assert.ok(v.p0 < 41 && v.p1 > 41, 'the candle pointed at is in sight'); was = { p0: v.p0, p1: v.p1 };
+  }
+  assert.ok(lost > 5); near(height(v), height(fit) / 3, 1e-6);
+  // Candles a hand had moved out of sight are not fetched back.
+  onto(v, { p0: 45, p1: 60 }); wheel(v, 0.9, 50, fit); near(v.yOf(50, 400), 400 * Math.log(60 / 50) / Math.log(60 / 45), 1e-9);
+});
+test('a window far too tall for them comes in up to twice as fast as the days, and out it waits for them; a handful of days is never three times as tall as the plot', () => {
+  const v = view('log'), few = fitted(8, 12); onto(v, { p0: 0.5, p1: 200 }); const full = height(v); wheel(v, 0.8, 10, few); near(height(v), full * 0.64); for (let i = 0; i < 20 && height(v) > 1.5 * height(few) + 1e-9; i++) wheel(v, 0.8, 10, few); near(height(v), 1.5 * height(few)); wheel(v, 0.8, 10, few); near(height(v), 1.2 * height(few));
+  const held = height(v); wheel(v, 1.2, 10, few); near(height(v), held); for (let i = 0; i < 60; i++) wheel(v, 0.8, 10, few); near(height(v), height(few) / 3);
+});
+test('out, the older and cheaper candles that come in are kept in sight, and where the days are at their end the wheel still brings the prices back', () => {
+  const v = view('log'), now = fitted(20, 90), older = fitted(0.05, 90); onto(v, { p0: 15, p1: 120 }); wheel(v, 1.1, 50, now, older); assert.ok(v.p0 <= 0.05 && v.p0 > 0.02 && v.p1 >= 90, `${v.p0} to ${v.p1}`);
+  // Some of those in view were out of sight: the ones that come in are not fetched.
+  onto(v, { p0: 40, p1: 80 }); wheel(v, 1.1, 50, now, older); near(height(v), 1.1 * Math.log(2)); for (let i = 0; i < 40; i++) wheel(v, 1.17, 50, older, older, 1); near(v.p0, older.p0); near(v.p1, older.p1);
+  // A window on its way from a hand's to the candles'.
+  assert.deepEqual(between({ p0: 1, p1: 100 }, { p0: 4, p1: 400 }, 0, 'log'), { p0: 4, p1: 400 }); const half = between({ p0: 1, p1: 100 }, { p0: 4, p1: 400 }, 0.5, 'log'); near(half.p0, 2); near(half.p1, 200); near(between({ p0: 1, p1: 100 }, { p0: 3, p1: 300 }, 0.5, 'linear').p1, 200);
 });
 
 test('a price asked for beyond the scale widens it by just what it needs, the other edge held, and the scale comes back to where it stood', () => {

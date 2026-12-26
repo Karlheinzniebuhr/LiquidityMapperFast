@@ -78,6 +78,42 @@ export function dragZoom(v: MacroView, z: ZoomPress, at: { x: number; y: number 
   if (z.held) { v.p0 = z.held.p0; v.p1 = z.held.p1; v.zoomPrice(priceZoom(v, Math.exp((at.y - z.held.y) * DRAG_ZOOM_K), top), Math.max(0, Math.min(h, v.yOf(z.still, h))), h); }
 }
 
+/** What the candles in view ask for: a window with room over and under them, and their own lowest and highest price. */
+export interface Fit extends Prices { readonly lo: number; readonly hi: number }
+/**
+ * How tall a turn of the wheel leaves the prices' window against the one the candles in view ask for: at most half as much again, so that they fill the plot,
+ * and at least a third, so that a handful of days is not three times as tall as it. How near its edges a candle is kept in sight (a share of the height), and
+ * how far the window moves for it at most, in heights for a zoom by e.
+ */
+const TALLEST = 1.5, SHORTEST = 1 / 3, EDGE = 0.04, SLIDES = 2;
+/**
+ * A turn of the wheel over the candles. In (`by` under 1), the prices are zoomed with the days, by the same factor and about the price held `still`, so that the
+ * picture keeps its shape, as on the live map (panes/heat-zoom.ts). That one has something at every price; here it is one line of candles with much room over
+ * and under it, so the window moves along to keep those in view in sight for as long as they fit in it, and comes in faster where it is far too tall for them.
+ * Out, it goes back to the window they ask for: its height by the same factor again, both its edges there at the same time, wherever it is, and older candles
+ * that come in, which at Bitcoin's first prices lie far below, are kept in sight. `turned`: the wheel's own factor, where the days may be at their end.
+ * `was` and `fit`: what the candles in view asked for before the days were zoomed, and ask for now.
+ */
+export function turnPrices(v: MacroView, q: { readonly by: number; readonly turned: number; readonly still: number; readonly height: number; readonly was: Fit | null; readonly fit: Fit | null; readonly top: number }): void {
+  const log = v.scale === 'log', s = (p: number): number => log ? Math.log(p) : p, { by, turned, fit, was } = q; if (!fit) { v.zoomPrice(priceZoom(v, by, q.top), clampTo(v.yOf(q.still, q.height), 0, q.height), q.height); return; }
+  let a = s(v.p0), b = s(v.p1); const tall = b - a, f0 = s(fit.p0), f1 = s(fit.p1), asked = f1 - f0, lo = s(fit.lo), hi = s(fit.hi), slides = SLIDES * Math.abs(Math.log(turned)) * tall, sight = was !== null && s(was.lo) >= a - 0.01 * tall && s(was.hi) <= b + 0.01 * tall;
+  if (turned <= 1) {
+    v.zoomPrice(priceZoom(v, Math.max(by ** 2, Math.min(by, TALLEST * asked / tall), Math.min(1, SHORTEST * asked / tall)), q.top), clampTo(v.yOf(q.still, q.height), 0, q.height), q.height); if (!sight) return; a = s(v.p0); b = s(v.p1);
+    const now = b - a, whole = now >= asked, room = EDGE * now; if (!whole && now < hi - lo + 2 * room) return; const move = clampTo(Math.max(0, (whole ? f1 : hi + room) - b) - Math.max(0, a - (whole ? f0 : lo - room)), -slides, slides); a += move; b += move;
+  } else {
+    const now = tall < asked ? Math.min(asked, tall * priceZoom(v, turned, q.top)) : tall, there = now >= asked ? 1 : 1 - (asked - now) / (asked - tall);
+    // Taller than they ask for it moves just as far as they need; shorter, its middle is on its way to theirs.
+    const middle = (a + b) / 2, to = tall >= asked ? middle + Math.max(0, f1 - b) - Math.max(0, a - f0) : middle + ((f0 + f1) / 2 - middle) * there, at = middle + clampTo(to - middle, -slides, slides); a = at - now / 2; b = at + now / 2;
+    if (sight) { a = Math.min(a, lo - EDGE * now); b = Math.max(b, hi + EDGE * now); }
+  }
+  v.p0 = log ? Math.exp(a) : a; v.p1 = log ? Math.exp(b) : b;
+}
+const clampTo = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/** Whether a window is so near the one the candles ask for that they may lead it again: as tall to a sixth, and with all of them in sight. */
+export function nearly(v: MacroView, fit: Fit): boolean { const s = v.scale === 'log' ? Math.log : (p: number): number => p, tall = s(v.p1) - s(v.p0), as = tall / (s(fit.p1) - s(fit.p0)); return as > 5 / 6 && as < 6 / 5 && fit.lo >= v.p0 && fit.hi <= v.p1; }
+/** A price on its way from `from` to `to`, of which the share `left` is still to go. */
+export const between = (from: Prices, to: Prices, left: number, scale: Scale): Prices => scale === 'log' ? { p0: to.p0 * (from.p0 / to.p0) ** left, p1: to.p1 * (from.p1 / to.p1) ** left } : { p0: to.p0 + (from.p0 - to.p0) * left, p1: to.p1 + (from.p1 - to.p1) * left };
+
 /** The prices of a window around `lo` to `hi` with room above and below (shares of the plot's height), on this scale. */
 export function withRoom(lo: number, hi: number, scale: Scale, above = 0.08, below = 0.08): { p0: number; p1: number } {
   if (!(hi > 0) || !(lo > 0)) return { p0: 1, p1: 2 };
