@@ -53,6 +53,8 @@
   overflow: visible;
 }
 .look-studio *, .look-studio *::before, .look-studio *::after { box-sizing: border-box; }
+/* The light of the swells that cross the window over a view without trades (glass/swell-light.ts), on this window's surface and under all that stands on it. */
+.look-studio > .ls-swell { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
 
 /* ---- Modal Header (44px desktop, 48px phone) ---- */
 .look-studio > .panel-head {

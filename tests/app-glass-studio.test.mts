@@ -25,6 +25,7 @@ import { stripePart } from '../src/app/inner/stripe/studio.ts';
 import { TAKE_MS, createStudioGlass, sheetOf, solidSheetOf } from '../src/app/studio-glass.ts';
 import { CREST, LIFE_MS, MAX_RINGS, PACE, START_GAP_MS, createSheetWaves, ringAt, type SheetWaves } from '../src/app/glass/sheet-waves.ts';
 import { feedOrder, feedTape, setOrderSink, sheetTakes } from '../src/app/glass/sheet-feed.ts';
+import { createSea, type SwellNow } from '../src/app/glass/swell.ts';
 import { STRIDE, type TapeRing } from '../src/app/tape/ring.ts';
 
 interface RecordingCtx {
@@ -696,6 +697,35 @@ test('the miniature\'s waves start at the price and at the flow rows\' ends, and
   }
 });
 
+test('over another view\'s picture no wave starts at a price it does not have: the swells that pass are laid on every glass, and the pointer keeps its rings', () => {
+  const h = installStudioHarness(false);
+  try {
+    const palettes = [PALETTES.nightfall!, PALETTES.daylight!], pass: SwellNow = { x: -300, y: 200, reach: 700, width: 120, amp: 0.6 };
+    for (const palette of palettes) {
+      const drawnAt = (now: number, swells: readonly SwellNow[] | null, touch = false): { arcs: Set<string>; lights: number } => {
+        const waves = createPreviewWaves(), rec = makeRecordingCtx(), arcs = new Set<string>();
+        let lights = 0;
+        Object.assign(rec.ctx, { arc: (x: number, y: number) => { arcs.add(`${Math.round(x)},${Math.round(y)}`); }, createRadialGradient: (x: number, y: number) => { if (x === pass.x && y === pass.y) lights++; return { addColorStop() {} }; } });
+        (waves.canvas as unknown as { getContext: () => unknown }).getContext = () => rec.ctx;
+        waves.resetClock(0);
+        if (touch) waves.hand.press(400, 20, now);
+        waves.draw({
+          now, width: 750, height: 450, dpr: 1, mapRect: { x: 0, y: 70, w: 750, h: 350 }, palette, swells, reducedMotion: false, flowEnds: [], glass: { ...GLASS_DEFAULTS },
+          rects: [{ x: 0, y: 0, w: 750, h: 70, kind: 'bar', radius: 0 }, { x: 200, y: 90, w: 480, h: 180, kind: 'panel', radius: 6 }],
+          chrome: resolveChrome(palette, resolveLook(palette, DEFAULT_LOOK), 'glass'),
+        });
+        return { arcs, lights };
+      };
+      for (let at = 300; at < 9_000; at += 420) assert.deepEqual([...drawnAt(at, [pass]).arcs], [], `${at} ms on`);
+      assert.ok(drawnAt(600, [pass]).lights >= 1 + 2 * 3, 'over the open chart, and inside and on the border of each glass');
+      assert.equal(drawnAt(600, []).lights, 0);
+      const own = [...drawnAt(600, [pass], true).arcs].map(at => at.split(',').map(Number));
+      assert.ok(own.length > 0 && own.every(([x, y]) => Math.abs(x! - 400) < 12 && y === 20), 'where the pointer is, and nowhere else');
+      assert.ok(drawnAt(600, null).arcs.size > 0, 'the live picture\'s waves go on starting at its price');
+    }
+  } finally { h.teardown(); }
+});
+
 test('the sheet behind the Studio: every glass keeps the page recognisable, each slider moves its own share one way', () => {
   const own = (kind: SurfaceGlass): GlassSettings => ({ kind, rim: null, calm: null, frost: null, split: null });
   for (const dark of [true, false]) {
@@ -801,6 +831,56 @@ test('the Studio sends its ring once, where it opens in glass: no change of glas
     sheet = open('glass');
     assert.deepEqual(asked, ['ring'], 'the next opening has its own');
     sheet.destroy();
+  } finally { setOrderSink(null); h.teardown(); }
+});
+
+test('over a view without trades the Studio sends no ring and takes no orders: the sea\'s swells cross the sheet, light the Studio\'s surface, and go out with it', () => {
+  const h = installStudioHarness(false);
+  try {
+    const satin: GlassSettings = { ...GLASS_DEFAULTS }, asked: string[] = [], sea = createSea(() => ({ w: 1280, h: 800 })), pass: SwellNow = { x: -200, y: 300, reach: 500, width: 100, amp: 0.6 };
+    let swells: ((now: readonly SwellNow[]) => void) | undefined, changed = (): void => {}, ready = true;
+    const makeWaves: typeof createSheetWaves = (_canvas, _colors, o): SheetWaves => {
+      assert.equal(o.sea, sea);
+      ({ swells, changed } = o);
+      return { get ready() { return ready; }, show: look => { asked.push(look ? 'show' : 'covered'); }, picture: () => {}, place: () => {}, destroy: () => { asked.push('destroy'); }, order: () => { asked.push('order'); }, ring: () => { asked.push('ring'); }, calm: () => { asked.push('calm'); } };
+    };
+    const open = (): { sheet: ReturnType<typeof createStudioGlass>; lit(): boolean } => {
+      const backdrop = document.createElement('div'), surface = document.createElement('canvas'), ops = (): string[] => h.ctxOf(surface as unknown as FakeElement)?.ops ?? [];
+      document.body.append(backdrop);
+      asked.length = 0;
+      const sheet = createStudioGlass(backdrop, { bg: '#101418', dark: true, bid: '#22cc88', ask: '#ee5566', studio: () => ({ x: 100, y: 100, w: 800, h: 600 }), makeWaves, sea, surface });
+      sheet.place(false); sheet.show('glass', satin);
+      // Lit: the last thing done to it was no clearing.
+      return { sheet, lit: () => ops().lastIndexOf('fillRect') > ops().lastIndexOf('clearRect') };
+    };
+    let { sheet, lit } = open();
+    assert.deepEqual(asked, ['show'], 'opened in glass: no ring of its own');
+    assert.equal(sheetTakes(), true, 'the page below draws no waves here either');
+    feedOrder(1, 1, 90_000, 50_000);
+    assert.equal(asked.includes('order'), false, 'an order of the live page, hidden below, does not cross it');
+    swells!([pass]);
+    assert.equal(lit(), true, 'the swell crosses the Studio itself');
+    swells!([]);
+    assert.equal(lit(), false, 'and has gone');
+    swells!([pass]);
+    sheet.show('solid', satin);
+    assert.ok(asked.includes('calm'));
+    sheet.show('glass', satin);
+    assert.equal(asked.includes('ring'), false);
+    swells!([pass]);
+    sheet.place(true);
+    assert.equal(asked.at(-1), 'covered', 'a Studio over the whole window has no sheet to cross');
+    assert.equal(lit(), false, 'and no light on it');
+    sheet.place(false);
+    swells!([pass]);
+    ready = false; changed();
+    assert.deepEqual([asked.at(-1), lit()], ['destroy', false], 'a computer that cannot keep up has neither');
+    sheet.destroy();
+    ready = true;
+    ({ sheet, lit } = open());
+    swells!([pass]);
+    sheet.destroy();
+    assert.deepEqual([asked.at(-1), lit(), sheetTakes()], ['destroy', false, false], 'closed: all of it is gone');
   } finally { setOrderSink(null); h.teardown(); }
 });
 
@@ -914,8 +994,8 @@ function plainView(barBottom = 0): { view: StudioView; asked: string[]; tell(): 
   return { view, asked, tell: () => told!, choose: on => { chosen = on; told!.changed(true); } };
 }
 /** The Studio opened over a page in the look it comes with: `other` is the view that shows there, null the page's own. */
-function studioOver(h: StudioHarness, other: StudioView | null): { store: Store; applied(): number; one(selector: string): FakeElement; all(selector: string): FakeElement[]; again(): void } {
-  const anchor = document.createElement('button'), store = new Store(Object.assign(initialState(), { theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK }, material: 'solid', glass: { ...GLASS_DEFAULTS } }));
+function studioOver(h: StudioHarness, other: StudioView | null, material: 'solid' | 'glass' = 'solid'): { store: Store; applied(): number; one(selector: string): FakeElement; all(selector: string): FakeElement[]; again(): void } {
+  const anchor = document.createElement('button'), store = new Store(Object.assign(initialState(), { theme: 'nightfall', themePicked: true, look: { ...DEFAULT_LOOK }, material, glass: { ...GLASS_DEFAULTS } }));
   let n = 0;
   document.body.append(anchor);
   const again = (): void => openLookStudio(anchor, store, { onApplied: () => { n++; }, onEditCustomTheme: () => {}, onCustomizeBar: () => {}, view: other });
@@ -982,6 +1062,41 @@ test('the other view\'s picture takes the place of the live one with the page\'s
     all('.ls-mode-seg button')[1]!.click();
     assert.equal(asked.filter(a => a.startsWith('focus')).at(-1), 'focus false');
   } finally { h.teardown(); }
+});
+
+test('over another view the swells cross the Studio\'s surface and its small picture, which is drawn only while one is on it; over its own nothing of them is there', () => {
+  const h = installStudioHarness(false), kept = Math.random;
+  try {
+    // From the left, straight at the middle, then a rest: see glass/swell.ts for the order in which the numbers are asked for.
+    const numbers = [0.5, 1, 0, 0, 0];
+    Math.random = () => numbers.shift() ?? 0.5;
+    [window.innerWidth, window.innerHeight] = [900, 600];
+    let clock = 1_000;
+    Object.assign(globalThis, { performance: { now: () => clock } });
+    const { view } = plainView(), { one, all } = studioOver(h, view, 'glass'), box = { left: 400, top: 150, width: 400, height: 300, right: 800, bottom: 450 };
+    view.mini.root.getBoundingClientRect = () => box as DOMRect;
+    assert.equal(one('.look-studio').children.at(-1), one('.ls-swell'), 'laid under all that stands on the window (studio.css)');
+    /** The frames in which the small picture's waves are drawn while `ms` go by, 60 a second. */
+    const drawnIn = (ms: number): number => {
+      const ops = (): number => h.ctxOf(one('.ls-mini-waves'))?.ops.length ?? 0;
+      let n = 0;
+      for (const end = clock + ms; clock < end;) { const was = ops(); clock += 1000 / 60; h.flushRaf(clock); if (ops() > was) n++; }
+      return n;
+    };
+    all('.ls-mode-seg button')[1]!.click(); all('.ls-mode-seg button')[0]!.click();
+    drawnIn(500);
+    assert.equal(drawnIn(3_000), 0, 'the swell has set out and is not there yet');
+    const passing = drawnIn(12_000);
+    assert.ok(passing > 150 && passing <= 300, `${passing} drawings: in the frames of the sheet behind, 25 a second at most`);
+    drawnIn(18_000);
+    assert.equal(drawnIn(2_000), 0, 'it has gone, and the next has not set out');
+    all('.ls-mode-seg button')[1]!.click();
+    assert.ok(drawnIn(1_000) >= 58, 'the live picture\'s orders never rest');
+  } finally { Math.random = kept; h.teardown(); }
+  const own = installStudioHarness(false);
+  try { assert.equal(studioOver(own, null, 'glass').all('.ls-swell').length, 0); } finally { own.teardown(); }
+  const css = fs.readFileSync('src/app/chrome/studio.css', 'utf8');
+  assert.match(css, /\.look-studio > \.ls-swell \{[^}]*z-index: -1;[^}]*pointer-events: none;/);
 });
 
 test('what is chosen in the other view\'s tab counts as a change of its own: Apply keeps it there and leaves the page\'s look unwritten', () => {

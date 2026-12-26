@@ -1,4 +1,5 @@
 import { built, startProgram, uniforms, type Building } from '../gl-build.ts';
+import { MAX_SWELLS, SHADE, TONE, beat, type Sea, type SwellNow } from './swell.ts';
 import { pulseFor } from './waves.ts';
 
 /**
@@ -20,6 +21,9 @@ import { pulseFor } from './waves.ts';
  * It draws only while a ring is under way or the picture behind changed, 30 times a second at most and over at most `MAX_PIXELS` whatever the screen
  * (long soft waves need no more), and it gives up for this opening on a computer that cannot keep up (`SLOW_FRAME_MS`): the calm sheet stays. With
  * reduced motion it is never made.
+ *
+ * Over a view without trades (the Macro view) it takes no orders and has no rings: the swells of a sea from beyond the window cross it instead (swell.ts),
+ * with a shader of their own (`SWELLS`), under the same limits, in fewer drawings (`beat`) and over fewer pixels.
  */
 export const MAX_RINGS = 4, START_GAP_MS = 6_000;
 /** A ring's pace (CSS px a second on a window 1080 high; a larger one is crossed in the same time), its life (ms) and its crest's half width (CSS px). */
@@ -27,14 +31,14 @@ export const PACE = 72, LIFE_MS = 18_000, CREST = 110;
 /** How long a ring takes to swell up, and how high it stands beside an order's own strength. */
 const RISE_MS = 2_400, HEIGHT = 0.5;
 /** Fluted's ribs have edges to keep; every other sheet is soft all over. */
-const RIB_PIXELS = 2.1e6, MAX_PIXELS = 1e6, FRAME_MS = 30;
+const RIB_PIXELS = 2.1e6, MAX_PIXELS = 1e6, SWELL_PIXELS = 6e5, FRAME_MS = 30;
 /** A frame longer than this for `SLOW_FOR_MS` on end, on average, is a computer that cannot keep up. */
 const SLOW_FRAME_MS = 42, SLOW_FOR_MS = 2_500;
 /** One rib of Fluted (CSS px), and how much wider than itself the slice is that each gathers. */
 export const RIB = 24, RIB_REACH = 2.4;
 
 /** What the waves need of the glass on trial, every share 0..1 (studio-glass.ts `sheetOf`). */
-export interface WaveLook { clear: boolean; picture: number; rim: number; split: number; inside: number; frost: number; ribs: boolean }
+export interface WaveLook { clear: boolean; picture: number; rim: number; split: number; inside: number; frost: number; ribs: boolean; /** Solid: nothing crosses it. */ still?: boolean }
 export interface WaveColors { dark: boolean; buy: readonly [number, number, number]; sell: readonly [number, number, number] }
 export interface Box { x: number; y: number; w: number; h: number }
 /** One ring: around a point (an order's), or around the Studio's box (`side` 2). */
@@ -51,8 +55,8 @@ export function ringAt(ring: Ring, now: number, height: number): { reach: number
 const VERT = `#version 300 es
 void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 
-// Premultiplied: the picture covers the sheet's tint (CSS, below) by its share; light is added over it.
-const FRAG = `#version 300 es
+// Premultiplied: the picture covers the sheet's tint (CSS, below) by its share; light is added over it. What both kinds of wave share:
+const OPENS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D page; uniform vec2 px, css; uniform bool dark, clearGlass, ribs; uniform vec4 look, studio; uniform float frost, unit; uniform vec3 buyC, sellC;
 uniform int n; uniform vec4 ring[${MAX_RINGS}]; uniform vec2 shape[${MAX_RINGS}]; // x, y, reach, side; amp, width
@@ -71,7 +75,15 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, px.y - gl_FragCoord.y) * css / px, q = p;
   if (ribs) { float i = floor(p.x / ${RIB}.0); q.x = (i + 0.5 + (p.x / ${RIB}.0 - i - 0.5) * ${RIB_REACH.toFixed(1)}) * ${RIB}.0; }
   float pic = look.x, rim = look.y, split = look.z, inside = look.w, soft = 7.0 / (1.0 + frost * 4.0), part = split * 0.16;
-  vec2 slope = vec2(0.0); vec3 crest = vec3(0.0), wash = vec3(0.0); float sum = 1e-4;
+`;
+const BENDS = `  // The picture through the bent glass.
+  vec2 bend = slope * 44.0 * unit; float k = split * 0.5;
+  vec3 back = vec3(texture(page, (q - bend * (1.0 + k)) / css).r, texture(page, (q - bend) / css).g, texture(page, (q - bend * (1.0 - k)) / css).b);
+  // Relief: the side of a wave towards the light (above, to the left) is lit, the other in shade.
+  float relief = dot(slope, normalize(vec2(-0.55, -0.85))) * 0.9; relief /= 1.0 + abs(relief);
+`;
+/** The rings of the live page's orders. */
+const RINGS = `${OPENS}  vec2 slope = vec2(0.0); vec3 crest = vec3(0.0), wash = vec3(0.0); float sum = 1e-4;
   for (int i = 0; i < ${MAX_RINGS}; i++) {
     if (i >= n) break;
     vec4 r = ring[i]; vec2 s = shape[i], v = r.w > 1.5 ? max(q - studio.xy - studio.zw, vec2(0.0)) - max(studio.xy - q, vec2(0.0)) : q - r.xy;
@@ -84,12 +96,7 @@ void main() {
     crest += l * mix(vec3(1.0), c, 0.72); wash += c * l.g; sum += l.g;
   }
   vec3 tint = wash / sum; crest = vec3(1.0) - exp(-crest * 1.1);
-  // The picture through the bent glass.
-  vec2 bend = slope * 44.0 * unit; float k = split * 0.5;
-  vec3 back = vec3(texture(page, (q - bend * (1.0 + k)) / css).r, texture(page, (q - bend) / css).g, texture(page, (q - bend * (1.0 - k)) / css).b);
-  // Relief: the side of a wave towards the light (above, to the left) is lit, the other in shade.
-  float relief = dot(slope, normalize(vec2(-0.55, -0.85))) * 0.9; relief /= 1.0 + abs(relief);
-  float amount = (0.45 + 0.55 * inside) * (clearGlass ? 0.5 : 1.0), lit = min(1.0, sum);
+${BENDS}  float amount = (0.45 + 0.55 * inside) * (clearGlass ? 0.5 : 1.0), lit = min(1.0, sum);
   // Where a ring meets the window's border or passes the Studio's, the border takes its light.
   vec2 e = min(p, css - p), o = max(max(studio.xy - p, p - studio.xy - studio.zw), vec2(0.0));
   float border = (exp(-min(e.x, e.y) / 4.0) + 0.6 * exp(-length(o) / 9.0)) * lit * rim;
@@ -106,12 +113,44 @@ void main() {
     color = vec4(base.rgb * (1.0 - a) + dye * a, base.a * (1.0 - a) + a);
   }
 }`;
+const vec = (c: readonly number[]): string => `vec3(${c.map(v => v.toFixed(3)).join(', ')})`;
+/**
+ * The swells of a view without trades: one light, no side (swell.ts). On a dark page a wave lights up the page's own colours as it goes over them, under a
+ * thin cool veil; Clear pictures no page, so there the veil is all there is. On a light page nothing is brighter than the page: its crest is left clear
+ * between two soft shades (swell-light.ts `shadeAt`).
+ */
+const SWELLS = `${OPENS}  vec2 slope = vec2(0.0); vec3 crest = vec3(0.0); float shade = 0.0;
+  part *= 0.7;
+  for (int i = 0; i < ${MAX_SWELLS}; i++) {
+    if (i >= n) break;
+    vec2 s = shape[i], v = q - ring[i].xy; float d = length(v), x = (d - ring[i].z) / s.y;
+    if (x > 5.0 || x < -9.0) continue;
+    vec3 l = vec3(line(x - part, soft), line(x, soft), line(x + part, soft));
+    slope += v / max(d, 1.0) * tilt(x) * s.x; crest += l * s.x;
+    if (!dark) shade += s.x * exp((x > -0.6 ? -0.3 : -0.1) * (x + 0.6) * (x + 0.6)) * (1.0 - min(1.0, l.g));
+  }
+${BENDS}  float amount = 0.45 + 0.55 * inside, turn = clearGlass ? 0.5 * amount : amount, up = max(relief, 0.0) * turn, down = max(-relief, 0.0) * turn;
+  vec3 rise = vec3(1.0) - exp(-crest * 1.1);
+  if (dark) {
+    // Where it meets the window's border or passes the Studio's, the border takes its light.
+    vec2 e = min(p, css - p), o = max(max(studio.xy - p, p - studio.xy - studio.zw), vec2(0.0));
+    float border = (exp(-min(e.x, e.y) / 4.0) + 0.6 * exp(-length(o) / 9.0)) * min(1.0, crest.g) * rim;
+    vec3 light = rise * mix(vec3(1.0), ${vec(TONE)}, 0.85) * amount * 0.36 + mix(${vec(TONE)}, vec3(1.0), 0.35) * border * 0.8;
+    color = vec4(back * pic * (1.0 + up * 0.8 - down * 0.5 + rise * 2.6) + light + vec3(0.72, 0.84, 1.0) * up * 0.09, min(1.0, pic + down * 0.22 * (1.0 - pic)));
+  } else {
+    float a = min(0.95, shade * 0.36); vec3 w = min(vec3(1.0), crest * (clearGlass ? 0.4 : 0.6));
+    vec4 base = vec4(back * pic * (1.0 - down * 0.22) + vec3(up * 0.22 * (1.0 - pic)), min(1.0, pic + (up * 0.22 + down * 0.16) * (1.0 - pic)));
+    base = vec4(base.rgb * (1.0 - a) + ${vec(SHADE)} * a, base.a * (1.0 - a) + a);
+    color = vec4(base.rgb * (1.0 - w) + w, base.a * (1.0 - w.g) + w.g);
+  }
+}`;
 const NAMES = ['page', 'px', 'css', 'dark', 'clearGlass', 'ribs', 'look', 'studio', 'frost', 'unit', 'buyC', 'sellC', 'n', 'ring', 'shape'] as const;
 
 export interface SheetWaves {
   /** Whether it draws (its program is built and nothing failed): the calm picture gives way to it. */
   readonly ready: boolean;
-  show(look: WaveLook): void;
+  /** The glass on trial; null: the Studio covers the window, so nothing is drawn. */
+  show(look: WaveLook | null): void;
   /** A new soft picture of the page. */
   picture(source: HTMLCanvasElement): void;
   /** The window or the Studio's place changed. */
@@ -120,41 +159,44 @@ export interface SheetWaves {
   order(x: number, y: number, usd: number, min: number, side: 0 | 1): void;
   /** One ring from the Studio's border. */
   ring(amp: number): void;
-  /** Every ring under way or waiting is gone at once (Solid). */
+  /** Every ring and swell under way or waiting is gone at once (Solid). */
   calm(): void;
   destroy(): void;
 }
 
 /**
  * Waves drawn into `canvas`, or null where the card cannot. `studio` is the Studio's box now; `gain` the person's Strength (waves.ts
- * `strengthGain`); `changed` is called once it can draw, and again if it has to give up.
+ * `strengthGain`); `changed` is called once it can draw, and again if it has to give up. With a `sea` its swells cross the sheet and no orders do;
+ * `swells` is told them as they are drawn, at the person's Strength, so that the Studio's own surface shows the same.
  */
-export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, o: { studio: () => Box; gain: () => number; changed: () => void }): SheetWaves | null {
+export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, o: { studio: () => Box; gain: () => number; changed: () => void; sea?: Sea; swells?: (now: readonly SwellNow[]) => void }): SheetWaves | null {
   const got = typeof canvas.getContext === 'function' ? canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false }) as WebGL2RenderingContext | null : null;
   if (!got || typeof got.createProgram !== 'function') return null;
   const gl: WebGL2RenderingContext = got;
   let building: Building, page: WebGLTexture | null;
-  try { building = startProgram(gl, VERT, FRAG); page = gl.createTexture(); } catch { return null; }
+  try { building = startProgram(gl, VERT, o.sea ? SWELLS : RINGS); page = gl.createTexture(); } catch { return null; }
   let loc: Map<string, WebGLUniformLocation | null> | null = null, look: WaveLook | null = null, source: HTMLCanvasElement | null = null;
   let fresh = false, dirty = true, off = false, raf = 0, W = 0, H = 0, most = 0;
   let rings: Ring[] = [], next: Ring | null = null, startedAt = -Infinity, last = 0, seen = 0, mean = 0, slowSince = 0;
+  let rolled = false, rest: ReturnType<typeof setTimeout> | null = null;
   const places = new Float32Array(MAX_RINGS * 4), shapes = new Float32Array(MAX_RINGS * 2);
   gl.bindTexture(gl.TEXTURE_2D, page);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
 
+  const stand = (): void => { if (raf) { cancelAnimationFrame(raf); raf = 0; } if (rest !== null) { clearTimeout(rest); rest = null; } };
   const giveUp = (why: unknown): void => {
     if (off) return;
     off = true;
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    stand();
     console.info('Design Studio: the waves behind it stopped.', why);
     o.changed();
   };
   const wake = (): void => { if (!raf && !off && !document.hidden) raf = requestAnimationFrame(frame); };
   const add = (ring: Ring): void => { rings.push(ring); if (rings.length > MAX_RINGS) rings.shift(); };
-  const draw = (now: number): void => {
+  const draw = (now: number, swells: readonly SwellNow[]): void => {
     const u = (n: string): WebGLUniformLocation | null => loc!.get(n) ?? null, s = look!, box = o.studio(), gain = o.gain();
-    const w = window.innerWidth, h = window.innerHeight, pixels = s.ribs ? RIB_PIXELS : MAX_PIXELS;
+    const w = window.innerWidth, h = window.innerHeight, pixels = s.ribs ? RIB_PIXELS : o.sea ? SWELL_PIXELS : MAX_PIXELS;
     if (w !== W || h !== H || pixels !== most) {
       W = w; H = h; most = pixels;
       const k = Math.min(1, Math.sqrt(pixels / Math.max(1, w * h)));
@@ -166,13 +208,16 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       const at = ringAt(r, now, H);
       places.set([r.x, r.y, at.reach, r.side], i * 4); shapes.set([r.side === 2 ? at.amp : Math.min(1.5, at.amp * gain * 1.33), at.width], i * 2);
     });
+    const lit = swells.map(r => ({ ...r, amp: Math.min(1.5, r.amp * gain * 1.33) }));
+    lit.forEach((r, i) => { places.set([r.x, r.y, r.reach, 0], i * 4); shapes.set([r.amp, r.width], i * 2); });
     gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(building.program);
     gl.uniform1i(u('page'), 0); gl.uniform2f(u('px'), canvas.width, canvas.height); gl.uniform2f(u('css'), W, H); gl.uniform1f(u('unit'), Math.max(1, H / 1080));
     gl.uniform1i(u('dark'), colors.dark ? 1 : 0); gl.uniform1i(u('clearGlass'), s.clear ? 1 : 0); gl.uniform1i(u('ribs'), s.ribs ? 1 : 0);
     gl.uniform4f(u('look'), source ? s.picture : 0, s.rim, s.split, s.inside); gl.uniform1f(u('frost'), s.frost);
     gl.uniform4f(u('studio'), box.x, box.y, box.w, box.h); gl.uniform3fv(u('buyC'), colors.buy); gl.uniform3fv(u('sellC'), colors.sell);
-    gl.uniform1i(u('n'), rings.length); gl.uniform4fv(u('ring'), places); gl.uniform2fv(u('shape'), shapes);
+    gl.uniform1i(u('n'), o.sea ? lit.length : rings.length); gl.uniform4fv(u('ring'), places); gl.uniform2fv(u('shape'), shapes);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (o.sea) o.swells?.(lit);
     dirty = false;
   };
   const isReady = (): boolean => {
@@ -196,7 +241,7 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
     raf = 0;
     if (off) return;
     const pace = !loc || keepsUp(at);
-    if (pace && last && at > last && at - last < FRAME_MS) { wake(); return; }
+    if (pace && last && at > last && (o.sea ? beat(at) === beat(last) : at - last < FRAME_MS)) { wake(); return; }
     try {
       if (gl.isContextLost()) { giveUp(new Error('context lost')); return; }
       if (!isReady()) { if (!off) wake(); return; }
@@ -206,13 +251,16 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       if (next && now - next.at > START_GAP_MS * 2) next = null;
       if (next && now - startedAt > START_GAP_MS) { add({ ...next, at: now }); startedAt = now; next = null; }
       rings = rings.filter(r => now - r.at < LIFE_MS);
-      // One more drawing once the last ring is gone, then only with a new picture.
-      if (rings.length || before || dirty || fresh) draw(now);
-      if (rings.length || next) { last = at; wake(); } else last = seen = 0;
+      const sea = look.still ? null : o.sea ?? null, swells = sea?.at(now) ?? [], rolls = swells.length > 0;
+      // One more drawing once the last ring or swell is gone, then only with a new picture.
+      if (rings.length || before || rolls || rolled || dirty || fresh) draw(now, swells);
+      rolled = rolls;
+      if (rings.length || next || rolls) { last = at; wake(); } else last = seen = 0;
+      if (sea && !rolls) rest ??= setTimeout(() => { rest = null; wake(); }, sea.wait(now));
     } catch (error) { giveUp(error); }
   }
   const onLost = (e: Event): void => { e.preventDefault(); giveUp(new Error('context lost')); };
-  const onVisible = (): void => { last = seen = 0; if (!document.hidden) { dirty = true; wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+  const onVisible = (): void => { last = seen = 0; if (!document.hidden) { dirty = true; wake(); } else stand(); };
   canvas.addEventListener('webglcontextlost', onLost);
   document.addEventListener('visibilitychange', onVisible);
 
@@ -231,10 +279,10 @@ export function createSheetWaves(canvas: HTMLCanvasElement, colors: WaveColors, 
       if (off) return;
       add({ x: 0, y: 0, amp, side: 2, at: performance.now() }); wake();
     },
-    calm() { rings = []; next = null; dirty = true; wake(); },
+    calm() { rings = []; next = null; o.sea?.still(); dirty = true; wake(); },
     destroy() {
       off = true;
-      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      stand();
       canvas.removeEventListener('webglcontextlost', onLost);
       document.removeEventListener('visibilitychange', onVisible);
       gl.getExtension('WEBGL_lose_context')?.loseContext();

@@ -7,6 +7,9 @@
  * with `lightOf('panel', ...)` (rim gain and shoulder roll-off, interior cap, clear vs matte ring/ghost/split,
  * blurred map-canvas frost with contrast guard, smoked tint darkening, and fluted cylindrical reeds).
  *
+ * The waves are the live page's: orders at the price and at the flow rows' ends. Another view's small picture has no trades to start them from, so what
+ * passes over it are the swells that cross the whole window (`swells`; glass/swell.ts), and its glass catches their light as it goes by.
+ *
  * Runs strictly while `Waves = Glass` is active in the miniature; `Waves = Solid` clears and hides the layer
  * with zero per-frame work. Frost blur and fluted reed patterns cache across frames and only rebuild on theme/size change.
  */
@@ -15,6 +18,8 @@ import { mixHex, rgb, type Palette } from './theme.ts';
 import type { ResolvedChrome } from './chrome-profile.ts';
 import { HAND_SPEED, HandRings } from './glass/hand.ts';
 import { GLASS_DEFAULTS, lightOf, readGlass, textLimit, type GlassSettings, type SurfaceLight } from './glass/surface.ts';
+import { laySwells, type SwellLight } from './glass/swell-light.ts';
+import type { SwellNow } from './glass/swell.ts';
 import { previewPricePoint } from './look-preview-map.ts';
 import type { MiniScene } from './look-scene.ts';
 
@@ -46,6 +51,8 @@ export interface PreviewWavesFrameInput {
   readonly reducedMotion: boolean;
   /** The flow rows' ends, by venue and by size. Waves start there and at the price, as on the page. */
   readonly flowEnds?: readonly PreviewWaveSource[];
+  /** Over another view's picture: the swells that pass, in its own px, in the place of every order's wave. */
+  readonly swells?: readonly SwellNow[] | null;
   /** What the miniature's map shows (the sample when left out): the price waves start at its price. */
   scene?: MiniScene;
   /** Active pop-up glass settings (`glass/surface.ts`); defaults to `GLASS_DEFAULTS` when omitted. */
@@ -101,6 +108,8 @@ const FLOW_STRENGTH = 0.8;
 const FLOW_STRIDE = 11;
 /** How much of a ring's height the miniature draws for the fine wake, which it has no water for. */
 const WAKE_SHARE = 0.35;
+/** How much of a swell's light shows over the open chart, how much inside a glass (of its own `cap`) and on its border (of its `rimGain`). */
+const SWELL_OPEN = 0.4, SWELL_INSIDE = 3, SWELL_RIM = 3;
 
 /**
  * Resolve the exact optical parameters (`SurfaceLight`) the miniature uses for one piece of glass:
@@ -397,7 +406,8 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
     const ends = input.flowEnds ?? [];
     const latestIdx = Math.floor(elapsed / WAVE_PERIOD_MS);
     const waves: ActiveWave[] = [];
-    for (let k = Math.max(0, latestIdx - 4); k <= latestIdx; k++) {
+    const swells = input.swells ?? null;
+    if (!swells) for (let k = Math.max(0, latestIdx - 4); k <= latestIdx; k++) {
       const age = elapsed - k * WAVE_PERIOD_MS;
       if (age <= 0 || age > WAVE_LIFE_MS) continue;
       const n = k >> 1, end = k % 2 === 1 && ends.length > 0 ? ends[(n * FLOW_STRIDE) % ends.length]! : null;
@@ -485,6 +495,7 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
         }
       }
     }
+    if (swells) laySwells(ctx, swells, { kind: dark ? 'glow' : 'shade', soft: 3, split: 0.1, gain: SWELL_OPEN }, 0, 0, width, height);
     ctx.restore();
 
     // ---- Pass 2: Glass Plates, Blurred Frost, Fluted Reeds, Interior Calm & Edge-Lit Rims (`FRAG` equivalent) ----
@@ -714,6 +725,24 @@ export function createPreviewWaves(existingCanvas?: HTMLCanvasElement): PreviewW
               }
             }
           }
+        }
+        ctx.restore();
+      }
+
+      // A swell passing below it: a soft light inside, sharper where the glass is clear, and more of it gathered on the border, its colours parting there.
+      if (swells?.length) {
+        const kind: SwellLight = dark ? 'glow' : 'wash', sharp = rect.kind === 'bar' || light.insideRing > 0.5;
+        ctx.save();
+        ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over';
+        laySwells(ctx, swells, { kind, soft: sharp ? 7 : 3, split: sharp ? 0.16 : 0.05, gain: light.cap * SWELL_INSIDE }, rect.x, rect.y, rect.w, rect.h);
+        if (light.rimGain > 1e-4 && typeof ctx.clip === 'function') for (const [wide, share] of [[3, 0.45], [1.25, 1]] as const) {
+          ctx.save();
+          ctx.beginPath();
+          traceRounded(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius);
+          traceRounded(ctx, rect.x + wide, rect.y + wide, rect.w - 2 * wide, rect.h - 2 * wide, Math.max(0, rect.radius - wide));
+          ctx.clip('evenodd');
+          laySwells(ctx, swells, { kind, soft: 3, split: light.rimSplit * 5.3, gain: light.rimGain * SWELL_RIM * share }, rect.x, rect.y, rect.w, rect.h);
+          ctx.restore();
         }
         ctx.restore();
       }

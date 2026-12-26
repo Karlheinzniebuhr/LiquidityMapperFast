@@ -4,6 +4,8 @@ import { GLASS_DEFAULTS, lightOf, tuned, type GlassSettings } from './glass/surf
 import type { SurfaceMaterial } from './chrome-profile.ts';
 import { setOrderSink } from './glass/sheet-feed.ts';
 import { RIB, RIB_REACH, createSheetWaves, type Box, type SheetWaves } from './glass/sheet-waves.ts';
+import type { Sea } from './glass/swell.ts';
+import { swellSurface } from './glass/swell-light.ts';
 import { strengthGain } from './glass/waves.ts';
 import { rgb } from './theme.ts';
 
@@ -21,8 +23,9 @@ import { rgb } from './theme.ts';
  * eighth of its size, `TAKE_MS` apart, softened there by halving and doubling, and each one is laid over the last at `BLEND`, so the picture drifts and
  * never blinks. Tint, ribs and the light on the window's border are CSS over it: a slider moved takes no new picture.
  *
- * Over the picture run the market's waves (glass/sheet-waves.ts), which bend it. Where they cannot (reduced motion, no WebGL2, a computer that
- * falls behind) the picture alone is shown, as calm as it was made first.
+ * Over the picture run the market's waves (glass/sheet-waves.ts), which bend it; over a view without trades the swells of a sea instead (glass/swell.ts),
+ * whose light the Studio's own surface shows too. Where they cannot (reduced motion, no WebGL2, a computer that falls behind) the picture alone is shown,
+ * as calm as it was made first.
  */
 export const TAKE_MS = 250, BLEND = 0.35;
 /** On a slow computer the pictures come further apart: one never takes more than this share of the page's time. */
@@ -112,20 +115,26 @@ function sized(l: Layer, w: number, h: number): boolean {
 }
 
 /** The page the sheet lies over: its background, polarity and the sides' colours; where the Studio is, and the person's Strength (0 to 100). */
-export interface SheetPage { bg: string; dark: boolean; bid: string; ask: string; studio?: () => Box; strength?: () => number; /** Tests only: what makes the waves. */ makeWaves?: typeof createSheetWaves }
+export interface SheetPage {
+  bg: string; dark: boolean; bid: string; ask: string; studio?: () => Box; strength?: () => number;
+  /** A view without trades: its swells cross the sheet in the orders' place, and light `surface`, the canvas on the Studio's own (`most`: swell-light.ts `mostUnder`). */
+  sea?: Sea; surface?: HTMLCanvasElement; most?: number;
+  /** Tests only: what makes the waves. */ makeWaves?: typeof createSheetWaves;
+}
 
 /** Dress `backdrop` (the Studio's dim) in the glass on trial. */
 export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): StudioGlass {
-  const canvas = el('canvas', { class: 'sg-picture', ariaHidden: 'true' }), sea = el('canvas', { class: 'sg-waves', ariaHidden: 'true' });
+  const canvas = el('canvas', { class: 'sg-picture', ariaHidden: 'true' }), waveCanvas = el('canvas', { class: 'sg-waves', ariaHidden: 'true' });
   const ribs = el('div', { class: 'sg-ribs', ariaHidden: 'true' }), light = el('div', { class: 'sg-light', ariaHidden: 'true' });
-  backdrop.append(canvas, sea, ribs, light);
+  backdrop.append(canvas, waveCanvas, ribs, light);
   const out = layer(canvas), sharp = layer(), half = layer(), quarter = layer(), soft = layer();
   /** Without a 2D canvas the page is not pictured: the glass is its tint and its light over the plain dim. */
   let works = out !== null && sharp !== null && half !== null && quarter !== null && soft !== null;
   const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const surface = page.sea && page.surface ? swellSurface(page.surface, page.dark, page.most) : null;
   let waves: SheetWaves | null = null, tried = false;
-  /** The Studio's own ring is due: once, where it opens in glass. No later change of glass, nor a return from Solid, sends another (Karl, 2026-12-24). */
-  let greet = true;
+  /** The Studio's own ring is due: once, where it opens in glass. No later change of glass, nor a return from Solid, sends another (2026-12-24). A sea has none: its light comes from beyond the window alone. */
+  let greet = !page.sea;
   let look: SheetLook | null = null, narrow = false, blocks: Block[] | null = null, fresh = true, timer: ReturnType<typeof setTimeout> | null = null, closed = false;
 
   const wanted = (): boolean => works && !closed && !narrow && !document.hidden && look !== null && look.picture > 0.001;
@@ -194,28 +203,29 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
   document.addEventListener('visibilitychange', onVisible);
 
   /** The waves over the picture: made with the first glass shown, once for this opening, and gone for good if they fail or motion is reduced. */
-  const drop = (): void => { setOrderSink(null); waves?.destroy(); waves = null; delete backdrop.dataset.waves; sea.remove(); };
+  const drop = (): void => { setOrderSink(null); waves?.destroy(); waves = null; surface?.clear(); delete backdrop.dataset.waves; waveCanvas.remove(); };
   const wave = (): void => {
     if (still?.matches) { if (waves) { drop(); run(false); } return; }
     // A Studio opened in Solid needs no waves until a glass is tried.
     if (!tried && !look?.still) {
       tried = true;
       let gone = false;
-      waves = (page.makeWaves ?? createSheetWaves)(sea, { dark: page.dark, buy: rgb(page.bid), sell: rgb(page.ask) }, {
+      waves = (page.makeWaves ?? createSheetWaves)(waveCanvas, { dark: page.dark, buy: rgb(page.bid), sell: rgb(page.ask) }, {
         studio: page.studio ?? (() => ({ x: 0, y: 0, w: 0, h: 0 })), gain: () => strengthGain(page.strength?.() ?? 50),
+        ...(page.sea ? { sea: page.sea, swells: now => { if (page.studio) surface?.show(now, page.studio()); } } : {}),
         changed: () => {
           if (waves?.ready) { backdrop.dataset.waves = '1'; return; }
           if (!gone) { gone = true; drop(); if (!closed) run(false); }
         },
       });
-      if (!waves) { sea.remove(); return; }
+      if (!waves) { waveCanvas.remove(); return; }
       if (!fresh) waves.picture(soft!.canvas);
       if (greet) waves.ring(0.8);
       greet = false;
     }
     if (!waves || !look) return;
-    // Solid still takes the orders, and drops them: the page's own glass would draw them unseen below the sheet.
-    setOrderSink(look.still ? () => {} : waves.order);
+    // Solid still takes the orders, and drops them: the page's own glass would draw them unseen below the sheet. So does a sheet with a sea of its own.
+    setOrderSink(look.still || page.sea ? () => {} : waves.order);
     if (look.still) waves.calm();
     waves.show(look);
   };
@@ -227,7 +237,7 @@ export function createStudioGlass(backdrop: HTMLElement, page: SheetPage): Studi
     const on = look !== null && !narrow, next = on ? JSON.stringify(look) : '';
     if (next === key) return;
     key = next;
-    if (!on) { delete backdrop.dataset.glass; setOrderSink(null); run(false); return; }
+    if (!on) { delete backdrop.dataset.glass; setOrderSink(null); if (page.sea) { waves?.show(null); surface?.clear(); } run(false); return; }
     const s = look!, set = (name: string, v: number): void => backdrop.style.setProperty(name, v.toFixed(3));
     // Clear keeps the page itself in sight; a card without 2D canvases keeps it too, rather than a flat wall.
     backdrop.dataset.glass = s.clear || !works ? 'clear' : 'matte';
