@@ -169,6 +169,7 @@ import { ServedBy, fileHost } from './served.ts';
 import { RunLocalButton } from './run-local/button.ts';
 import { ConnectAiButton } from './ai-connect/button.ts';
 import { AiMember } from './ai-connect/member.ts';
+import { lead, ledTo } from './away/lead.ts';
 import { StatusLed } from './status-led.ts';
 import { StatusLeads } from './status-leads.ts';
 
@@ -1111,6 +1112,7 @@ async function main(): Promise<void> {
 
   // What reaches a member while the page is closed (away/): its code comes with the first pass, and nobody else loads any of it. A press on such a message leads here.
   let awayBegun = false;
+  const showCompass = async (): Promise<boolean> => { await views.go('macro', undefined, false, true); if (views.now !== 'macro' || !views.page) return false; await views.page.openCompass(); return true; };
   const beginAway = (): void => {
     if (awayBegun || !plus().known) return; awayBegun = true;
     void lazy(() => import('./away/start.ts')).then(m => {
@@ -1118,10 +1120,12 @@ async function main(): Promise<void> {
       m.startAway({ notify, show: {
         // Argus is Bitcoin's: another coin's page opens again on that, and the address says what to go on with there.
         argus: async () => { if (currentCoin().coin !== BTC.coin) { history.replaceState(history.state, '', `${location.pathname}${location.search}#ring-argus`); switchCoin(BTC.coin); return true; } await views.go('live'); closePanel(); return toolbar.openInner('argus'); },
-        compass: async () => { await views.go('macro', undefined, false, true); if (views.now !== 'macro' || !views.page) return false; await views.page.openCompass(); return true; },
+        compass: showCompass,
       } });
     });
   };
+  // The Compass is everybody's: a message of its leads there in a browser without a membership too, like the one inside Telegram.
+  if (!plus().known && ledTo('compass')) void lead(showCompass);
   if (plusTiers()) { plus().subscribe(beginAway); beginAway(); }
 
   // An address like #guide/mirror opens the guide there.
