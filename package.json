@@ -42,7 +42,7 @@
     "i18n:guide": "npm run build:tools && node build/tools/scripts/i18n-guide.mjs"
   },
   "dependencies": {
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "ws": "^8.22.1"
   },
   "devDependencies": {
