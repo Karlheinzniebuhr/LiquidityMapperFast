@@ -102,8 +102,8 @@ export class AheadView implements ChartGuest {
   /** Escape: the price supposed goes, or what followed the earlier times. */
   letGo(): boolean { if (!this.#kept) return this.followed?.letGo() ?? false; this.#kept = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); return true; }
 
-  heed(q: Pointer | null): void {
-    this.#follow(q); const mark = q?.region === 'plot' && !this.#grip ? this.#markAt(q.x, q.y, q.touch) : -1; if (q && mark !== this.#lit) this.#tapped = false; if (!this.#tapped) this.#lit = mark; this.horizon?.heed(q, this.to); this.followed?.heed(q);
+  heed(q: Pointer | null, moving = false): void {
+    this.#follow(q); const on = moving ? null : q, mark = on?.region === 'plot' && !this.#grip ? this.#markAt(on.x, on.y, on.touch) : -1; if (on && mark !== this.#lit) this.#tapped = false; if (!this.#tapped) this.#lit = mark; this.horizon?.heed(q, this.to); this.followed?.heed(on);
   }
   #follow(q: Pointer | null): void {
     // With a place kept, only a signal's row still shows its own, for as long as it is pointed at; the one pressed on shows what was kept until another is.

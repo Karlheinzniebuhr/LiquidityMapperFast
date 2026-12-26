@@ -8,7 +8,7 @@ import { PALETTES } from '../src/app/theme.ts';
 
 const N = 400, FROM = Date.UTC(2020, 0, 1), W = 360, H = 700, flat = (v: number): Float64Array => new Float64Array(N).fill(v), days: Days = { from: FROM, n: N, o: flat(100), h: flat(104), l: flat(97), c: flat(101), v: flat(1) };
 const strip = (id: string): ChartStrip => ({ id, name: id, color: '#888', data: flat(1), log: false, place: flat(0.5), marks: [], since: 0, say: String });
-type Hand = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, kind?: { id?: number; mouse?: boolean }) => void;
+type Hand = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave', x: number, y: number, kind?: { id?: number; mouse?: boolean }) => void;
 /** A phone's chart with two strips and room for a year to come, and a hand on it; the guest writes down what it is told. */
 async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { all: boolean }, touched: (what: unknown) => void) => void | Promise<void>): Promise<void> {
   const pg = new FakePage(), done = pg.install(), proto = FakeElement.prototype as unknown as Record<string, unknown>, g = globalThis as Record<string, unknown>, had = new Map(['ResizeObserver', 'Path2D', 'cancelAnimationFrame'].map(k => [k, g[k]])); let change = (): void => { /* once it is observed */ };
@@ -87,6 +87,14 @@ test('what a finger was told of stays while it touches the chart, and goes when 
 test('where a finger was held the guest hears of with the next tap: it has been told of that place', async () => chart(async (c, hand) => {
   const heard: string[] = []; c.guest = { ...c.guest!, click: (_x, _y, _touch, before) => { heard.push(before ? `${Math.round(before.x)},${Math.round(before.y)}` : '-'); return true; } }; const x = on(c, 200), tap = (dx = 0): void => { hand('pointerdown', x + dx, 200); hand('pointerup', x + dx, 200); };
   tap(); tap(); assert.deepEqual(heard.splice(0), ['-', '-'], 'what a tap told of is the guest’s own to know'); hand('pointerdown', x, 200); await new Promise(go => setTimeout(go, 280)); hand('pointerup', x, 200); assert.deepEqual(heard, [], 'held is not tapped'); tap(5); tap(5); assert.deepEqual(heard, [`${Math.round(x)},200`, '-']);
+}));
+
+test('the guest hears whether the pointer moves the chart: nothing is told of what goes along with it, and a finger held still reads', async () => chart(async (c, hand) => {
+  const heard: string[] = [], drawn = (): Promise<void> => new Promise(done => { setTimeout(done, 40); }), last = async (): Promise<string> => { heard.length = 0; c.invalidateOver(); await drawn(); return heard.at(-1) ?? ''; }; c.guest = { ...c.guest!, click: () => false, heed: (q, moving) => { heard.push(`${q ? 'on' : 'off'}${moving ? ' moving' : ''}`); } }; const x = on(c, 300);
+  for (const mouse of [true, false]) {
+    if (mouse) hand('pointermove', x, 200, { mouse }); hand('pointerdown', x, 200, { mouse }); assert.equal(await last(), 'on'); for (let k = 1; k <= 4; k++) hand('pointermove', x + 9 * k, 200, { mouse }); assert.equal(await last(), 'on moving'); hand('pointerup', x + 36, 200, { mouse }); if (!mouse) hand('pointerleave', x + 36, 200); assert.equal(await last(), mouse ? 'on' : 'off');
+  }
+  hand('pointerdown', x, 200); await new Promise(go => setTimeout(go, 280)); hand('pointermove', x + 30, 200); assert.equal(await last(), 'on', 'led along the days, which stand still'); hand('pointerup', x + 30, 200);
 }));
 
 test('a line that has something of the guest’s on it is not taken hold of there', () => chart((c, hand) => {

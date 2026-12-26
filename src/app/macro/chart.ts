@@ -82,8 +82,8 @@ export interface ChartGuest {
   holds?(): number | null; readonly clear?: number;
   /** A price of its own with a tag on the axis; and what it adds to the date under the pointer. */
   readonly start?: number | null; readonly note?: string;
-  /** Where the pointer is, told before anything that follows it is drawn, the strips included; and whether what it is on is the guest's own, so that nothing is told of what lies under that. */
-  heed?(q: Pointer | null): void; owns?(): boolean; /** A finger touched something else than the chart. */ untap?(): void;
+  /** Where the pointer is, told before anything that follows it is drawn, the strips included, and whether it moves the chart just now, when nothing is told of what it carries along; and whether what it is on is the guest's own, so that nothing is told of what lies under that. */
+  heed?(q: Pointer | null, moving: boolean): void; owns?(): boolean; /** A finger touched something else than the chart. */ untap?(): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. `before`: the place a finger had been held on, or had tapped, and was told of until now. */
@@ -978,7 +978,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free); if (this.#guest?.owns?.()) this.#line = null; this.#heard();
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free, this.#dragging); if (this.#guest?.owns?.()) this.#line = null; this.#heard();
     this.strips.forEach((s, i) => {
       if (s.art) { const r = this.#stripRoom(i, p); ctx.save(); s.art.follow(ctx, r, free); ctx.restore(); if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, r.top, r.h, s.art.high?.(r, this.held.at)); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
