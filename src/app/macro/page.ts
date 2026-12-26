@@ -571,11 +571,11 @@ export class MacroPage {
     if (!touch) { run(); return; } const { over } = this.chart, go = (): void => { window.clearTimeout(late); over.removeEventListener('click', go); run(); }, late = window.setTimeout(go, 350); over.addEventListener('click', go);
   }
   /**
-   * A press on the chart: a line over the price, or a level in a strip, shows what followed the earlier times it was crossed (a finger's second tap
-   * does, `again`: the first says how long it had been so); a circle of old coins shows where they had lain; elsewhere it lets go of what was shown.
+   * A press on the chart: a line over the price, or a level in a strip, shows what followed the earlier times it was crossed, and of a level that there was
+   * none (a finger's second tap does, `again`: the first says how long it had been so); a circle of old coins shows where they had lain; elsewhere it lets go of what was shown.
    */
   async #click(x: number, y: number, region: Region, again: { readonly x: number; readonly y: number } | null): Promise<void> {
-    const touch = !!this.chart.pointer?.touch, asked = touch ? again && this.chart.asks(again.x, again.y, true) : this.chart.asks(x, y, false), follow = (): boolean => asked !== null && this.followed.press(keyOf(asked));
+    const touch = !!this.chart.pointer?.touch, asked = touch ? again && this.chart.asks(again.x, again.y, true) : this.chart.asks(x, y, false), follow = (): boolean => asked !== null && this.followed.press(keyOf(asked), region === 'strip' ? { x, touch } : null);
     if (region === 'strip') { const id = this.chart.stripAt(y)?.id === TOGETHER ? this.#allStrip.pick(y, touch) : ''; if (id) this.#open(() => this.about(id, this.#stripTools.at(TOGETHER) ?? this.root), touch); else follow(); return; }
     if (region !== 'plot') return;
     const hit = this.chart.bubblesIn().find(b => Math.hypot(b.x - x, b.y - y) <= Math.max(8, b.r)), chart = this.chart;

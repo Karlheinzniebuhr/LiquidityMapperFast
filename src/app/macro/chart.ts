@@ -216,10 +216,10 @@ export class MacroChart {
   lit: readonly string[] = []; #line: string | null = null;
   /**
    * A level that stays drawn across a strip without a pointer on it, with a ring on the day it was crossed (-1: the strip has a mark of its own there) and a dot on
-   * each other day it was crossed that way, fainter where no line stands for it (followed-view.ts); `lit`: the day of the one pointed at. And where those dots are.
+   * each other day it was crossed that way, fainter where no line stands for it (followed-view.ts); `lit`: the day of the one pointed at. And where the dots and the ring are, and the level itself (px).
    */
   held: { readonly id: string; readonly at: number; readonly day: number; readonly color: string; readonly others: readonly { readonly day: number; readonly on: boolean }[]; lit: number } | null = null;
-  heldAt: readonly { readonly x: number; readonly y: number; readonly day: number }[] = [];
+  heldAt: readonly { readonly x: number; readonly y: number; readonly day: number }[] = []; heldY = NaN;
   /** What followed the earlier times is on the plot (followed-view.ts): the great turns are not named, whose falls are counted from another day. `days`: it is only the days this time has behind it, the price one strong line among theirs, and the chart's other lines step back. */
   earlier: 'off' | 'on' | 'days' = 'off';
   /** The pointer's rest on what `onAsk` tells of: since when, and whether it has been told; and whether a hand is moving the chart, which asks for nothing. */
@@ -968,7 +968,9 @@ export class MacroChart {
   #paintHeld(ctx: CanvasRenderingContext2D, p: Palette, held: NonNullable<MacroChart['held']>, top: number, h: number, y: number | null | undefined): void {
     if (y === null || y === undefined || !Number.isFinite(y)) return; const pw = this.plotW, at = Math.round(y) + 0.5, on = this.view.xOf(this.days.from + (held.day + 0.5) * DAY, pw);
     ctx.save(); ctx.beginPath(); ctx.rect(0, top + 2, pw, h - 3); ctx.clip(); ctx.strokeStyle = p.text; ctx.globalAlpha = 0.75; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); line(ctx, 0, at, pw, at); ctx.setLineDash([]);
-    const others = held.others.map(q => ({ ...q, x: this.view.xOf(this.days.from + (q.day + 0.5) * DAY, pw), y: at })).filter(q => q.x > -4 && q.x < pw + 4); this.heldAt = others; paintCrossed(ctx, others, at, held.color, p.bg, held.lit);
+    const others = held.others.map(q => ({ ...q, x: this.view.xOf(this.days.from + (q.day + 0.5) * DAY, pw), y: at })).filter(q => q.x > -4 && q.x < pw + 4); this.heldAt = held.day >= 0 && on > -4 && on < pw + 4 ? [...others, { x: on, y: at, day: held.day }] : others;
+    // Who asked for it is told what the pointer is on before it is drawn: at a new height once more.
+    if (this.heldY !== at) { this.heldY = at; this.invalidateOver(); } paintCrossed(ctx, others, at, held.color, p.bg, held.lit);
     if (held.day >= 0) { ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
   }
 

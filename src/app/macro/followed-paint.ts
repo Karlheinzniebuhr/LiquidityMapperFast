@@ -60,6 +60,15 @@ export function paintToday(ctx: CanvasRenderingContext2D, l: Lay, paths: readonl
 }
 /** The ring they all start from. */
 export function paintStart(ctx: CanvasRenderingContext2D, l: Lay, color: string): void { const { p, w, h } = l.r, x = xOf(l, 0), y = yOf(l, 1); if (x < -6 || x > w + 6) return; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); dot(ctx, x, y, 5, p.bg, color, 2.6); ctx.restore(); }
+/**
+ * What began on the day of the ring, the first of the `words` there is room for: left of it, on the side the price had not come from (under it after a fall,
+ * over it after a rise), where neither the days before nor its own lie. `under`: how far down the legend reaches at a place.
+ */
+export function paintStartName(ctx: CanvasRenderingContext2D, l: Lay, words: readonly string[], below: boolean, under: (x: number) => number): void {
+  const { p, w, h } = l.r, x = xOf(l, 0), y = yOf(l, 1); if (!words.length || x < 0 || x > w || y < 0 || y > h) return; ctx.save(); ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const all = words.map(text => ({ text, wide: ctx.measureText(text).width })), right = Math.min(x + 8, w - 4), { text, wide } = all.find(q => right - q.wide >= 7) ?? all.at(-1)!, x0 = Math.max(7, right - wide), free = (q: number): boolean => q > under(x0) + 9 && q < h - 9, at = [below ? 19 : -19, below ? -19 : 19].map(q => y + q).find(free);
+  if (at !== undefined) { ctx.globalAlpha = 0.86; ctx.fillStyle = p.bg; ctx.fillRect(x0 - 3, at - 7, wide + 6, 14); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, x0, at); } ctx.restore();
+}
 
 /** Heights moved apart to stand at least `gap` from one another between `lo` and `hi`, each as near its own as that allows; in the order they came in. */
 export function spread(ys: readonly number[], gap: number, lo: number, hi: number): number[] {
