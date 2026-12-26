@@ -23,6 +23,7 @@ import { SAMPLE_SCENE, createPreviewMap, previewRampCss } from './look-preview-m
 import type { MiniBookRow, MiniFigures, MiniFlowRow, MiniLive } from './look-scene.ts';
 import { createPreviewWaves, type PreviewGlassRect, type PreviewWaveSource } from './look-preview-waves.ts';
 import type { StudioMini } from './look-view.ts';
+import { beat, crosses, stillSwell, type Sea, type SwellNow } from './glass/swell.ts';
 
 /** `view`: the small picture of the other view that shows on the page, where there is one. */
 export type PreviewMode = 'view' | 'app' | 'panel' | 'states';
@@ -42,6 +43,8 @@ export interface LookPreviewOptions {
   onLive?: () => void;
   /** Another view's picture of itself (look-view.ts), in the miniature's place in the mode `view`. */
   view?: StudioMini;
+  /** The swells that cross the window over such a view (glass/swell.ts): its picture shows them too, where the live one shows its orders' waves. */
+  sea?: Sea;
   /** Something that stands in the middle of its bottom bar (look-view.ts `StudioPart`). */
   foot?: HTMLElement;
 }
@@ -651,6 +654,27 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     cachedGlassRects = fallbackRects;
   };
 
+  /** The swells on another view's picture now, in its own px (one lies still across it with reduced motion); null where the picture is the live page's. */
+  const swellsHere = (): SwellNow[] | null => {
+    if (!opts.sea || !view || currentMode !== 'view') return null;
+    if (reducedMotionQuery?.matches) return [stillSwell(shellW, shellH)];
+    const r = view.root.getBoundingClientRect();
+    return opts.sea.at(performance.now()).map(s => ({ ...s, x: s.x - r.left, y: s.y - r.top })).filter(s => crosses(s, 0, 0, shellW, shellH));
+  };
+  /**
+   * Whether a frame has something new to draw. The live picture's waves never rest; the other view's is drawn while a swell passes over it (in the frames the
+   * sheet behind draws it in, swell.ts `beat`) or the pointer's rings run on it, and once more when they have gone.
+   */
+  let swellDrawnAt = -Infinity, swellOn = false;
+  const wavesDue = (now: number): boolean => {
+    if (!opts.sea || !view || currentMode !== 'view' || glassRectsDirty) return true;
+    const hand = waves.hand.alive(performance.now());
+    if (!hand && beat(now) === beat(swellDrawnAt)) return false;
+    const was = swellOn;
+    swellDrawnAt = now; swellOn = hand || swellsHere()!.length > 0;
+    return swellOn || was;
+  };
+
   const drawWavesFrame = (now?: number): void => {
     if (destroyed || activeMaterial !== 'glass' || !activePalette || !activeChrome) return;
     if (glassRectsDirty || shellW === 0 || shellH === 0) measureGlassGeometry();
@@ -666,6 +690,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
       chrome: activeChrome,
       reducedMotion: Boolean(reducedMotionQuery?.matches),
       flowEnds: cachedFlowEnds,
+      swells: swellsHere(),
       scene,
       glass: activeGlass,
       ...(view && currentMode === 'view'
@@ -725,7 +750,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
           drawLed(fpsCtx, sprites, { text: String(fpsRing.liveFps ?? 60), tone: 'green', lamp: 'green', level: 0.1 });
         }
       }
-      if (activeMaterial === 'glass' && !reducedMotionQuery?.matches) {
+      if (activeMaterial === 'glass' && !reducedMotionQuery?.matches && wavesDue(now)) {
         drawWavesFrame(now);
       }
       fpsRaf = requestAnimationFrame(tickFps);

@@ -20,6 +20,8 @@ import type { StudioPart, StudioPartTell, StudioView } from './look-view.ts';
 import type { MiniLive } from './look-scene.ts';
 import { HAND_DEFAULTS, HAND_STYLES, readHand, sameHand, type HandSettings, type HandStyle } from './glass/hand.ts';
 import { createStudioGlass } from './studio-glass.ts';
+import { createSea } from './glass/swell.ts';
+import { mostUnder } from './glass/swell-light.ts';
 import {
   BACKLIGHT_STYLES, CAP_STYLES, FINISH_STYLES, FOCUS_STYLES, FPS_STYLES, LED_GLOW_STYLES, LED_STYLES, PHILOSOPHIES,
   LookSession, STRIPE_DEFAULT, applyLookToElement, designMeta, designsInPhilosophy, philosophyMeta, resolveLook, stripeOf, wholeLook,
@@ -984,6 +986,9 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
   applyLookToElement(scopeEl, session.committed.theme, session.committed.look, undefined, initialMaterial);
   if (initialMaterial === 'glass') scopeEl.dataset.lsGlass = '1';
 
+  // Another view has no trades to send over the page behind: slow swells from beyond the window cross it, this window and the small picture of that view.
+  const sea = other ? createSea(() => ({ w: window.innerWidth, h: window.innerHeight })) : undefined;
+
   // ---- Nested Miniature Controller (ONLY this inner ShadowRoot changes on hover/stage/compare!) ----
   const preview = createLookPreview({
     sheets: previewBundle?.appSheets ?? null,
@@ -992,16 +997,19 @@ export function openLookStudio(anchor: HTMLElement, store: Store, cb: LookStudio
     initialCompact: isNarrow(),
     ...(cb.miniature ? { live: cb.miniature } : {}),
     onLive: () => { sampleBadge.style.display = 'none'; },
-    ...(other ? { view: other.mini } : {}),
+    ...(other ? { view: other.mini, sea } : {}),
     ...(part ? { foot: part.mini } : {}),
   });
   stageCanvas.append(preview.host);
   if (other) preview.setMode('view');
 
   // The page behind, seen through the glass on trial (the miniature's own, so hover, sliders and Hold to compare show on both).
-  const pagePalette = paletteOf(session.committed.theme);
+  const pagePalette = paletteOf(session.committed.theme), surface = sea ? el('canvas', { class: 'ls-swell', ariaHidden: 'true' }) : undefined;
+  if (surface) root.append(surface);
   const sheet = createStudioGlass(backdrop, {
     bg: pagePalette.bg, dark: pagePalette.dark, bid: pagePalette.bid, ask: pagePalette.ask, strength: () => store.state.waveStrength,
+    // Only the see-through designs have texts on this window's surface itself; everywhere else they stand on parts of their own.
+    sea, surface, most: designMeta(session.committed.look.design).philosophy === 'glassmorphism' ? mostUnder(pagePalette.panel, [pagePalette.text, pagePalette.muted], pagePalette.dark) : undefined,
     studio: () => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; },
   });
 
