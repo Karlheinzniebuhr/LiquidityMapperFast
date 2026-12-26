@@ -17,6 +17,8 @@ export interface FigureKit {
   readonly strip: (g: Ctx, w: number, th: Theme, u: number, ms: number, rows: readonly (readonly [from: number, text: string])[]) => void;
   readonly fitSize: (g: Ctx, text: string, room: number, size: number, weight?: number) => number;
 }
+/** With the hand that points at something. */
+export interface PointingKit extends FigureKit { readonly pointer: (g: Ctx, x: number, y: number, th: Theme) => void }
 export interface FigureWords { readonly map: string; readonly falls: string; readonly quiet: string; readonly next: string }
 
 /** The price's rows: the lowest two and the highest three have no shares, so the block's words stand clear of its bars. */

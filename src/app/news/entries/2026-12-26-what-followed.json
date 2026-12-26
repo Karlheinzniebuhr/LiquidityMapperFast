@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-what-followed",
+ "date": "2026-12-26",
+ "kind": "new",
+ "text": {
+  "en": "Macro: What followed. Rest the pointer on a line such as the 200-week average or on a level in a strip, then press. See what the price did after each earlier crossing, plotted from this one for up to two years. Press a Compass mark to see what followed earlier signals of its kind.",
+  "de": "Macro: Was folgte. Zeige auf eine Linie wie den 200-Wochen-Durchschnitt oder auf ein Niveau im Streifen und klicke. Ab der gewählten Kreuzung zeigt der Chart bis zu zwei Jahre Preisverlauf nach jeder früheren Kreuzung. Kompassmarkierungen zeigen den Verlauf nach früheren Signalen derselben Art.",
+  "es": "Macro: Lo que vino después. Señala una línea como la media de 200 semanas o un nivel de una franja y haz clic. Verás hasta dos años de recorrido tras cada cruce anterior, desde el cruce elegido. Haz clic en una marca de la Brújula para ver qué pasó tras las señales anteriores del mismo tipo.",
+  "fr": "Macro : Ce qui a suivi. Pointez une ligne comme la moyenne 200 semaines ou un niveau dans un bandeau, puis cliquez. Le graphique retrace jusqu’à deux ans de cours après chaque passage précédent, à partir du passage choisi. Cliquez sur une marque de la Boussole pour voir ce qui a suivi les signaux du même type.",
+  "it": "Macro: Cosa è seguito. Punta su una linea come la media a 200 settimane o su un livello in una striscia e clicca. Dal punto scelto vedrai fino a due anni di andamento dopo ogni incrocio precedente. Clicca su un simbolo della Bussola per vedere cosa è seguito ai segnali precedenti dello stesso tipo.",
+  "ja": "マクロビューに「その後の値動き」が加わりました。200週移動平均などの線やサブチャート内の水準にポインタを合わせてクリックすると、過去に同じ方向へ交差した後の値動きが、今回の交差を起点に最長2年分表示されます。コンパスのマークをクリックすると、過去に同じ種類のシグナルが出た後の値動きを表示します。",
+  "ko": "매크로 보기: 이후의 흐름. 200주 이동평균 같은 지표선이나 보조 차트의 한 높이에 포인터를 올리고 클릭하세요. 이전에 같은 방향으로 교차한 뒤의 가격 흐름을 이번 교차를 기준으로 최장 2년까지 그립니다. 나침반 표시를 클릭하면 같은 종류의 이전 신호 뒤의 흐름을 볼 수 있습니다.",
+  "pt": "Macro: O que veio depois. Aponte para uma linha como a média de 200 semanas ou para um nível na faixa e clique. Veja até dois anos de trajetória após cada cruzamento anterior, a partir do cruzamento escolhido. Clique em uma marca da Bússola para ver o que veio depois de sinais do mesmo tipo.",
+  "ru": "Макро: «Что было потом». Наведите на линию, например 200-недельное среднее, или на уровень индикатора и нажмите. График покажет до двух лет движения цены после каждого прошлого пересечения, от выбранной точки. Нажмите на отметку Компаса, чтобы увидеть, что было после сигналов того же типа.",
+  "tr": "Macro: Ardından olan. 200 haftalık ortalama gibi bir çizginin ya da şeritteki bir seviyenin üzerine gelip tıklayın. Önceki her geçişten sonraki fiyat hareketi, seçilen geçişten başlayarak iki yıla kadar çizilir. Pusula işaretine tıklayarak aynı türdeki eski sinyallerin sonrasını görebilirsiniz.",
+  "uk": "Макро: «Що було далі». Наведіть на лінію, як-от 200-тижневе середнє, або на рівень у смужці й натисніть. Від вибраного перетину графік покаже до двох років руху ціни після кожного попереднього перетину. Натисніть позначку Компаса, щоб побачити, що було після сигналів того самого типу.",
+  "zh": "宏观视图：之后的走势。将指针停在 200 周均线等指标线上，或停在副图的某个水平，再点击。图表会把此前每次同向穿越后的价格走势叠加到本次穿越上，最长显示两年。点击罗盘上的标记，也可查看此前同类信号出现后的走势。"
+ }
+}

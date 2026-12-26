@@ -11,6 +11,8 @@ export interface Asked {
   /** What it stood at that day, in words: the line's price, or the strip's reading; and the level's own, null for a line over the price, which is "this line". */
   readonly said: string; readonly level: string | null;
   readonly streak: Streak; readonly days: Days; readonly touch: boolean;
+  /** The line's id on the chart or the strip's, the level as a reading (null for a line), and the day pointed at: what a press on it is told (followed-view.ts). */
+  readonly id: string; readonly at: number | null; readonly day: number;
   /** Where it is on the chart (px), and whether the card goes under that: on the side of a line where the price is not. */
   readonly x: number; readonly y: number; readonly under: boolean;
 }
@@ -20,8 +22,9 @@ const ROWS = 6;
 /**
  * The card's lines: how long it has been beyond the line, as a bar that fills day by day, and under it a bar for each time before, on one scale. The
  * hairline from the end of the first runs through the others: a bar it cuts lasted longer. Of a stretch that is over, what came after the day is outlined.
+ * Last, what a press on it does.
  */
-export function streakSays(q: Asked): InfoLine[] {
+export function streakSays(q: Asked, press: Press = null): InfoLine[] {
   const { side, now, before, last } = q.streak, low = side === 'below', year = (day: number): string => String(new Date(q.days.from + day * DAY).getUTCFullYear()), out: InfoLine[] = [{ label: q.name, text: q.said, bold: true, ink: q.color }];
   const where = q.level === null ? low ? t('Below this line') : t('Above this line') : low ? t('Below {level}', { level: q.level }) : t('Above {level}', { level: q.level });
   if (now && now.back) out.push({ text: t('{where}: day {n}', { where: low ? t('Back above this line') : t('Back below this line'), n: now.back }) });
@@ -34,14 +37,18 @@ export function streakSays(q: Asked): InfoLine[] {
   if (now?.back) out.push({ text: t('It counts as over after {n} days in a row.', { n: BACK }), color: 'muted' });
   else if (typical) out.push({ text: lengths.length > ROWS ? t('Earlier times: {n}, typically {typical} days, longest {longest}', { n: lengths.length, typical, longest: Math.max(...lengths) }) : t('Earlier times: {n}, typically {typical} days', { n: lengths.length, typical }), color: 'muted', wrap: true });
   else if (now && !lengths.length) out.push({ text: low ? t('First time below this level.') : t('First time above this level.'), color: 'muted' });
-  return out;
+  out.push(...pressSays(press, q.touch)); return out;
 }
+/** What a press on it would do: show what followed the earlier times, or put that away again; null where it does neither. */
+export type Press = 'see' | 'hide' | null;
+export const pressSays = (press: Press, touch: boolean): InfoLine[] => press === null ? [] : [{ text: press === 'see' ? touch ? t('Tap again to see what followed earlier times') : t('Press to see what followed earlier times') : touch ? t('Tap again to hide what followed') : t('Press to hide what followed'), rule: true }];
 
 /** The card itself, beside the pointer. */
 export class StreakCard {
   #card: HoverCard | null = null;
-  constructor(private over: HTMLElement) {}
+  /** `press`: what one on what is asked about does. */
+  constructor(private over: HTMLElement, private press: (q: Asked) => Press = () => null) {}
   show(q: Asked | null): void {
-    if (!q) { this.#card?.hide(); return; } const box = this.over.getBoundingClientRect(); (this.#card ??= new HoverCard()).show(streakSays(q), box.left + q.x, box.top + q.y, q.under);
+    if (!q) { this.#card?.hide(); return; } const box = this.over.getBoundingClientRect(); (this.#card ??= new HoverCard()).show(streakSays(q, this.press(q)), box.left + q.x, box.top + q.y, q.under);
   }
 }

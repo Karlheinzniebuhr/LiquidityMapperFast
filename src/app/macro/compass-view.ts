@@ -12,7 +12,10 @@ import { CompassSource, type CompassState, type DailyFiles } from './compass-sou
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
 import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
 import { HALVINGS } from './fold.ts';
+import type { Moment } from './followed.ts';
+import type { Key } from './followed-view.ts';
 import type { MacroPage, Ready } from './page.ts';
+import { pressSays } from './streak-card.ts';
 
 /** The id its strip, its line over the price and its settings go by, beside the indicators' own. */
 export const COMPASS = 'compass';
@@ -161,11 +164,12 @@ export class CompassView implements StripArt {
     const c = this.drawn; if (!c) return null; const { levels } = c.file, y = stripY(r, levels), [lo, hi] = rulerEnds(levels), head = y(hi), foot = y(lo), day = toldDay(c, this.page.day); if (q.y < head || q.y > foot || q.x > r.view.xOf(c.days.from + (c.last + 1) * DAY, r.plotW)) return null;
     const own = day < 0 ? NaN : c.reading[day]!, at = restAt(q.y, y(own)), v = at === q.y ? stripM(r, levels)(at) : own; return { y: at, v, say: readingText, read: d => c.reading[d]! > 0 ? c.reading[d]! : NaN, ...traceOf(r, d => c.reading[d]!, y), ...(day < 0 ? {} : { ink: zoneInks(this.page.palette)[zoneOf(own, levels)]! }), carded: this.#carded };
   }
+  high(r: StripRoom, v: number): number | null { const c = this.drawn; return c ? stripY(r, c.file.levels)(v) : null; }
   /** What the pointer is on: a row beside the strip, or a signal's mark in it. */
   #see(q: Pointer | null, r: StripRoom, c: Compass): void {
     const { chart } = this.page, inside = q !== null && q.region === 'strip' && q.y >= r.top && q.y < r.top + r.h, bay = inside ? bayOf(r, c.last) : null, { levels } = c.file; let row: Signal | null = null, said: InfoLine[] | null = null;
     if (q && bay && q.x >= bay[0] && q.x < bay[1]) { const at = rowsY(r, levels); row = SIGNALS.find(s => Math.abs(at[s] - q.y) <= 7.5) ?? null; if (row) said = this.#rowSays(c, row); }
-    else if (q && inside) { const m = this.#markAt(c, r, q.x, q.y); if (m) said = this.#markSays(c, m); }
+    else if (q && inside) { const m = this.#markAt(c, r, q.x, q.y); if (m) said = this.#markSays(c, m, q.touch); }
     this.#row = row; if (said && q) { const box = chart.over.getBoundingClientRect(); this.#carded = true; (this.#card ??= new HoverCard()).show(said, box.left + q.x, box.top + r.top + 8); } else this.#hush();
   }
   #hush(): void { this.#tapped = -1; if (this.#carded) { this.#carded = false; this.#card?.hide(); } }
@@ -181,12 +185,15 @@ export class CompassView implements StripArt {
       { text: t('It marks the day the reading enters the zone, not the lowest or highest day.'), color: 'muted', wrap: true }];
   }
   /** A signal as the case it is: what could be known on its day, with how long the reading had stayed past its level the times before, and, set apart, what followed. */
-  #markSays(c: Compass, m: Compass['marks'][number]): InfoLine[] {
+  #markSays(c: Compass, m: Compass['marks'][number], touch: boolean): InfoLine[] {
     const { days } = c, s = m.kind as Signal, low = isLow(s), f = followedBy(days, m.day, low), stays = staysOf(c, s), k = stays.findIndex(q => q.day === m.day), own = stays[k]!;
     return [{ text: `${signalName(s)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, earlierStays(stays.slice(0, k).map(q => q.days), low),
       { label: t('This time'), text: own.over ? tn(own.days, '{n} day', '{n} days') : tn(own.days, '{n} day so far', '{n} days so far'), rule: true }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change) },
-      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }])];
+      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }]), ...pressSays(this.page.followed?.does(this.#keyOf(c, m)) ?? null, touch)];
   }
+  /** The days a signal appeared, and one of them, as what a press asks about (followed-view.ts). */
+  signs(s: Signal): Moment[] { return (this.drawn?.marks ?? []).filter(m => m.kind === s).map(m => ({ day: m.day, to: isLow(s) ? 'below' : 'above' })); }
+  #keyOf(c: Compass, m: Compass['marks'][number]): Key { const s = m.kind as Signal; return { id: COMPASS, at: c.file.levels[DOOR[s]]!, day: m.day, to: isLow(s) ? 'below' : 'above', color: zoneInks(this.page.palette)[ENTERS[s]]!, mark: s }; }
 
   // ---- over the plot (for the chart's guest, ahead-view.ts) -------------------------------------------------------------------------
 
@@ -195,11 +202,11 @@ export class CompassView implements StripArt {
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { const s = this.drawn ? this.shown() : null; if (!s) return; paintRuler(ctx, r, s.edges, s.balance, s.supposed); if (this.#row && s.supposed) paintDoor(ctx, r, s.price, ENTERS[this.#row], macroPrice(s.price)); }
   /** Whether a row beside the strip is pointed at: what it says is of tonight. */
   get rowed(): boolean { return this.#row !== null; }
-  /** A press in the strip: a signal's mark shows the time around it. A finger, which cannot rest on one first, reads its card with the first tap and goes there with the second. */
+  /** A press in the strip: a signal's mark shows what followed the earlier ones of its kind, the first of them the time around it. A finger, which cannot rest on one first, reads its card with the first tap and goes there with the second. */
   press(x: number, y: number, touch = false): boolean {
     const c = this.drawn, r = this.#strip; if (!c || !r || y < r.top || y >= r.top + r.h || x >= r.plotW) return false; const m = this.#markAt(c, r, x, y); if (!m) return false;
     if (touch && this.#tapped !== m.day) { this.#tapped = m.day; return false; }
-    const at = c.days.from + m.day * DAY; this.page.chart.go(at - 500 * DAY, at + 700 * DAY); return true;
+    if (this.page.followed?.press(this.#keyOf(c, m))) return true; const at = c.days.from + m.day * DAY; this.page.chart.go(at - 500 * DAY, at + 700 * DAY); return true;
   }
   /** Whether the reading shown is of a day not over yet. */
   open(s: Shown): boolean { return !s.supposed && openDay(s.c, s.day); }

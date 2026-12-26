@@ -72,3 +72,8 @@ test('beside a strip the price axis has nothing to stretch: a finger there moves
   const was = stands(c), x = W - 14, y = mid(c, 1); hand('pointerdown', x, y); for (let k = 1; k <= 8; k++) hand('pointermove', x, y + 8 * k); hand('pointerup', x, y + 64); assert.equal(stands(c), was);
   hand('pointerdown', x, 200); for (let k = 1; k <= 8; k++) hand('pointermove', x, 200 + 8 * k); hand('pointerup', x, 264); assert.notEqual(stands(c), was, 'beside the prices it stretches them');
 }));
+
+test('a press on a strip’s own reading asks of the days that were as low, one beside it of the level pressed, and one beyond it of nothing', () => chart(c => {
+  c.strips = [{ ...strip('ratio'), data: Float64Array.from({ length: N }, (_, i) => i < 200 ? 3 : 3 - (i - 200) / 100) }]; const day = 350, own = 1.5, x = on(c, day), top = c.stripTop(0), asked = Array.from({ length: Math.floor(c.stripTall(0)) }, (_, i) => c.asks(x, top + i, false)?.at ?? null), got = asked.filter(v => v !== null);
+  const near = got.filter(v => Math.abs(v - own) < 1e-6); assert.ok(near.length >= 9 && near.every(v => v > own), `${near.length}`); assert.ok(got.length > near.length + 10); assert.ok(got.every(v => v > own)); assert.equal(asked.at(-3), null); assert.equal(c.pointer, null, 'the pointer is where it was');
+}));

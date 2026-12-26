@@ -57,7 +57,7 @@ export interface ChartStrip {
 /** Where a strip stands: its plot from the left edge to `plotW`, the free column beside it (under the coins' column) to `axisX`, and its axis to `w`. */
 export interface StripRoom { readonly top: number; readonly h: number; readonly plotW: number; readonly axisX: number; readonly w: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /** A strip that draws itself, on the chart's grid and panel: how tall it stands, its picture, and what follows the pointer over it. */
-export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The line across it at the pointer's height, where it has one scale there. */ level?(r: StripRoom, q: Pointer): Level | null; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
+export interface StripArt { height(chart: number, narrow: boolean): number; paint(ctx: CanvasRenderingContext2D, r: StripRoom): void; follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void; /** The line across it at the pointer's height, where it has one scale there. */ level?(r: StripRoom, q: Pointer): Level | null; /** How high a reading stands on that scale. */ high?(r: StripRoom, v: number): number | null; /** The same without a hand on it, for a picture of the chart in the Design Studio; left out, the picture has no such strip. */ readonly still?: StripArt }
 /** The room of a guest on the chart: the plot (`w` by `h`), and where the price axis begins. */
 export interface GuestRoom { readonly w: number; readonly h: number; readonly axisX: number; readonly axisW: number; readonly view: MacroView; readonly days: Days; readonly p: Palette; readonly narrow: boolean }
 /** A part of the chart that can be taken by itself: where it stands (px from the chart's corner), and a panel's name. */
@@ -69,8 +69,8 @@ export interface ChartPart { readonly is: 'price' | 'cost' | 'strip' | 'all'; re
 export interface ChartGuest {
   /** The days of room it wants after today, and the pixels it stands on beside the price axis. */
   readonly ahead: number; readonly edge: number;
-  /** Days it needs after today at every zoom, and the pixels that stay free after them; and the lowest and highest price it draws between two moments, for the scale to hold them too. */
-  readonly least?: number; readonly spare?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null;
+  /** Days it needs after today at every zoom, and the pixels that stay free after them; and the lowest and highest price it draws between two moments, for the scale to hold them too (`free`: the highest that stands beside the legend, not under it, and needs no room for it). */
+  readonly least?: number; readonly spare?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number; readonly free?: number } | null;
   /** A price that is to stay in sight for now, wherever the scale stands: it widens as far as that takes, and comes back after it. `clear`: how far below the plot's top it is to stand (px), where words of it would lie under the legend. */
   holds?(): number | null; readonly clear?: number;
   /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
@@ -185,8 +185,8 @@ export class MacroChart {
   onView: () => void = () => {};
   /** The drawing tools first: each says whether the event was theirs. */
   tools: ChartTools | null = null;
-  /** A press that did not move, where no tool took it. */
-  onClick: (x: number, y: number, region: Region) => void = () => {};
+  /** A press that did not move, where no tool took it; `again`: a finger's second tap at the place of the one before, which that was. */
+  onClick: (x: number, y: number, region: Region, again: { readonly x: number; readonly y: number } | null) => void = () => {};
   /** A band of prices pulled out on the ladder. */
   onBand: (lo: number, hi: number, done: boolean) => void = () => {};
   /** A line pulled to another multiple, by its tag or in the plot; and one that was, sent back to its own place. */
@@ -203,6 +203,8 @@ export class MacroChart {
   glow: { readonly on: readonly OnDay[]; readonly loss: boolean } | null = null;
   /** Lines lit up from outside the chart (the legend's row under the pointer), by id, and the one under the pointer itself. */
   lit: readonly string[] = []; #line: string | null = null;
+  /** A level that stays drawn across a strip without a pointer on it, with a ring on the day it was crossed (-1: the strip has a mark of its own there; followed-view.ts). */
+  held: { readonly id: string; readonly at: number; readonly day: number; readonly color: string } | null = null;
   /** The pointer's rest on what `onAsk` tells of: since when, and whether it has been told; and whether a hand is moving the chart, which asks for nothing. */
   #rest = { since: 0, wait: 0, told: false }; #askedLine: { readonly id: string; readonly streak: Streak; readonly day: number } | null = null; #dragging = false;
   /** The strip whose top edge is under the pointer or held, -1: none. */
@@ -353,6 +355,8 @@ export class MacroChart {
       if (grow) { const span = spanA * (spanB / spanA) ** e, f = (still - a0) / spanA; v.t0 = still - f * span; v.t1 = v.t0 + span; }
       else { v.t0 = a0 + (t0 - a0) * e; v.t1 = a1 + (t1 - a1) * e; }
       if (s >= 1) { v.t0 = t0; v.t1 = t1; }
+      // A pointer that rests while the chart moves away under it is no longer on the line it was on.
+      const q = this.pointer; if (this.#line && q && !this.#dragging && this.lineUnder(q.x, q.y)?.id !== this.#line) this.#line = null;
       this.onView();
       return s < 1;
     } };
@@ -507,7 +511,7 @@ export class MacroChart {
     const v = this.view; let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < bars.n; i++) { if (bars.end[i]! < v.t0) continue; if (bars.t[i]! > v.t1) break; if (bars.l[i]! < lo) lo = bars.l[i]!; if (bars.h[i]! > hi) hi = bars.h[i]!; }
     const more = this.#guest?.reach?.(v.t0, v.t1); if (more) { lo = Math.min(lo, more.lo); hi = Math.max(hi, more.hi); } if (!(hi > 0) || !(lo > 0)) return;
-    const { p0, p1 } = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3)); v.p0 = p0; v.p1 = p1;
+    const foot = clamp((this.footRoom + 22) / this.plotH, 0.07, 0.3), fit = withRoom(lo, hi, v.scale, clamp((this.legendBottom + (this.legendRight > this.plotW * 0.7 ? 28 : 10)) / this.plotH, 0.07, 0.34), foot), beside = more?.free ? withRoom(lo, Math.max(hi, more.free), v.scale, 0.07, foot) : fit, { p0, p1 } = beside.p1 > fit.p1 ? beside : fit; v.p0 = p0; v.p1 = p1;
   }
 
   /** Every day's close, none left out: a ring on a day has to lie on the line. */
@@ -576,12 +580,12 @@ export class MacroChart {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); if (asked && mine) this.#paintBeyond(ctx, mine, asked, pw, ph); for (const l of on) this.#paintLine(ctx, { ...l, width: l.width + 1.4 }, pw, ph, this.view, 0, p); ctx.restore();
     // Its name, until the card that tells more of it is there.
     const q = this.pointer, value = mine?.data[day]; if (!mine || !q || asked || !(value! > 0)) return;
-    const name = this.#nameOf(mine), said = macroPrice(value!); ctx.save(); ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const a = ctx.measureText(name).width, w = a + ctx.measureText(said).width + 36, x = q.x + 14 + w < pw ? q.x + 14 : q.x - 14 - w, y = clamp(q.y - 30, 4, ph - 24);
+    const name = this.nameOf(mine), said = macroPrice(value!); ctx.save(); ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const a = ctx.measureText(name).width, w = a + ctx.measureText(said).width + 36, x = q.x + 14 + w < pw ? q.x + 14 : q.x - 14 - w, y = clamp(q.y - 30, 4, ph - 24);
     ctx.globalAlpha = 0.95; ctx.fillStyle = p.panel; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), 20, 3); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.fillStyle = mine.color; ctx.fillRect(x + 7, y + 9, 10, 3); ctx.fillStyle = p.text; ctx.fillText(name, x + 22, y + 11); ctx.fillText(said, x + 30 + a, y + 11); ctx.restore();
   }
 
-  #nameOf(l: ChartLine): string { const name = l.whole ?? l.name; return l.by === 1 ? name : `${name} ${multipleText(l.by)}`; }
+  nameOf(l: ChartLine): string { const name = l.whole ?? l.name; return l.by === 1 ? name : `${name} ${multipleText(l.by)}`; }
   /** The room between the price and a line on the days beyond it, on the side asked about: the stretch pointed at stronger up to that day, as a bar fills. */
   #paintBeyond(ctx: CanvasRenderingContext2D, l: ChartLine, { streak, day }: { readonly streak: Streak; readonly day: number }, pw: number, ph: number): void {
     const v = this.view, { from, n, c } = this.days, beyond = isBeyond(i => c[i]!, i => l.data[i]!, streak.side), step = Math.max(1, Math.floor(0.8 * (v.t1 - v.t0) / DAY / pw)), a = clamp(Math.floor((v.t0 - from) / DAY) - step, 0, n), b = clamp(Math.ceil((v.t1 - from) / DAY) + step, 0, n), x = (i: number): number => v.xOf(from + (i + 0.5) * DAY, pw), body = new Path2D(), half = Math.max(0.4, 0.5 * (x(step) - x(0)));
@@ -598,17 +602,20 @@ export class MacroChart {
    * What the pointer rests on, and how long the price or the reading had been beyond it by the day pointed at: a line over the price (a finger reaches further
    * than a mouse, and one whose card is open is let go of a little later, so that a hand can follow it along), or a stretch beyond the level in a strip.
    */
-  #askOf(q: Pointer | null, p: Palette): { asked: Asked; line: ChartLine | null } | null {
+  #askOf(q: Pointer | null, p: Palette, pressed = false): { asked: Asked; line: ChartLine | null } | null {
     if (!q || this.#dragging || this.led || this.flat !== 0 || this.tools?.cursor() || q.x >= this.plotW) return null; const { days } = this, { n, c } = days;
     if (q.region === 'plot') {
       const l = this.lineUnder(q.x, q.y, q.touch ? 12 : 5) ?? (this.#askedLine ? this.lineUnder(q.x, q.y, 16, this.#askedLine.id) : null); if (!l) return null; const day = knownDay(l.data, this.day), at = l.data[day]!; if (!(at > 0) || !(c[day]! > 0)) return null;
       const read = (i: number): number => c[i]!, line = (i: number): number => l.data[i]!, side = rareSide(countsOf(read, line, n)) ?? (c[day]! < at ? 'below' : 'above'), streak = streakOn(read, line, side, day, n);
-      return { line: l, asked: { name: this.#nameOf(l), color: l.color, said: macroPrice(at), level: null, streak, days, touch: q.touch, x: q.x, y: this.view.yOf(at, this.plotH), under: !q.touch && c[day]! >= at } };
+      return { line: l, asked: { id: l.id, at: null, day, name: this.nameOf(l), color: l.color, said: macroPrice(at), level: null, streak, days, touch: q.touch, x: q.x, y: this.view.yOf(at, this.plotH), under: !q.touch && c[day]! >= at } };
     }
     const at = q.region === 'strip' ? this.#levelAt(q, p) : null; if (!at || at.l.carded || at.l.ring !== undefined) return null;
-    const { s, r, l, day } = at, line = (): number => l.v, streak = streakOn(l.read, line, rarerSide(countsOf(l.read, line, n)), day, n); if (!streak.now || streak.now.back) return null;
-    return { line: null, asked: { name: s.name, color: l.ink ?? s.color, said: l.say(l.read(day)), level: l.say(l.v), streak, days, touch: q.touch, x: q.x, y: r.top + 8, under: false } };
+    // On the day's own reading there is no card: the line lies there to be held against other days, and those stay free. A press asks of a level just beyond it.
+    const { s, r, l, day } = at, own = l.read(day), side = rarerSide(countsOf(l.read, () => l.v, n)), v = pressed && l.v === own ? own + (side === 'below' ? 1e-9 : -1e-9) * Math.max(1, Math.abs(own)) : l.v, streak = streakOn(l.read, () => v, side, day, n); if (!streak.now || streak.now.back) return null;
+    return { line: null, asked: { id: s.id, at: v, day, name: s.name, color: l.ink ?? s.color, said: l.say(l.read(day)), level: l.say(l.v), streak, days, touch: q.touch, x: q.x, y: r.top + 8, under: false } };
   }
+  /** What a pointer at a place asks about, as its card would say it. */
+  asks(x: number, y: number, touch: boolean): Asked | null { const q = this.pointer; this.pointer = { x, y, region: this.regionAt(x, y, touch), touch, alt: false }; const at = this.#askOf(this.pointer, this.host.palette(), true); this.pointer = q; return at?.asked ?? null; }
   #unask(): void { const { wait, told } = this.#rest; window.clearTimeout(wait); this.#rest = { since: 0, wait: 0, told: false }; this.#askedLine = null; if (told) this.onAsk(null); }
   /** It is told once the pointer has rested on something a moment, and from then on at once for whatever it comes to, until there is nothing under it. */
   #ask(q: Pointer | null, p: Palette): void {
@@ -929,6 +936,12 @@ export class MacroChart {
     ctx.restore();
   }
 
+  #paintHeld(ctx: CanvasRenderingContext2D, p: Palette, held: NonNullable<MacroChart['held']>, top: number, h: number, y: number | null | undefined): void {
+    if (y === null || y === undefined || !Number.isFinite(y)) return; const pw = this.plotW, at = Math.round(y) + 0.5, on = this.view.xOf(this.days.from + (held.day + 0.5) * DAY, pw);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top + 2, pw, h - 3); ctx.clip(); ctx.strokeStyle = p.text; ctx.globalAlpha = 0.75; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); line(ctx, 0, at, pw, at);
+    if (held.day >= 0) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
+  }
+
   #paintOver(): void {
     if (!this.#w) return;
     const ctx = this.over.getContext('2d')!, r = this.over.width / Math.max(1, this.root.getBoundingClientRect().width), p = this.host.palette(), q = this.pointer, pw = this.plotW, ph = this.plotH, v = this.view;
@@ -937,12 +950,13 @@ export class MacroChart {
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
     this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free); this.#heard();
     this.strips.forEach((s, i) => {
-      if (s.art) { ctx.save(); s.art.follow(ctx, this.#stripRoom(i, p), free); ctx.restore(); return; }
+      if (s.art) { const r = this.#stripRoom(i, p); ctx.save(); s.art.follow(ctx, r, free); ctx.restore(); if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, r.top, r.h, s.art.high?.(r, this.held.at)); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
       ctx.font = BOLD; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const name = s.name, wide = ctx.measureText(name).width, said = Number.isFinite(value) ? s.say(value) : '–', stands = Number.isFinite(place) ? t('higher than {share} of the days before', { share: shareText(place) }) : '';
       const far = 25 + wide + ctx.measureText(said).width, long = stands ? ctx.measureText(stands).width : 0, under = long > 0 && far + 8 + long > pw - (this.keysWide[i] ?? 0), told = long > 0 && !(under && free?.region === 'strip' && this.stripAt(free.y) === s);
       ctx.globalAlpha = 0.8; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 6, far + (told && !under ? long + 10 : 0) - 7, 13); if (told && under) ctx.fillRect(4, top + 19, long + 18, 13); ctx.globalAlpha = 1;
       ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; if (told) ctx.fillText(stands, under ? 17 : far + 8, top + (under ? 20 : 7));
+      if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, top, this.stripTall(i), y?.(this.held.at));
       if (y && Number.isFinite(value) && x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y(value), 3, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
     });
     this.#paintEdges(ctx, p);
@@ -1107,7 +1121,7 @@ export class MacroChart {
       else if (h.mode === 'read') kept = { x: q.x, y: q.y };
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { this.onClick(q.x, q.y, q.region); if (q.touch && h.mode === 'pan' && !(before && Math.hypot(before.x - q.x, before.y - q.y) < 28)) kept = { x: q.x, y: q.y }; } }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = q.region === 'plot' && this.flat === 0 && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch)) { const again = q.touch && before && Math.hypot(before.x - q.x, before.y - q.y) < 28 ? before : null; this.onClick(q.x, q.y, q.region, again); if (q.touch && h.mode === 'pan' && !again) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       // What a finger was told of a price stays until the next touch, wherever that is.
       if (q.touch && h.mode === 'band') {

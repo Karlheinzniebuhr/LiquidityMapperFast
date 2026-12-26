@@ -46,6 +46,8 @@ export class Legend {
   #rows = el('div', { class: 'mc-lines' });
   /** Horizon's row, under the curves' (horizon-view.ts writes it). */
   readonly horizon = el('div', { class: 'mc-hz', hidden: true });
+  /** The row of what followed the earlier times, while that is up (followed-view.ts writes it). */
+  readonly followed = el('div', { class: 'mc-hz mc-fw', hidden: true });
   /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
   readonly guest = el('div', { class: 'mc-guest' });
   #cut = el('span'); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#from);
@@ -53,7 +55,7 @@ export class Legend {
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it; folded away, the key they lie behind. */
   at(id: string): HTMLElement | null { const row = this.#values.get(id)?.row; return !row ? null : this.folded ? this.#fold : row; }
-  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#rows, this.horizon, this.guest, this.#note, this.#reset); }
+  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#rows, this.horizon, this.followed, this.guest, this.#note, this.#reset); }
   /** The words that say where the figures are from. */
   get note(): HTMLElement { return this.#from; }
   /** Whether the names lie behind their key. */
@@ -66,7 +68,7 @@ export class Legend {
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, as the prices of a candle under a finger do, and the candles do not make way for them. */
   get height(): number { const h = this.#end; if (this.#whole.hidden || !this.#calm) this.#calm = h; return Math.min(h, this.#calm); }
-  get #end(): number { const last = [this.#note, this.guest, this.horizon, this.#rows, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
+  get #end(): number { const last = [this.#note, this.guest, this.followed, this.horizon, this.#rows, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
   /** Where it ends with the button under it, while that is there: the candles do not make room for it, words over the plot do. */
   get foot(): number { return this.#reset.hidden ? this.#end : this.#reset.offsetTop + this.#reset.offsetHeight; }
 

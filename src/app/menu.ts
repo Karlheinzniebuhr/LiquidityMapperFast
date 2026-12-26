@@ -124,7 +124,7 @@ export function openMenu(anchor: HTMLElement, items: readonly MenuItem[], curren
       const h = rowHeights[i]!;
       Object.assign(rows[i]!.style, { height: h, minHeight: h, maxHeight: h, paddingTop: '0', paddingBottom: '0' });
     }
-    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${root.offsetHeight}px` });
+    Object.assign(root.style, { boxSizing: 'border-box', width: `${root.offsetWidth}px`, height: `${Math.max(root.offsetHeight, Math.ceil(root.getBoundingClientRect().height) || 0)}px` });
     desktopLocked = true;
   };
   const place = (): void => {

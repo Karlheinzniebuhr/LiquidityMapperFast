@@ -9,6 +9,7 @@ import { indicator } from './catalog.ts';
 import type { ChartGuest, GuestRoom, Pointer } from './chart.ts';
 import { COMPASS, type CompassView } from './compass-view.ts';
 import { dayWords, macroPrice } from './dates.ts';
+import type { FollowedView } from './followed-view.ts';
 import type { HorizonView } from './horizon-view.ts';
 import { HIGH, LOW } from './meter.ts';
 import type { MacroPage } from './page.ts';
@@ -49,7 +50,7 @@ export class AheadView implements ChartGuest {
   readonly #listeners = new Set<() => void>(); #told = '';
   /** The marks across the way drawn, the one a pointer is on (-1: none), whether a finger tapped it, and what tells of it. */
   #passes: readonly Pass[] = []; #lit = -1; #tapped = false; #card: HoverCard | null = null;
-  constructor(private page: MacroPage, private compass: CompassView, private map: AllStrip, private horizon: HorizonView | null = null) {}
+  constructor(private page: MacroPage, private compass: CompassView, private map: AllStrip, private horizon: HorizonView | null = null, private followed: FollowedView | null = null) {}
   get edge(): number { return this.compass.edge; }
   /** Told when another place is supposed, or none. */
   tell(f: () => void): void { this.#listeners.add(f); }
@@ -90,15 +91,15 @@ export class AheadView implements ChartGuest {
 
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
-    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, least = this.horizon?.least ?? 0, spare = least ? page.chart.endRoom : 0; if (to === this.ahead && least === this.least && spare === this.spare) return;
+    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = this.#kept = null; } const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, far = this.horizon?.least ?? 0, own = this.followed?.least ?? 0, least = Math.max(far, own), spare = own && own >= far ? this.followed!.spare : least ? page.chart.endRoom : 0; if (this.followed?.on) this.#kept = null; if (to === this.ahead && least === this.least && spare === this.spare) return;
     // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went, and while the course has the chart: the stretch it gives back at its end is not to be carried off again.
     const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same || page.course.running ? 0 : undefined);
   }
-  quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#dim(); this.#card?.hide(); this.#say(); }
-  /** Escape: the price supposed goes. */
-  letGo(): boolean { if (!this.#kept) return false; this.#kept = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); return true; }
+  quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#dim(); this.#card?.hide(); this.followed?.quiet(); this.#say(); }
+  /** Escape: the price supposed goes, or what followed the earlier times. */
+  letGo(): boolean { if (!this.#kept) return this.followed?.letGo() ?? false; this.#kept = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); return true; }
 
-  heed(q: Pointer | null): void { this.#follow(q); if (!this.#tapped) this.#lit = q?.region === 'plot' && !this.#grip ? this.#markAt(q.x, q.y, q.touch) : -1; this.horizon?.heed(q, this.to); }
+  heed(q: Pointer | null): void { this.#follow(q); if (!this.#tapped) this.#lit = q?.region === 'plot' && !this.#grip ? this.#markAt(q.x, q.y, q.touch) : -1; this.horizon?.heed(q, this.to); this.followed?.heed(q); }
   #follow(q: Pointer | null): void {
     // With a place kept, only a signal's row still shows its own, for as long as it is pointed at; the one pressed on shows what was kept until another is.
     if (q) this.#fill(); const meant = q && !q.touch && !this.#grip ? this.#meant(q) : null, row = meant && RUNS_ON.has(meant.by) ? meant.by : ''; if (row !== this.#pressed) this.#pressed = ''; const to = this.#kept && (!row || this.#pressed) ? null : meant; if (!to) { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#say(); return; }
@@ -111,7 +112,7 @@ export class AheadView implements ChartGuest {
   /** The price a point of that room means. */
   #meant({ x, y, region }: Pick<Pointer, 'x' | 'y' | 'region'>): Place | null {
     const { chart } = this.page, at = this.#dayAt(x), v = chart.view, ph = chart.plotH; if (at === null) return null; const put = (price: number, by: string): Place => ({ at, price: round(Math.max(v.pOf(ph - 4, ph), Math.min(v.pOf(4, ph), price))), by }), far = (price: number, by: string): Place => ({ at, price: round(price), by, far: true });
-    if (region === 'plot') return put(v.pOf(y, ph), this.compass.reaches !== null ? COMPASS : TOGETHER);
+    if (region === 'plot') return this.followed?.on ? null : put(v.pOf(y, ph), this.compass.reaches !== null ? COMPASS : TOGETHER);
     const id = region === 'strip' ? chart.stripAt(y)?.id : undefined, r = id ? chart.roomOf(id) : null; if (!r) return null;
     if (id === COMPASS) { const p = this.compass.priceFor(r, x, y, at); return p === null ? null : far(p, COMPASS); }
     const fan = id === TOGETHER ? this.fan : null, asks = fan ? this.map.asks(y) : null; if (!fan || !asks) return null; const n = this.#daysTo(at), { start } = fan;
@@ -122,14 +123,14 @@ export class AheadView implements ChartGuest {
 
   // ---- over the plot (ChartGuest) --------------------------------------------------------------------------------------------------
 
-  reach(t0: number, t1: number): { readonly lo: number; readonly hi: number } | null { return this.horizon?.reach(t0, t1) ?? null; }
+  reach(t0: number, t1: number): { readonly lo: number; readonly hi: number; readonly free?: number } | null { const a = this.horizon?.reach(t0, t1) ?? null, b = this.followed?.reach(t0, t1) ?? null; return a && b ? { lo: Math.min(a.lo, b.lo), hi: Math.max(a.hi, b.hi), free: b.free } : a ?? b; }
   /** The scale stands still while a ring is pulled over it. */
   holds(): number | null { const { to } = this; return this.#grip ? this.#grip.holds : to?.far ? to.price : null; }
   /** Whether the words beside a place, at its height, would reach under the chart's legend, which on a phone is nearly as wide as the plot. */
   #underLegend(to: Place): boolean { const { chart } = this.page, x = chart.view.xOf(to.at + DAY / 2, chart.plotW); return (x + 14 + WORDS_W < chart.plotW ? x : x - 14 - WORDS_W) < chart.legendRight; }
   get clear(): number { const { to } = this; return to?.far && this.#underLegend(to) ? this.page.chart.legendFoot + 8 : 0; }
-  behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.compass.behind(ctx, r); this.horizon?.behind(ctx, r); }
-  over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.horizon?.lit(ctx, r); this.compass.over(ctx, r); this.#ring = this.#paintTo(ctx, r); this.horizon?.over(ctx, r, this.#ring?.box ?? null); this.#tellMark(r); }
+  behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.compass.behind(ctx, r); this.horizon?.behind(ctx, r); this.followed?.behind(ctx, r); }
+  over(ctx: CanvasRenderingContext2D, r: GuestRoom): void { this.horizon?.lit(ctx, r); this.followed?.over(ctx, r); this.compass.over(ctx, r); this.#ring = this.#paintTo(ctx, r); this.horizon?.over(ctx, r, this.#ring?.box ?? null); this.#tellMark(r); }
   /** The way to the place supposed, and what would be read there. */
   #paintTo(ctx: CanvasRenderingContext2D, r: GuestRoom): Ring | null {
     const to = this.compass.rowed ? null : this.to; if (!to || this.#reaches === null) return null; const compass = this.even(to) ? this.compass.ahead(to.at, to.price) : null, rows = this.rows; if (!compass && !rows) return null;
@@ -206,9 +207,10 @@ export class AheadView implements ChartGuest {
   click(x: number, y: number, touch: boolean): boolean {
     // A tap on a mark shows its card, and another one puts it away; under a mouse it is there already. Neither moves the place.
     const { chart } = this.page, mark = this.#markAt(x, y, touch), same = this.#tapped && mark === this.#lit; this.#dim(); if (mark >= 0) { if (!same) { this.#lit = mark; this.#tapped = touch; } chart.invalidateOver(); return true; }
-    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y, touch)) return true;
-    const to = this.#meant({ x, y, region: chart.regionAt(x, y) }); if (!to) return false;
+    const label = this.#inLabel(x, y); if (label) { if (label === 'off') this.letGo(); return true; } if (this.#onRing(x, y, touch) || this.compass.press(x, y, touch) || this.followed?.click(x, y, touch)) return true;
+    // While what followed earlier times is up, the room ahead is theirs: a price supposed there can be read, and is not kept.
+    const to = this.followed?.on ? null : this.#meant({ x, y, region: chart.regionAt(x, y) }); if (!to) return false;
     this.#kept = to; this.#aim = null; this.#pressed = RUNS_ON.has(to.by) ? to.by : ''; this.#say(); chart.invalidateOver(); return true;
   }
-  cursor(x: number, y: number): string { return this.#inLabel(x, y) === 'off' ? 'pointer' : this.#onRing(x, y, false) ? this.#grip ? 'grabbing' : 'grab' : ''; }
+  cursor(x: number, y: number): string { return this.#inLabel(x, y) === 'off' ? 'pointer' : this.#onRing(x, y, false) ? this.#grip ? 'grabbing' : 'grab' : this.followed?.cursor(x, y) ?? ''; }
 }

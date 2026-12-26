@@ -12,6 +12,7 @@ import { BALANCED_RATIO, ratioWords } from '../mirror.ts';
 import { LANE_SAMPLE, laneSample, lookWords } from '../levels-look.ts';
 import { STRENGTH_EVEN, dominance } from '../positions/model.ts';
 import { zoneName } from '../macro/compass-words.ts';
+import { followedScene } from '../macro/followed-figure.ts';
 import { AIMS, EXAMPLE, dayAt, paintDots, partIn } from '../macro/horizon-dots.ts';
 import { HIGH, LIT, LOW, lampInks, meter, spotOf, turnOf, type Meter } from '../macro/meter.ts';
 import { LIFE, LIFE_DAYS, LIFE_TOP, ORDER, PLACES, TURNS, coinInk, left, macroParts, partText, partTitle, type Part } from './macro-map.ts';
@@ -1645,6 +1646,17 @@ const macroHorizon: Scene = {
   },
 };
 
+/** What followed earlier times, laid onto this one (macro/followed-figure.ts); its words stand here, where the packs' list is read from. */
+const macroFollowed: Scene = followedScene({ smooth, note, strip, fitSize, pointer }, () => ({
+  before: tg('The price fell below this line three times before.'),
+  after: tg('This is what it did after each of them.'),
+  laid: tg('All three start on this crossing\'s day and at its price.'),
+  read: tg('Point at a day to see how far each had come by then.'),
+  line: tg('The line the price crosses: here its own average.'),
+  one: tg('One line for each earlier crossing, from this time\'s price.'),
+  fell: tg('A day the price fell below the line.'),
+}));
+
 /** The price scale of the Macro picture: from a little under the first day to a little over the last high. */
 const lifeY = (b: Part, p: number): number => b.y + b.h - 12 - (p + 0.12) / (LIFE_TOP + 0.12) * (b.h - 26);
 const MAP_MS = 24_000;
@@ -1698,7 +1710,7 @@ const skiron: Scene = skironScene({ smooth, note, strip, fitSize }, () => ({
 }));
 
 export const SCENES: Readonly<Record<FigureId, Scene>> = { argus, 'argus-stripe': argusStripe, anatomy, 'macro-anatomy': macroAnatomy, colours, recording, 'zoom-price': zoomScene('price'), 'zoom-time': zoomScene('time'), pan, flow, mirror, footprint,
-  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
+  'plus-history': plusHistory, 'plus-groups': plusGroups, 'plus-trades': plusTrades, 'plus-heal': plusHeal, 'macro-compass': macroCompass, 'macro-followed': macroFollowed, 'positions-life': positionsLife, 'positions-size': positionsSize, 'level-select': levelSelect, 'positions-pane': positionsPane, 'market-orders': marketOrders, scales, 'macro-horizon': macroHorizon, skiron };
 
 // ---- the widget ----------------------------------------------------------------------------------------------------------------------
 

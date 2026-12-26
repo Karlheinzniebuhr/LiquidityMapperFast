@@ -151,7 +151,9 @@ export class HorizonView {
   }
   /** Nothing of it on the plain chart of the course, which has a guest of its own as soon as it is loaded. */
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
-    const f = this.drawn, { chart, days } = this.page; this.#tags = []; if (!f || chart.plain || r.view.t1 < madeOn(f)) return; paintFan(ctx, r, f);
+    const f = this.drawn, { chart, days, followed } = this.page; this.#tags = []; if (!f || chart.plain || r.view.t1 < madeOn(f)) return; paintFan(ctx, r, f);
+    // What followed runs over the fan's edge, across the words of its record: they wait until it is put away.
+    if (followed.on) return;
     this.#tags = paintRecord(ctx, r, f, inWords, { today: r.view.xOf(days.from + days.n * DAY, r.w), right: r.w - (chart.striped ? chart.endRoom : 0) }, [{ x: 0, y: 0, w: chart.legendRight, h: chart.legendBottom }]);
   }
   /** The range pointed at, under everything that follows the pointer; and over it the line through the fan, beside what is said of a price supposed there (`box`). */

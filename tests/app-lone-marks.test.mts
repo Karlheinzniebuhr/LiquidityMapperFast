@@ -54,7 +54,7 @@ test('a drawing is as large as its button: no size of its own outside, its middl
 const APART: readonly (readonly [selector: string, why: string])[] = [
   ['.toolbar.collapsed > .bar-expand::', 'Classic 95\'s folded bar: a picture of whole pixels at the end of a strip, moved by one when it is pressed'],
   ['.waves-ico i', 'two waves that run sideways, one before the other'],
-  ['.chip-mark, .notice-mark', 'the sign before a line of text'], ['.key-mark', 'the sign before a line of text'], ['.pt-mark', 'the sign before a line of text'], ['.pp-mark', 'the sign before a line of text'], ['.px-check', 'the sign before a line of text'],
+  ['.chip-mark, .notice-mark', 'the sign before a line of text'], ['.key-mark', 'the sign before a line of text'], ['.pt-mark', 'the sign before a line of text'], ['.pp-mark', 'the sign before a line of text'], ['.px-check', 'the sign before a line of text'], ['.mc-fw-key', 'the sign before a line of text'],
   ['.ph-up', 'an arrow in a line of words under a name'], ['.mc-course-grip::after', 'the grip on the course\'s edge'], ['.mc-tour-ask >', 'the point of a card\'s side'], ['.mc-tour-take:not(.under)::after', 'the point of a card\'s side'], ['.gf-bar', 'a bar of a chart that ends in a point'],
 ];
 /** The rules of a stylesheet that lay a drawn mark in another way than as a picture as high as its button; `apart` is told of the ones left out. */

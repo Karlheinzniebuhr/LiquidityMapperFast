@@ -171,6 +171,7 @@ export class AllStrip implements StripArt {
     if (this.#hit(r, l.room, q.y) !== TOGETHER || q.y < top - 4 || q.y > foot + 5) return null;
     const at = clamp(restAt(q.y, y(now.read)), top, foot), v = at === y(now.read) ? now.read : (foot - at) / (foot - top); return { y: at, v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(now.read, heatInks(r.p)), beside: true };
   }
+  high(r: StripRoom, v: number): number | null { const l = this.#last; return l ? this.#scale(r, l.room.line)(v) : null; }
   /** What is at a height in the strip: a signal's id, or that of the reading over the rows. */
   #hit(r: StripRoom, room: MapRoom, y: number): string {
     const at = y - r.top, { rows } = room; if (at < 4 || at >= r.h) return ''; if (!rows.length || at <= rows[0]!.y - 3) return TOGETHER;

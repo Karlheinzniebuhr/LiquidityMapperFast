@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, type Days } from '../src/app/macro/candles.ts';
-import { streakSays, type Asked } from '../src/app/macro/streak-card.ts';
+import { streakSays, type Asked, type Press } from '../src/app/macro/streak-card.ts';
 import { streakOn } from '../src/app/macro/streaks.ts';
 
 /** Days above (+) and below (−) a line at 0, from lengths. */
 const days = (...runs: number[]): Float64Array => Float64Array.from(runs.flatMap(k => Array.from({ length: Math.abs(k) }, () => Math.sign(k))));
 const from = Date.UTC(2015, 0, 1), chart = (n: number): Days => { const c = new Float64Array(n); return { from, n, o: c, h: c, l: c, c, v: c }; };
-const ask = (r: Float64Array, side: 'below' | 'above', day: number, level: string | null = null): Asked => ({ name: 'A line', color: '#123456', said: '$1,000', level, streak: streakOn(i => r[i]!, () => 0, side, day, r.length), days: chart(r.length), touch: false, x: 0, y: 0, under: false });
+const ask = (r: Float64Array, side: 'below' | 'above', day: number, level: string | null = null): Asked => ({ id: 'a', at: null, day, name: 'A line', color: '#123456', said: '$1,000', level, streak: streakOn(i => r[i]!, () => 0, side, day, r.length), days: chart(r.length), touch: false, x: 0, y: 0, under: false });
 const told = (q: Asked): string[] => streakSays(q).map(l => `${l.label ?? ''}|${l.text}`), bars = (q: Asked) => streakSays(q).filter(l => l.bar);
 
 test('a day in a stretch that is over: the days so far of all of them, the times before under it, and what is usual', () => {
@@ -40,4 +40,9 @@ test('in a strip the level is named, and the first time is said to be one', () =
 test('of many times the newest six have a bar, and the longest of all is named', () => {
   const r = days(5, ...[10, 20, 30, 40, 50, 60, 70, 400].flatMap(k => [-k, 40]), -6), q = ask(r, 'below', r.length - 1), last = told(q).at(-1);
   assert.equal(bars(q).length, 7); assert.equal(last, '|Earlier times: 8, typically 45 days, longest 400');
+});
+
+test('what a press on it does stands last, after a rule, in a finger’s words or a mouse’s; where it does nothing there is no such line', () => {
+  const q = ask(days(-60, 30), 'above', 65, '3.35'), last = (press: Press, touch = false) => streakSays({ ...q, touch }, press).at(-1)!; assert.deepEqual(streakSays(q, null), streakSays(q));
+  assert.deepEqual([last('see'), last('hide'), last('see', true), last('hide', true)].map(l => l.text), ['Press to see what followed earlier times', 'Press to hide what followed', 'Tap again to see what followed earlier times', 'Tap again to hide what followed']); assert.equal(last('see').rule, true);
 });
