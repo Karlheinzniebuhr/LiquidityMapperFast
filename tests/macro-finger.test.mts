@@ -10,7 +10,7 @@ const N = 400, FROM = Date.UTC(2020, 0, 1), W = 360, H = 700, flat = (v: number)
 const strip = (id: string): ChartStrip => ({ id, name: id, color: '#888', data: flat(1), log: false, place: flat(0.5), marks: [], since: 0, say: String });
 type Hand = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, kind?: { id?: number; mouse?: boolean }) => void;
 /** A phone's chart with two strips and room for a year to come, and a hand on it; the guest writes down what it is told. */
-async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { all: boolean }) => void | Promise<void>): Promise<void> {
+async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { all: boolean }, touched: (what: unknown) => void) => void | Promise<void>): Promise<void> {
   const pg = new FakePage(), done = pg.install(), proto = FakeElement.prototype as unknown as Record<string, unknown>, g = globalThis as Record<string, unknown>, had = new Map(['ResizeObserver', 'Path2D', 'cancelAnimationFrame'].map(k => [k, g[k]])); let change = (): void => { /* once it is observed */ };
   const does: Record<string, unknown> = { measureText: (text: string) => ({ width: text.length * 6 }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }), createLinearGradient: () => ({ addColorStop() { /* one ink will do */ } }) };
   proto.getContext = () => new Proxy({}, { get: (_, k) => does[k as string] ?? (() => undefined), set: () => true });
@@ -21,12 +21,24 @@ async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { a
     for (const e of [c.root, c.over]) (e as unknown as { getBoundingClientRect(): object }).getBoundingClientRect = () => box;
     Object.assign(c.over, { setPointerCapture() { /* none to hold */ } });
     // A guest that answers a finger right of today, and nothing else.
-    c.guest = { ahead: 365, edge: 0, behind() { /* - */ }, over() { /* - */ }, grab: (x, y, touch) => { const mine = takes.all && touch && c.regionAt(x, y) === 'strip'; if (mine) told.push('grab'); return mine; }, pull: (x, y) => { told.push(`pull ${at(x, y)}`); }, drop: () => { told.push('drop'); }, click: (x, y) => { told.push(`click ${at(x, y)}`); return true; }, cursor: () => '' } satisfies ChartGuest;
+    c.guest = { ahead: 365, edge: 0, behind() { /* - */ }, over() { /* - */ }, grab: (x, y, touch) => { const mine = takes.all && touch && c.regionAt(x, y) === 'strip'; if (mine) told.push('grab'); return mine; }, pull: (x, y) => { told.push(`pull ${at(x, y)}`); }, drop: () => { told.push('drop'); }, click: (x, y) => { told.push(`click ${at(x, y)}`); return true; }, cursor: () => '', untap: () => { told.push('untap'); } } satisfies ChartGuest;
     c.days = days; c.strips = [strip('compass'), strip('together')]; change(); c.view.t0 = FROM; c.view.t1 = FROM + 600 * DAY; c.view.p0 = 40; c.view.p1 = 250; c.auto = true;
     const hand: Hand = (type, x, y, { id = 1, mouse = false } = {}) => { const e = new FakeEvent(type); Object.assign(e, { clientX: x, clientY: y, pointerId: id, pointerType: mouse ? 'mouse' : 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, altKey: false }); (c.over as unknown as FakeElement).dispatchEvent(e); };
-    await run(c, hand, told, takes); c.done();
+    // A touch anywhere on the page, as what listens to all of it hears it.
+    const touched = (target: unknown): void => { for (const fn of [...(pg.listeners.get('pointerdown') ?? [])]) fn(Object.assign(new FakeEvent('pointerdown'), { target }) as never); };
+    await run(c, hand, told, takes, touched); c.done();
   } finally { for (const [k, v] of had) if (v === undefined) delete g[k]; else g[k] = v; delete proto.getContext; done(); }
 }
+test('the ring where a line’s rule was published and the days a strip marks along its edges tell what they are, before anything that lies under them', () => chart(async (c, hand) => {
+  const told: string[] = [], asked: string[] = [], frame = (): Promise<void> => new Promise(done => { setTimeout(done, 30); }), place = flat(0.5); place.fill(0.97, 100, 120); place.fill(0.02, 200, 203); c.onMark = q => { told.push(`${q.kind} ${q.id} ${q.day}${q.early ? ' early' : ''} ${q.said}`.trim()); }; c.onAsk = q => { if (q) asked.push(q.id); else told.push('-'); };
+  c.strips = [{ ...strip('mvrv'), place, since: 110, data: Float64Array.from({ length: N }, (_, i) => i / 100) }, strip('other')]; c.lines = [{ id: 'avg', name: 'Average', by: 1, color: '#aa7700', width: 2, data: flat(140), since: 250, home: 1 } as unknown as MacroChart['lines'][number]];
+  const move = async (x: number, y: number, rests = 30): Promise<string> => { told.length = 0; hand('pointermove', x, y, { mouse: true }); await new Promise(done => { setTimeout(done, rests); }); c.invalidateOver(); await frame(); return told.at(-1) ?? ''; }, top = c.stripTop(0), foot = top + c.stripTall(0);
+  assert.equal(await move(on(c, 103), top + 3), '', 'not before the pointer has rested there a moment'); assert.equal(await move(on(c, 103), top + 3, 220), 'high mvrv 103 early 1.03');
+  assert.equal(await move(on(c, 115), top + 3), 'high mvrv 115 1.15'); assert.equal(await move(on(c, 201), foot - 4), 'low mvrv 201 2.01'); assert.equal(await move(on(c, 201), top + 3), '-', 'nothing is marked there'); assert.equal(await move(on(c, 300), foot - 4), '');
+  // A finger there means the reading beside them, or the strip's own edge.
+  const tap = async (x: number, y: number): Promise<string> => { told.length = 0; hand('pointerdown', x, y); hand('pointerup', x, y); c.invalidateOver(); await frame(); return told.at(-1) ?? ''; }; for (const [x, y] of [[on(c, 115), top + 4], [on(c, 201), foot - 3], [on(c, 201), foot - 12]] as const) assert.ok(!/high|low/.test(await tap(x, y)));
+  asked.length = 0; const ring = c.view.yOf(140, c.plotH); assert.equal(await move(on(c, 250), ring, 220), 'born avg 250'); assert.deepEqual(asked, [], 'the line under the ring is not told of as well'); assert.equal(c.asks(on(c, 250), ring, false), null, 'nor what a press on it is about: that opens its card'); assert.equal(c.asks(on(c, 270), ring, false)?.id, 'avg'); assert.equal(await move(on(c, 250) + 20, c.view.yOf(200, c.plotH)), '-');
+}));
 const stands = (c: MacroChart): string => [c.view.p0, c.view.p1, c.view.t0, c.view.t1, c.auto, ...c.strips.map((_, i) => c.stripTall(i))].join(' ');
 /** The middle of a strip, and a day of the past or to come on the chart. */
 const mid = (c: MacroChart, i: number): number => c.stripTop(i) + c.stripTall(i) / 2, on = (c: MacroChart, day: number): number => c.view.xOf(FROM + (day + 0.5) * DAY, c.plotW);
@@ -66,6 +78,15 @@ test('the edge between two strips is a finger’s from a little beside it over t
   takes.all = true; const pulled: string[] = []; c.onTall = (id, share) => { pulled.push(`${id} ${share === null ? 'none' : 'to'}`); }; const edge = c.stripTop(1);
   const pull = (x: number, off: number): boolean => { pulled.length = 0; hand('pointerdown', x, edge + off); for (let k = 1; k <= 5; k++) hand('pointermove', x, edge + off - 8 * k); hand('pointerup', x, edge + off - 40); return pulled.length > 0; };
   assert.deepEqual([pull(on(c, 200), 9), pull(on(c, N + 80), 9), pull(on(c, N + 80), 2)], [true, false, true]);
+}));
+
+test('what a finger was told of stays while it touches the chart, and goes when it touches anything else', () => chart((c, hand, told, _takes, touched) => {
+  c.guest = { ...c.guest!, click: () => false }; const x = on(c, 200), tap = (): void => { hand('pointerdown', x, 200); hand('pointerup', x, 200); }; tap(); assert.ok(c.pointer, 'told of after the finger is gone'); touched(c.over); assert.ok(c.pointer); assert.deepEqual(told, []); touched(document.body); assert.equal(c.pointer, null); assert.deepEqual(told, ['untap'], 'and what its guest told of');
+}));
+
+test('a line that has something of the guest’s on it is not taken hold of there', () => chart((c, hand) => {
+  const pulled: string[] = []; c.onPull = id => { pulled.push(id); }; c.lines = [{ id: 'avg', name: 'Average', color: '#888', width: 1.5, data: flat(101), by: 1, home: 1 } as unknown as MacroChart['lines'][number]]; const x = on(c, 200), y = c.view.yOf(101, c.plotH);
+  const drag = (): number => { pulled.length = 0; hand('pointermove', x, y, { mouse: true }); hand('pointerdown', x, y, { mouse: true }); for (let k = 1; k <= 6; k++) hand('pointermove', x, y - 6 * k, { mouse: true }); hand('pointerup', x, y - 36, { mouse: true }); return pulled.length; }; assert.ok(drag() > 0); c.auto = true; c.view.p0 = 40; c.view.p1 = 250; c.guest = { ...c.guest!, owns: () => true }; assert.equal(drag(), 0);
 }));
 
 test('beside a strip the price axis has nothing to stretch: a finger there moves nothing', () => chart((c, hand) => {

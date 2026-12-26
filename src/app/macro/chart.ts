@@ -22,6 +22,7 @@ import type { OnDay } from './here.ts';
 import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { countsOf, isBeyond, rareSide, rarerSide, streakOn, type Streak } from './streaks.ts';
 import type { Asked } from './streak-card.ts';
+import { paintCrossed } from './followed-paint.ts';
 import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
 
 /**
@@ -42,6 +43,12 @@ export interface ChartLine {
   readonly since: number;
   /** Bands over the line, between each of these multiples of it and the next, numbered from the lowest. */
   readonly bands?: readonly number[];
+}
+/** A mark of the chart's own that the pointer is on: the ring where a line's rule was published (`born`), or a stretch along a strip's top or foot, of days its reading was among the highest or the lowest twentieth until then. */
+export interface ChartMark {
+  readonly kind: 'born' | 'high' | 'low'; readonly id: string; readonly name: string; readonly color: string; readonly day: number; readonly x: number; readonly y: number;
+  /** What it read on that day, in words; the share of the days before it was higher than; and whether its rule was not published yet. */
+  readonly said: string; readonly place: number; readonly early: boolean;
 }
 /** What is added to a line's id for what it left in its own place. */
 export const GHOST = '~';
@@ -75,8 +82,8 @@ export interface ChartGuest {
   holds?(): number | null; readonly clear?: number;
   /** A price of its own with a tag on the axis; and what it adds to the date under the pointer. */
   readonly start?: number | null; readonly note?: string;
-  /** Where the pointer is, told before anything that follows it is drawn, the strips included. */
-  heed?(q: Pointer | null): void;
+  /** Where the pointer is, told before anything that follows it is drawn, the strips included; and whether what it is on is the guest's own, so that nothing is told of what lies under that. */
+  heed?(q: Pointer | null): void; owns?(): boolean; /** A finger touched something else than the chart. */ untap?(): void;
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. */
@@ -201,12 +208,18 @@ export class MacroChart {
   onPrice: (price: number | null, y: number) => void = () => {};
   /** A line over the price rested on, or a stretch beyond the level in a strip: how long the price or the reading had been there by then; null when the pointer leaves it. */
   onAsk: (q: Asked | null) => void = () => {};
+  /** The pointer rests on one of its own marks; `onAsk` with null once it has left that too. */
+  onMark: (q: ChartMark) => void = () => {};
   /** Days lit up while a price is rested on: what is left there of each day's coins, all of it at a loss or in profit now. */
   glow: { readonly on: readonly OnDay[]; readonly loss: boolean } | null = null;
   /** Lines lit up from outside the chart (the legend's row under the pointer), by id, and the one under the pointer itself. */
   lit: readonly string[] = []; #line: string | null = null;
-  /** A level that stays drawn across a strip without a pointer on it, with a ring on the day it was crossed (-1: the strip has a mark of its own there; followed-view.ts). */
-  held: { readonly id: string; readonly at: number; readonly day: number; readonly color: string } | null = null;
+  /**
+   * A level that stays drawn across a strip without a pointer on it, with a ring on the day it was crossed (-1: the strip has a mark of its own there) and a dot on
+   * each other day it was crossed that way, fainter where no line stands for it (followed-view.ts); `lit`: the day of the one pointed at. And where those dots are.
+   */
+  held: { readonly id: string; readonly at: number; readonly day: number; readonly color: string; readonly others: readonly { readonly day: number; readonly on: boolean }[]; lit: number } | null = null;
+  heldAt: readonly { readonly x: number; readonly y: number; readonly day: number }[] = [];
   /** What followed the earlier times is on the plot (followed-view.ts): the great turns are not named, whose falls are counted from another day. `days`: it is only the days this time has behind it, the price one strong line among theirs, and the chart's other lines step back. */
   earlier: 'off' | 'on' | 'days' = 'off';
   /** The pointer's rest on what `onAsk` tells of: since when, and whether it has been told; and whether a hand is moving the chart, which asks for nothing. */
@@ -620,14 +633,23 @@ export class MacroChart {
     const { s, r, l, day } = at, own = l.read(day), side = rarerSide(countsOf(l.read, () => l.v, n)), v = pressed && l.v === own ? own + (side === 'below' ? 1e-9 : -1e-9) * Math.max(1, Math.abs(own)) : l.v, streak = streakOn(l.read, () => v, side, day, n); if (!streak.now || streak.now.back) return null;
     return { line: null, asked: { id: s.id, at: v, day, name: s.name, color: l.ink ?? s.color, said: l.say(l.read(day)), level: l.say(l.v), streak, days, touch: q.touch, x: q.x, y: r.top + 8, under: false } };
   }
+  #markOf(q: Pointer | null): ChartMark | null {
+    if (!q || this.#guest?.owns?.() || this.#dragging || this.led || this.flat !== 0 || this.tools?.cursor() || q.x >= this.plotW) return null; const { from, n } = this.days, v = this.view, w = this.plotW, near = q.touch ? 12 : 7, at = { x: q.x, y: q.y };
+    const born = (l: { readonly since: number; readonly data: Float64Array }, y: (v: number) => number): boolean => l.since > 0 && l.since < n && Math.hypot(v.xOf(from + (l.since + 0.5) * DAY, w) - q.x, y(l.data[l.since]!) - q.y) < near;
+    if (q.region === 'plot') { const l = this.lines.find(o => !o.ghost && born(o, y => v.yOf(y, this.plotH))); return l ? { kind: 'born', id: l.id, name: this.nameOf(l), color: l.color, day: l.since, said: '', place: NaN, early: false, ...at } : null; }
+    const s = q.region === 'strip' ? this.stripAt(q.y) : null; if (!s || s.art) return null; const i = this.strips.indexOf(s), top = this.stripTop(i), h = this.stripTall(i), y = this.#stripScale(s, top, h), mine = { id: s.id, name: s.name, color: s.color, ...at }; if (y && born(s, y)) return { kind: 'born', day: s.since, said: '', place: NaN, early: false, ...mine };
+    // They are a few pixels at the very edge, off what lies beside them: a press on the lowest reading in view is meant for that, and a finger hits no such thing.
+    const kind = q.touch ? null : q.y < top + 6 ? 'high' : q.y > top + h - 6 ? 'low' : null; if (!kind) return null; const hot = (d: number): boolean => kind === 'high' ? s.place[d]! >= 0.95 : s.place[d]! <= 0.05, mid = Math.floor((v.tOf(q.x, w) - from) / DAY), reach = Math.ceil(2.5 * (v.t1 - v.t0) / DAY / w) + 1;
+    for (let k = 0; k <= reach; k++) for (const day of [mid - k, mid + k]) if (day >= 0 && day < n && hot(day)) return { kind, day, said: s.say(s.data[day]!), place: s.place[day]!, early: day < s.since, ...mine }; return null;
+  }
   /** What a pointer at a place asks about, as its card would say it. */
-  asks(x: number, y: number, touch: boolean): Asked | null { const q = this.pointer; this.pointer = { x, y, region: this.regionAt(x, y, touch), touch, alt: false }; const at = this.#askOf(this.pointer, this.host.palette(), true); this.pointer = q; return at?.asked ?? null; }
+  asks(x: number, y: number, touch: boolean): Asked | null { const q = this.pointer; this.pointer = { x, y, region: this.regionAt(x, y, touch), touch, alt: false }; const at = this.#markOf(this.pointer)?.kind === 'born' ? null : this.#askOf(this.pointer, this.host.palette(), true); this.pointer = q; return at?.asked ?? null; }
   #unask(): void { const { wait, told } = this.#rest; window.clearTimeout(wait); this.#rest = { since: 0, wait: 0, told: false }; this.#askedLine = null; if (told) this.onAsk(null); }
   /** It is told once the pointer has rested on something a moment, and from then on at once for whatever it comes to, until there is nothing under it. */
   #ask(q: Pointer | null, p: Palette): void {
-    const at = this.#askOf(q, p), rest = this.#rest; if (!at) { this.#unask(); return; }
+    const mark = this.#markOf(q), at = mark || this.#guest?.owns?.() ? null : this.#askOf(q, p), rest = this.#rest; if (!at && !mark) { this.#unask(); return; }
     if (!rest.since) { rest.since = performance.now(); rest.wait = window.setTimeout(() => this.invalidateOver(), RESTS + 12); }
-    if (!rest.told && !q!.touch && performance.now() - rest.since < RESTS) return; rest.told = true; this.#askedLine = at.line ? { id: at.line.id, streak: at.asked.streak, day: knownDay(at.line.data, this.day) } : null; this.onAsk(at.asked);
+    if (!rest.told && !q!.touch && performance.now() - rest.since < RESTS) return; rest.told = true; this.#askedLine = at?.line ? { id: at.line.id, streak: at.asked.streak, day: knownDay(at.line.data, this.day) } : null; if (at) this.onAsk(at.asked); else this.onMark(mark!);
   }
 
   /** A line over the price: whole and solid from the day it was published, fainter before it. */
@@ -945,8 +967,9 @@ export class MacroChart {
 
   #paintHeld(ctx: CanvasRenderingContext2D, p: Palette, held: NonNullable<MacroChart['held']>, top: number, h: number, y: number | null | undefined): void {
     if (y === null || y === undefined || !Number.isFinite(y)) return; const pw = this.plotW, at = Math.round(y) + 0.5, on = this.view.xOf(this.days.from + (held.day + 0.5) * DAY, pw);
-    ctx.save(); ctx.beginPath(); ctx.rect(0, top + 2, pw, h - 3); ctx.clip(); ctx.strokeStyle = p.text; ctx.globalAlpha = 0.75; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); line(ctx, 0, at, pw, at);
-    if (held.day >= 0) { ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top + 2, pw, h - 3); ctx.clip(); ctx.strokeStyle = p.text; ctx.globalAlpha = 0.75; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); line(ctx, 0, at, pw, at); ctx.setLineDash([]);
+    const others = held.others.map(q => ({ ...q, x: this.view.xOf(this.days.from + (q.day + 0.5) * DAY, pw), y: at })).filter(q => q.x > -4 && q.x < pw + 4); this.heldAt = others; paintCrossed(ctx, others, at, held.color, p.bg, held.lit);
+    if (held.day >= 0) { ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
   }
 
   #paintOver(): void {
@@ -955,7 +978,7 @@ export class MacroChart {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, this.over.width, this.over.height); ctx.setTransform(r, 0, 0, r, 0, 0);
     if (!this.days.n) return;
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
-    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free); this.#heard();
+    this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free); if (this.#guest?.owns?.()) this.#line = null; this.#heard();
     this.strips.forEach((s, i) => {
       if (s.art) { const r = this.#stripRoom(i, p); ctx.save(); s.art.follow(ctx, r, free); ctx.restore(); if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, r.top, r.h, s.art.high?.(r, this.held.at)); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
@@ -1057,7 +1080,7 @@ export class MacroChart {
       // Right of today a strip is as low as a finger is wide, and what a finger does there is point: its edges are taken by what is right on them.
       const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch && !this.#ahead(q.x));
       if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
-      const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() ? this.lineUnder(q.x, q.y) : null, pull = under?.ghost ? null : under;
+      const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() && !this.#guest?.owns?.() ? this.lineUnder(q.x, q.y) : null, pull = under?.ghost ? null : under;
       const mode: Hand['mode'] = !this.tools?.cursor() && this.#guest?.grab(q.x, q.y, q.touch) ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : q.touch && q.y >= this.plotH ? 'none' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : q.region === 'plot' && this.flat === 0 && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
       hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger on the coins' column is told of the price there, as a mouse is; one that goes along it pulls out a band.
@@ -1137,6 +1160,8 @@ export class MacroChart {
       }
       this.invalidate();
     };
+    // What a finger was told of goes when it touches anything else: a menu that opens has nothing lying over it.
+    document.addEventListener('pointerdown', e => { if (e.target === over) return; if (kept) { kept = null; this.letGo(); } this.#guest?.untap?.(); }, { capture: true, passive: true });
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
     over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });

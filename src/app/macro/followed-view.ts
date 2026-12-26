@@ -10,7 +10,7 @@ import { DAY } from './candles.ts';
 import type { GuestRoom, MacroChart, Pointer } from './chart.ts';
 import { dayWords, macroPrice, monthWords } from './dates.ts';
 import { anyOn, countOn, momentOn, momentsOf, pathsOf, reachOf, type Moment, type Path } from './followed.ts';
-import { endsWide, grewText, paintDay, paintDots, paintEnds, paintLevel, paintLitPath, paintMoments, paintPaths, paintStart, paintToday, strength, xOf, type Figure, type Hand, type Lay } from './followed-paint.ts';
+import { endsWide, grewText, paintDay, paintDots, paintEnds, paintLevel, paintLitPath, paintPaths, paintPins, paintStart, paintToday, strength, xOf, type Figure, type Hand, type Lay, type Pin, type Spot } from './followed-paint.ts';
 import type { Signal } from './compass-file.ts';
 import { signalName } from './compass-view.ts';
 import type { MacroPage } from './page.ts';
@@ -34,7 +34,7 @@ interface Window { readonly t0: number; readonly t1: number }
 interface Back extends Window { readonly span: SpanChoice | null; readonly auto: boolean; readonly prices: MacroChart['prices']; readonly to: Window }
 
 /** How far off a line a pointer or a finger still means it (px); and the time the lines take to be drawn (ms). */
-const NEAR = 9, NEAR_TOUCH = 18, GROWS_MS = 1100;
+const NEAR = 9, NEAR_TOUCH = 18, GROWS_MS = 1100, CARD = 184;
 /** The price scale makes room for a rise up to this multiple of the price they start from: a time that went further leaves at the top. */
 const MOST_UP = 4;
 const MONTH = 30.4375;
@@ -50,14 +50,17 @@ const stands = (v: Window, w: Window): boolean => Math.abs(v.t0 - w.t0) + Math.a
 /**
  * What followed the earlier times: a press on a line over the price, or on a level in a strip, lays what the price did after each earlier time it had
  * crossed it that way on this time's day and price, months into the days to come. It is no forecast and does not look like one: a line a time, each
- * with its year and how far it had gone, no middle and no range; this time's own candles run among them. With the chart cut at a day of the past
- * it shows what was known on that day. While it is up its row in the legend says what it speaks of; a second press, Escape or the row's × lets it go,
+ * with its year and how far it had gone, no middle and no range; this time's own candles run among them. Where each of those times lies on the chart
+ * a pin has the same name, and a strip a dot on the level: one pointed at lights its line, the line its pin, and both the days they are of. With the
+ * chart cut at a day of the past it shows what was known on that day. While it is up its row in the legend says what it speaks of; a second press, Escape or the row's × lets it go,
  * and the chart goes back to where it stood unless a hand has moved it since.
  */
 export class FollowedView {
   #key: Key | null = null; #now: Shown | null = null; #back: Back | null = null;
-  /** Days after the start the pointer is on (-1: none), the line it means, on which side of it that day's figures stand, where the arrows of the other moments are, and since when the lines are being drawn. */
-  #day = -1; #lit = -1; #side: 1 | -1 = -1; #spots: readonly { readonly x: number; readonly y: number; readonly m: Moment }[] = []; #begun = 0; #card: HoverCard | null = null;
+  /** Days after the start the pointer is on (-1: none), the line it means, on which side of it that day's figures stand, and since when the lines are being drawn. */
+  #day = -1; #lit = -1; #side: 1 | -1 = -1; #begun = 0; #card: HoverCard | null = null;
+  /** Where the pins of the other times stand, the day of the one pointed at (-1: none), whether by its dot in the strip, and whether a finger tapped it, which keeps it. */
+  #spots: readonly Spot[] = []; #pin = -1; #low = false; #tapped = false;
   #said = ''; #built: boolean | null = null; readonly #words = el('span', { class: 'mc-hz-words' }); readonly #far = el('button', { type: 'button', class: 'mc-by' }); readonly #mark = el('span', { class: 'mc-fw-key' });
   /** The tour put it up (tour/scenes.ts), so it stays while that runs. */
   #shown = false;
@@ -116,7 +119,9 @@ export class FollowedView {
   drop(): void { this.#key = this.#now = this.#back = null; this.#shown = false; this.#spots = []; this.page.chart.held = null; this.#yield(); this.quiet(); }
   /** The rest of the chart steps back for the lines, and far back where only the days this time has behind it are shown. */
   #yield(): void { const { chart } = this.page, s = this.#now, on = s?.at ? s.sofar ? 'days' : 'on' : 'off'; chart.hush('earlier', on !== 'off', on === 'days' ? 0.16 : 0.5); chart.earlier = on; }
-  quiet(): void { this.#day = this.#lit = -1; this.#card?.hide(); }
+  /** A finger touched something else than the chart: it is done with the pin it tapped. */
+  untap(): void { if (this.#tapped) { this.quiet(); this.page.chart.invalidateOver(); } }
+  quiet(): void { this.#day = this.#lit = this.#pin = -1; this.#tapped = false; this.#card?.hide(); }
 
   /** The page draws again, once its lines and strips are in place: the days may have changed, or the line is no longer drawn. */
   refresh(): void {
@@ -126,9 +131,12 @@ export class FollowedView {
     // While a hand pulls a line they stay as they were, or the prices would move under it; once it lets go they start from the last time at the line's new place, and the chart goes there.
     if (page.pulling && this.#now) return; const was = this.#now?.at, now = page.settings.state.measure ? null : this.#made(k);
     if (!now) { const back = this.#toGo; this.drop(); if (back) queueMicrotask(() => this.#home(back)); return; }
-    this.#now = now; page.chart.held = now.at && k.at !== null ? { id: k.id, at: k.at, day: k.mark ? -1 : now.at.day, color: now.color } : null; this.#yield(); if (!was || !now.at || was.day === now.at.day) return;
+    this.#now = now; if (this.#tapped && !now.moments.some(m => m.day === this.#pin)) this.quiet(); page.chart.held = now.at && k.at !== null ? { id: k.id, at: k.at, day: k.mark ? -1 : now.at.day, color: now.color, others: k.mark ? [] : this.#others(now).map(m => ({ day: m.day, on: now.paths.some(q => q.day === m.day) })), lit: -1 } : null; this.#yield(); if (!was || !now.at || was.day === now.at.day) return;
     if (page.replaying) this.#begun = 0; else { this.#begin(); queueMicrotask(() => { if (this.#now === now) this.#look(this.#standing()); }); }
   }
+
+  /** The other times it went the same way, those to come after this one too. */
+  #others(s: Shown): Moment[] { return s.moments.filter(m => m.to === s.at!.to && m.day !== s.at!.day); }
 
   // ---- where the chart stands ------------------------------------------------------------------------------------------------------
 
@@ -154,20 +162,24 @@ export class FollowedView {
 
   // ---- in the legend ---------------------------------------------------------------------------------------------------------------
 
+  /** What happened on the day of one of them. */
+  #crossed({ name, level, mark }: Asks, { day, to }: Moment, gap = ' '): string {
+    const when = dayWords(this.page.days.from + day * DAY).replaceAll(' ', gap), low = to === 'below'; if (mark !== null) return t('{name}: {signal} on {day}', { name, signal: mark, day: when });
+    return level === null ? low ? t('{name}: price went below it on {day}', { name, day: when }) : t('{name}: price went above it on {day}', { name, day: when }) : low ? t('{name}: went below {level} on {day}', { name, level, day: when }) : t('{name}: went above {level} on {day}', { name, level, day: when });
+  }
   /**
    * Its row: what it speaks of; how far this time had come by today, or by the day pointed at, and how far the earlier ones had by then; and how many of
    * those stood higher, or lower where that were more, on the day pointed at or at the end, beside how often that is so of any day of these years. All days
    * are counted from the crossing.
    */
   #sayings(s: Shown): string[] {
-    const { name, level, mark, at, paths, all, since } = s; if (!at) return [t('{name}: not crossed by then', { name })]; const when = dayWords(this.page.days.from + at.day * DAY), low = at.to === 'below';
-    const what = mark !== null ? t('{name}: {signal} on {day}', { name, signal: mark, day: when }) : level === null ? low ? t('{name}: price went below it on {day}', { name, day: when }) : t('{name}: price went above it on {day}', { name, day: when }) : low ? t('{name}: went below {level} on {day}', { name, level, day: when }) : t('{name}: went above {level} on {day}', { name, level, day: when });
+    const { at, paths, all, since } = s; if (!at) return [t('{name}: not crossed by then', { name: s.name })]; const what = this.#crossed(s, at);
     if (!paths.length) return [what, t('no earlier time')]; const { days: { from, c } } = this.page, on = this.#day, old = this.#old, out = [what], onDay = (day: number, said: string): string => t('Day {day}: {said}', { day, said });
     const day = since || (on > 0 && on <= old ? on : old), then = since ? [] : paths.flatMap(q => q.grew[day] === undefined ? [] : [q.grew[day]!]);
     if (since) out.push(onDay(since, t('all lines start at today’s {price}', { price: macroPrice(s.price) })));
     else if (day > 0 && then.length) {
-      const own = c[at.day + day]! / c[at.day]!, lo = Math.min(...then), hi = Math.max(...then), w = { own: inked(own), n: then.length, all, low: inked(lo), high: inked(hi) };
-      out.push(onDay(day, then.length < 2 ? t('this time {own}, the earlier one {low}', w) : all > then.length ? t('this time {own}, the last {n} of {all} earlier ones {low} to {high}', w) : own < lo ? t('this time {own}, below all earlier ones ({low} to {high})', w) : own > hi ? t('this time {own}, above all earlier ones ({low} to {high})', w) : t('this time {own}, earlier ones {low} to {high}', w)));
+      const own = c[at.day + day]! / c[at.day]!, lo = Math.min(...then), hi = Math.max(...then), w = { own: inked(own), n: then.length, low: inked(lo), high: inked(hi) };
+      out.push(onDay(day, then.length < 2 ? t('this time {own}, the earlier one {low}', w) : all > then.length ? t('this time {own}, the {n} before: {low} to {high}', w) : own < lo ? t('this time {own}, below all earlier ones ({low} to {high})', w) : own > hi ? t('this time {own}, above all earlier ones ({low} to {high})', w) : t('this time {own}, earlier ones {low} to {high}', w)));
     }
     const h = on > 0 ? on : s.days, { up, down, of } = countOn(paths, h);
     if (of) {
@@ -195,9 +207,13 @@ export class FollowedView {
   }
   #menu(): void {
     const { followed } = this.page.settings.state, s = this.#now, age = s?.at ? this.page.days.n - 1 - s.at.day : 0, alone = this.#alone, live = !!s && (s.live || s.sofar);
+    // The other way it crosses is there to choose where it had earlier times too: its last one is shown.
+    const k = this.#key!, last = this.page.days.n - 1, ways = s?.at && !k.mark ? (['below', 'above'] as const).flatMap(to => { const m = to === s.at!.to ? s.at! : momentOn(s.moments, last, to); return m && (to === s.at!.to || this.does({ ...k, day: m.day, to })) ? [m] : []; }) : [];
+    const wayOf = (to: Side): string => s!.level === null ? to === 'below' ? t('Below this line') : t('Above this line') : to === 'below' ? t('Below {level}', { level: s!.level }) : t('Above {level}', { level: s!.level });
     openMenu(this.#far, [{ id: 'far', heading: true, label: t('Time shown') }, ...FOLLOWED_MONTHS.filter(m => m || alone).map(m => m ? { id: String(m), label: this.#farSays(m, age, live), checked: !s?.sofar && m === (followed.months || USUAL) } : { id: '0', label: tn(age, 'First {n} day only', 'First {n} days only'), checked: s?.sofar ?? false, tip: t('Only the days so far, across the whole chart: where this time pulled away from the earlier ones') }),
-      ...(alone && live && !s!.sofar ? [{ id: 'start', heading: true, label: t('Where the lines meet') }, { id: 'cross', label: t('At the crossing'), checked: !followed.today, tip: t('Each earlier line starts at this crossing’s day and price: how far apart they have moved since') }, { id: 'today', label: t('At today’s price (day {n})', { n: age }), checked: followed.today, tip: t('Each earlier line starts at its own day {n}, set to today’s price: what came after this point', { n: age }) }] : []), { id: 'large', heading: true, label: t('Size of the moves') }, { id: 'was', label: t('As they were'), checked: !followed.calm, tip: t('How far the price actually moved each time') }, { id: 'calm', label: t('Scaled to today’s swings'), checked: followed.calm, tip: t('Price swings are largest in the early years. Each earlier line is scaled to match the price swings in the year before this crossing.') }, { id: 'course', action: true, label: t('Test the idea behind it in the course →') }], '', {
-      onPreview: () => {}, onSelect: id => id === 'course' ? void this.page.course.take('followed') : this.#set(id === 'was' || id === 'calm' ? { calm: id === 'calm' } : id === 'cross' || id === 'today' ? { today: id === 'today' } : { months: Number(id) as FollowedMonths }) }, 'left', { title: t('What followed') });
+      ...(ways.length > 1 ? [{ id: 'way', heading: true, label: t('Which crossings') }, ...ways.map(m => ({ id: m.to, label: wayOf(m.to), checked: m === s!.at, tip: this.#crossed(s!, m) }))] : []),
+      ...(alone && live && !s!.sofar ? [{ id: 'start', heading: true, label: t('Where the lines start') }, { id: 'cross', label: t('At the crossing'), checked: !followed.today, tip: t('Each earlier line starts at this crossing’s day and price: how far apart they have moved since') }, { id: 'today', label: t('At today’s price (day {n})', { n: age }), checked: followed.today, tip: t('Each earlier line starts at its own day {n}, set to today’s price: what came after this point', { n: age }) }] : []), { id: 'large', heading: true, label: t('Size of the moves') }, { id: 'was', label: t('As they were'), checked: !followed.calm, tip: t('How far the price actually moved each time') }, { id: 'calm', label: t('Scaled to today’s swings'), checked: followed.calm, tip: t('Price swings are largest in the early years. Each earlier line is scaled to match the price swings in the year before this crossing.') }, { id: 'course', action: true, label: t('Test the idea behind it in the course →') }], '', {
+      onPreview: () => {}, onSelect: id => id === 'course' ? void this.page.course.take('followed') : id === 'below' || id === 'above' ? void (id !== s?.at?.to && this.press({ ...k, day: last, to: id })) : this.#set(id === 'was' || id === 'calm' ? { calm: id === 'calm' } : id === 'cross' || id === 'today' ? { today: id === 'today' } : { months: Number(id) as FollowedMonths }) }, 'left', { title: t('What followed') });
   }
 
   // ---- on the plot (for the chart's guest, ahead-view.ts) ---------------------------------------------------------------------------
@@ -214,45 +230,76 @@ export class FollowedView {
     // Only what stands under the legend needs room for it: the lines go apart to the right of that.
     const under = reachOf(s!.paths, on(t0), on(Math.min(t1, chart.view.tOf(chart.legendRight + 6, chart.plotW))), MOST_UP); return { lo: s!.price * all.lo, hi: s!.price * (under?.hi ?? 1), free: s!.price * all.hi };
   }
-  /** Where the pointer is: on a day after the start the times are read on that day, and near a line that one is told of. A line of the chart's own under it has a card of its own. */
+  /**
+   * Where the pointer is: on another time's pin or dot, that one is told of; on a day after the start the times are read on that day, and near a line that
+   * one is told of. A line of the chart's own under it has a card of its own.
+   */
   heed(q: Pointer | null): void {
-    const s = this.#now, { chart } = this.page; this.#day = this.#lit = -1; if (!s?.at || !s.paths.length) { this.#card?.hide(); return; }
+    const s = this.#now, { chart } = this.page; this.#day = this.#lit = -1; if (q && !q.touch) this.#tapped = false; if (!this.#tapped) { this.#pin = s?.at && q ? this.#spotAt(q.x, q.y, q.touch) : -1; this.#low = q?.region === 'strip'; }
+    if (s?.at && this.#pin >= 0) { this.#lit = s.paths.findIndex(p => p.day === this.#pin); if (chart.held) chart.held.lit = this.#pin; this.say(); return; }
+    if (chart.held) chart.held.lit = -1; if (!s?.at || !s.paths.length) { this.#card?.hide(); return; }
     if (q && q.x < chart.plotW && (q.region === 'plot' || q.region === 'strip')) {
       const day = Math.floor((chart.view.tOf(q.x, chart.plotW) - this.#start) / DAY); if (day >= 0 && day <= s.days) this.#day = day;
-      if (this.#day >= 0 && q.region === 'plot' && !chart.lineAt(q) && !this.#spotAt(q.x, q.y, q.touch)) this.#lit = this.#near(s, q);
+      if (this.#day >= 0 && q.region === 'plot' && !chart.lineAt(q)) this.#lit = this.#near(s, q);
     }
     // That day's figures stand left of the pointer and the card right of it; at the plot's left edge both go to the right, and where the card has no room there they change sides.
-    this.say(); const path = s.paths[this.#lit], room = endsWide(s.names), close = !!q && q.x < room; this.#side = close ? 1 : -1; if (!path) { this.#card?.hide(); return; }
+    this.say(); const path = s.paths[this.#lit], room = endsWide(s.names), close = !!q && q.x < room; this.#side = close ? 1 : -1; if (!path) { this.#card?.hide(); return; } if (chart.held) chart.held.lit = path.day;
     const box = chart.over.getBoundingClientRect(), x = box.left + q!.x + (close ? room : 0), card = this.#card ??= new HoverCard(); card.show(this.#cardSays(s, path), x, box.top + q!.y); if (card.right < x) { if (close) card.hide(); else this.#side = 1; }
   }
   #near(s: Shown, { x, y, touch }: Pointer): number {
     const { chart } = this.page, v = chart.view, pw = chart.plotW, ph = chart.plotH, at = (k: number, g: number): { x: number; y: number } => ({ x: v.xOf(this.#start + (k + 0.5) * DAY, pw), y: v.yOf(s.price * g, ph) }); let best = -1, off = touch ? NEAR_TOUCH : NEAR; const wide = Math.max(1, Math.ceil(off * (v.t1 - v.t0) / DAY / pw));
     s.paths.forEach(({ grew }, i) => { for (let k = Math.max(1, this.#day - wide); k <= Math.min(grew.length - 1, this.#day + wide); k++) { const d = distToSegment({ x, y }, { a: at(k - 1, grew[k - 1]!), b: at(k, grew[k]!) }); if (d < off) { off = d; best = i; } } }); return best;
   }
-  /** One earlier time: how far it had gone by the day pointed at, from the crossing and, on a day this time is still to come to, from the day it stands on now; its lowest and highest; and when it was over. */
+  /** One earlier time on the day pointed at. */
   #cardSays(s: Shown, path: Path): InfoLine[] {
-    const { days: { c, from }, settings: { state } } = this.page, on = Math.min(this.#day, path.grew.length - 1), day = s.since + on, age = s.since || (s.live ? this.#old : 0), row = (label: string, g: number, bold = false): InfoLine => ({ label, text: grewText(g), color: g >= 1 ? 'buy' : 'sell', bold }), went = (a: number, b: number): number => c[path.day + b]! / c[path.day + a]!;
-    const { calm } = state.followed, both = age > 0 && day > age && !calm, own = path.grew[on]!, ends = [path.low && row(t('Lowest close, day {n}', { n: s.since + path.low }), path.grew[path.low]!), path.high && row(t('Highest close, day {n}', { n: s.since + path.high }), path.grew[path.high]!), path.over > 0 && { label: t('Crossed back on day {n}', { n: path.over }), text: '' }].filter(q => !!q) as InfoLine[];
-    return [{ label: `${dayWords(from + path.day * DAY)} · ${t('day {n}', { n: day })}`, text: '', bold: true, ink: s.color }, ...(!s.since || both ? [row(t('From the crossing'), s.since ? went(0, day) : own, both && !s.since)] : []), ...(s.since || both ? [row(t('From day {n}', { n: age }), s.since ? own : went(age, day), both && s.since > 0)] : []), ...(calm ? [{ label: t('as it was'), text: grewText(went(s.since, day)), color: 'muted' as const }] : []),
+    const on = Math.min(this.#day, path.grew.length - 1); return [{ label: `${dayWords(this.page.days.from + path.day * DAY)} · ${t('day {n}', { n: s.since + on })}`, text: '', bold: true, ink: s.color }, ...this.#went(s, path, on)];
+  }
+  /** The pin pointed at, under it, off the days that are lit, or the dot in the strip: what happened on its day, how that time went to the end of its line, and what a press does. */
+  #tell(s: Shown, w: number): void {
+    const { chart } = this.page, day = this.#pin, { to } = s.at!, touch = this.#tapped, pin = this.#spots.find(q => q.day === day), spot = this.#low ? chart.heldAt.find(q => q.day === day) : pin && { x: pin.x, y: Math.max(pin.y, pin.foot) }; if (!spot || spot.x < 0 || spot.x > w) { this.#card?.hide(); return; } const path = s.paths[this.#lit], does = this.does({ ...this.#key!, day, to }), says = does === 'see' ? touch ? t('Tap again to start the lines here') : t('Press to start the lines here') : does === 'hide' ? touch ? t('Tap again to hide what followed') : t('Press to hide what followed') : '', box = chart.over.getBoundingClientRect();
+    (this.#card ??= new HoverCard()).show([{ text: this.#crossed(s, { day, to }, '\u00a0'), bold: true, wrap: true }, ...(path ? this.#went(s, path, path.grew.length - 1, true) : day === s.at!.day ? [] : [{ text: day > s.at!.day ? t('No line: it came later') : s.since && s.at!.day - day <= s.since ? t('No line: less than {n} days before this time', { n: s.since }) : t('No line: only the last {n} have one', { n: s.paths.length }), color: 'muted' as const }]), ...(says ? [{ text: says, rule: true }] : [])], box.left + spot.x, box.top + spot.y, !this.#low);
+  }
+  /** How far an earlier time had gone by a day of its line (`whole`: its last), from the crossing and, on a day this time is still to come to, from the day it stands on now; its lowest and highest; and when it was over. */
+  #went(s: Shown, path: Path, on: number, whole = false): InfoLine[] {
+    const { days: { c }, settings: { state } } = this.page, day = s.since + on, age = s.since || (s.live ? this.#old : 0), row = (label: string, g: number, bold = false): InfoLine => ({ label, text: grewText(g), color: g >= 1 ? 'buy' : 'sell', bold }), went = (a: number, b: number): number => c[path.day + b]! / c[path.day + a]!;
+    const { calm } = state.followed, both = age > 0 && day > age && !calm && !whole, low = s.at!.to === 'below', back = s.level === null ? low ? t('Back above this line') : t('Back below this line') : low ? t('Back above {level}', { level: s.level }) : t('Back below {level}', { level: s.level }), own = path.grew[on]!, ends = [path.low && row(t('Lowest close, day {n}', { n: s.since + path.low }), path.grew[path.low]!), path.high && row(t('Highest close, day {n}', { n: s.since + path.high }), path.grew[path.high]!), path.over > 0 && { label: back, text: t('day {n}', { n: path.over }) }].filter(q => !!q) as InfoLine[];
+    return [...(!s.since || both || whole && !calm ? [row(whole ? tn(day, 'After {n} day', 'After {n} days') : t('From the crossing'), s.since ? went(0, day) : own, (both || whole) && !s.since)] : []), ...(s.since || both ? [row(t('From day {n} (today)', { n: age }), s.since ? own : went(age, day), (both || whole) && s.since > 0)] : []), ...(calm ? [{ label: t('as it was'), text: grewText(went(s.since, day)), color: 'muted' as const }] : []),
       ...ends.map((q, i) => i ? q : { ...q, rule: true })];
   }
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
     const s = this.#now, grown = this.#grown, old = this.#old; if (!s?.at || !s.paths.length) return; if (!s.since) paintLevel(ctx, this.#lay(r)); paintPaths(ctx, this.#lay(r), s.paths, s.color, grown < 1 ? s.days * (1 - (1 - grown) ** 2.2) : Infinity, old < s.days ? old : 0); if (grown < 1) this.page.chart.invalidate();
   }
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
-    const s = this.#now, { chart, days } = this.page; this.#spots = []; if (!s?.at) return; const up = chart.bodyInk(true), down = chart.bodyInk(false); this.#spots = paintMoments(ctx, r, s.moments, s.at, !s.since, d => s.level === null ? s.line(d) : days.c[d]!, { up, down }); if (!s.paths.length) return;
-    const l = this.#lay(r), lit = s.paths[this.#lit], day = this.#day, old = this.#old, tall = this.#tall; if (lit) paintLitPath(ctx, l, lit, s.color); if (day > 0) paintDots(ctx, l, s.paths, day, s.color); else if (old > 0) paintToday(ctx, l, s.paths, old, days.c[s.at.day + old]! / s.price, s.color, r.p.text); paintStart(ctx, l, s.color); if (xOf(l, 0) > r.w) return;
+    const s = this.#now, { chart, days } = this.page; this.#spots = []; if (!s?.at) return; const { at: own0, since } = s, lit = s.paths[this.#lit], up = chart.bodyInk(true), down = chart.bodyInk(false);
+    // The line that is lit, where its days were: on the price itself.
+    if (lit) { const a = lit.day + since, base = days.c[a]!; paintLitPath(ctx, { r, from: days.from + a * DAY, price: base }, this.page.settings.state.followed.calm ? { ...lit, grew: days.c.slice(a, a + lit.grew.length).map(v => v / base) } : lit, s.color); }
+    const pins = (since ? [...this.#others(s), own0].sort((a, b) => a.day - b.day) : this.#others(s)).map(({ day }): Pin => { const k = s.paths.findIndex(q => q.day === day); return { day, price: s.level === null ? s.line(day) : days.c[day]!, name: k >= 0 ? s.names[k]! : day === own0.day ? t('this time') : null }; }), spots = paintPins(ctx, r, pins, own0.to === 'below', s.color, this.#pin >= 0 ? this.#pin : lit?.day ?? -1);
+    // This time's ring tells what it is too, where it does not lie on a line, which has a card of its own.
+    const ring = { x: r.view.xOf(days.from + (own0.day + 0.5) * DAY, r.w), y: r.view.yOf(s.price, r.h) }; this.#spots = since || s.level === null ? spots : [...spots, { day: own0.day, ...ring, foot: ring.y, box: null }];
+    if (this.#pin >= 0) this.#tell(s, r.w); if (!s.paths.length) return;
+    const l = this.#lay(r), day = this.#day, old = this.#old, tall = this.#tall; if (lit) paintLitPath(ctx, l, lit, s.color); if (day > 0) paintDots(ctx, l, s.paths, day, s.color); else if (old > 0) paintToday(ctx, l, s.paths, old, days.c[s.at.day + old]! / s.price, s.color, r.p.text); paintStart(ctx, l, s.color); if (xOf(l, 0) > r.w) return;
     const { paths, names } = s, line = (i: number, on: number): Figure => ({ name: names[i]!, day: on, grew: paths[i]!.grew[on]!, lit: i === this.#lit, faint: strength(i, paths.length) }), own = (on: number): Figure => ({ name: t('this time'), day: on, grew: days.c[s.at!.day + on]! / s.price });
-    // At the ends stands what each had come to there, or at the plot's edge where they run on past it; this time among them once it has come as far, and until then in the row alone.
-    const sights = Math.min(s.days, Math.floor((r.view.tOf(r.w, r.w) - this.#start) / DAY - 0.5)), under = (x: number): number => x < chart.legendRight ? chart.legendBottom : 0, room = this.#wide, hand: Omit<Hand, 'top'> = { color: s.color, up, down, tall, shown: clamp((this.#grown - 0.75) / 0.25, 0, 1) }, at = xOf(l, day), beside = day > 0 && this.#side > 0 && at + room > Math.min(xOf(l, sights), r.w - room);
-    if (sights > 0 && !beside) paintEnds(ctx, l, [...paths.map((q, i) => line(i, Math.min(q.grew.length - 1, sights))), ...(old >= s.days ? [own(sights)] : [])], { ...hand, shown: hand.shown * (day > 0 ? 0.45 : 1), top: under(Math.min(xOf(l, sights), r.w - room)) });
+    // At the ends stands what each had come to there, or at the plot's edge where they run on past it, but not under a day's own figures or the card; this time among them once it has come as far, and until then in the row alone.
+    const sights = Math.min(s.days, Math.floor((r.view.tOf(r.w, r.w) - this.#start) / DAY - 0.5)), under = (x: number): number => x < chart.legendRight ? chart.legendBottom : 0, room = this.#wide, hand: Omit<Hand, 'top'> = { color: s.color, up, down, tall, shown: clamp((this.#grown - 0.75) / 0.25, 0, 1) }, at = xOf(l, day), ends = Math.min(xOf(l, sights), r.w - room), beside = day > 0 && (this.#side > 0 && at + room > ends || !!lit && at + CARD > ends);
+    if (sights > 0 && !beside) paintEnds(ctx, l, [...paths.map((q, i) => line(i, Math.min(q.grew.length - 1, sights))), ...(old >= s.days ? [own(sights)] : [])], { ...hand, shown: hand.shown * (day > 0 || lit ? 0.45 : 1), top: under(ends) });
     // The one pointed at has its figure in the card.
     if (day > 0) paintDay(ctx, l, [...paths.flatMap((q, i) => i === this.#lit || q.grew[day] === undefined ? [] : [line(i, day)]), ...(day <= old ? [own(day)] : [])], this.#side, { ...hand, tall: false, shown: 1, top: under(this.#side < 0 ? at - room : at) });
   }
   /** How many days of this time there are among theirs. */
   get #old(): number { const s = this.#now; return s?.at ? Math.min(s.days, this.page.days.n - 1 - s.at.day - s.since) : 0; }
-  #spotAt(x: number, y: number, touch: boolean): Moment | null { let best: Moment | null = null, off = touch ? 20 : 9; for (const q of this.#spots) { const d = Math.hypot(q.x - x, q.y - y); if (d < off) { off = d; best = q.m; } } return best; }
-  /** A press on another moment's arrow goes there. */
-  click(x: number, y: number, touch: boolean): boolean { const m = this.#key && this.#spotAt(x, y, touch); if (!m) return false; this.press({ ...this.#key!, day: m.day, to: m.to }); return true; }
-  cursor(x: number, y: number): string { return this.#key && this.#spotAt(x, y, false) ? 'pointer' : ''; }
+  /** The day of the pin meant there, by its head, its name or its stem, whose foot is left to what lies under it; or of the dot in the strip; -1: none. */
+  #spotAt(x: number, y: number, touch: boolean): number {
+    let best = -1, off = touch ? 20 : 9; const near = (day: number, d: number): void => { if (d < off) { off = d; best = day; } };
+    for (const { day, box, foot, ...q } of this.#spots) near(day, box && x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1 ? 0 : Math.min(Math.hypot(q.x - x, q.y - y), foot === q.y ? Infinity : 4 + distToSegment({ x, y }, { a: q, b: { x: q.x, y: foot - 9 * Math.sign(foot - q.y) } })));
+    if (this.page.chart.held) for (const q of this.page.chart.heldAt) near(q.day, Math.hypot(q.x - x, q.y - y)); return best;
+  }
+  /** Whether the pointer is on a pin or a dot: nothing else is told of there. */
+  owns(): boolean { return this.#pin >= 0; }
+  /** A press on another time's pin or dot starts the lines from that one; a finger's first tap tells of it, and the second does that. */
+  click(x: number, y: number, touch: boolean): boolean {
+    const { chart } = this.page, day = this.#now?.at ? this.#spotAt(x, y, touch) : -1, again = this.#tapped && day === this.#pin; this.#tapped = false; this.#pin = -1; if (day < 0) return false;
+    if (touch && !again) { this.#pin = day; this.#low = y > chart.plotH; this.#tapped = true; chart.invalidateOver(); return true; }
+    this.press({ ...this.#key!, day, to: this.#now!.at!.to }); return true;
+  }
+  cursor(x: number, y: number): string { const s = this.#now, day = s?.at ? this.#spotAt(x, y, false) : -1; return day >= 0 && this.does({ ...this.#key!, day, to: s!.at!.to }) ? 'pointer' : ''; }
 }

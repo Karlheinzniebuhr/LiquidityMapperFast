@@ -98,6 +98,7 @@ export class AheadView implements ChartGuest {
     const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least; this.ahead = to; this.least = least; this.spare = spare; if (was) page.span(was, same || page.course.running ? 0 : undefined);
   }
   quiet(): void { this.#aim = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#dim(); this.#card?.hide(); this.followed?.quiet(); this.#say(); }
+  owns(): boolean { return this.followed?.owns() ?? false; }
   /** Escape: the price supposed goes, or what followed the earlier times. */
   letGo(): boolean { if (!this.#kept) return this.followed?.letGo() ?? false; this.#kept = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); return true; }
 
@@ -184,6 +185,8 @@ export class AheadView implements ChartGuest {
     const ring = this.#held ? this.#ring : null; if (!ring) return -1; let best = -1, off = touch ? 22 : 9; ring.marks.forEach((m, k) => { const d = Math.hypot(m.x - x, m.y - y); if (d < off) { off = d; best = k; } }); return best >= 0 && Math.hypot(ring.x - x, ring.y - y) < off ? -1 : best;
   }
   #dim(): void { this.#lit = -1; this.#tapped = false; }
+  /** A finger touched something else than the chart: it is done with the mark it tapped. */
+  untap(): void { if (this.#tapped) { this.#dim(); this.#card?.hide(); this.page.chart.invalidateOver(); } this.followed?.untap(); }
   /** The mark pointed at or tapped, while it is in sight. */
   get marked(): Pass | null { return this.#held && this.#lit >= 0 ? this.#passes[this.#lit] ?? null : null; }
   /** Its card, beside it on the side the way does not run to: it goes along while the chart is moved. */

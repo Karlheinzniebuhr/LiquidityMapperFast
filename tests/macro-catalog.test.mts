@@ -54,6 +54,10 @@ test('the best-known readings are where the world has them', () => {
 test('computing power is said in the unit of its time, not in millionths of today’s', () => {
   const { say } = indicator('hashrate')!; assert.deepEqual([4.4e6, 27e9, 4.24e12, 1.5e15, 899e18, 1.04e21].map(say), ['4.4 MH/s', '27 GH/s', '4.24 TH/s', '1.5 PH/s', '899 EH/s', '1040 EH/s']);
 });
+test('a reading that rounds to nothing has no sign', () => {
+  const { say } = indicator('mvrvz')!; assert.deepEqual([-0.104, -0.0049, 0, 0.0049, -0.005001, 7.5, -101.4].map(say), ['−0.10', '0.00', '0.00', '0.00', '−0.01', '7.50', '−101']);
+});
+
 test('only Bitcoin has its chain; every other coin has what its price alone gives', () => {
   const x = input(eth);
   for (const i of INDICATORS) { if (!hasFor(i, 'ETH')) { assert.ok(i.chain.length || i.btc); continue; } assert.equal(i.make(x).read.length, eth.n); }

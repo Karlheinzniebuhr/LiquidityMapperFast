@@ -1,7 +1,7 @@
 import { DAY } from './candles.ts';
 import type { GuestRoom } from './chart.ts';
 import { changeText } from './dates.ts';
-import type { Moment, Path } from './followed.ts';
+import type { Path } from './followed.ts';
 
 /**
  * The pictures of what followed the earlier times: a line for each, all from this time's day and price, behind the candles of this time; at their right
@@ -37,7 +37,7 @@ export function paintPaths(ctx: CanvasRenderingContext2D, l: Lay, paths: readonl
   });
   ctx.restore();
 }
-/** The one pointed at, over the others and the candles, and stronger. */
+/** One of them, over the others and the candles, and stronger: the one pointed at, and the same days where they were, on the price itself. */
 export function paintLitPath(ctx: CanvasRenderingContext2D, l: Lay, path: Path, color: string): void {
   const { p, w, h } = l.r, on = lineOf(l, path); if (!on) return; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.lineCap = ctx.lineJoin = 'round';
   ctx.globalAlpha = 0.9; ctx.strokeStyle = p.bg; ctx.lineWidth = 7; ctx.stroke(on); ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke(on);
@@ -117,12 +117,41 @@ export function paintDay(ctx: CanvasRenderingContext2D, l: Lay, figures: readonl
   rows.forEach((q, k) => put(ctx, l, q, side > 0 ? q.x + BESIDE : q.x - BESIDE - q.wide, at[k]!, o)); ctx.restore();
 }
 
-/** The moments of a line there are, each a small arrow at its day and price: down where it went below, up where it came back; those of the kind asked about are filled. The one asked about has the ring instead (`ringed`), unless the lines start on a later day. Gives back where they stand. */
-export function paintMoments(ctx: CanvasRenderingContext2D, r: GuestRoom, moments: readonly Moment[], at: Moment, ringed: boolean, price: (day: number) => number, inks: { readonly up: string; readonly down: string }): { readonly x: number; readonly y: number; readonly m: Moment }[] {
-  const { p, view: v, days, w, h } = r, out: { x: number; y: number; m: Moment }[] = []; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.lineJoin = 'round';
-  for (const m of moments) {
-    if (ringed && m.day === at.day) continue; const x = v.xOf(days.from + (m.day + 0.5) * DAY, w), low = m.to === 'below', y = v.yOf(price(m.day), h) + (low ? -11 : 11); if (!(x > -6 && x < w + 6) || !Number.isFinite(y)) continue;
-    const tip = low ? 4.5 : -4.5, own = m.to === at.to; ctx.beginPath(); ctx.moveTo(x, y + tip); ctx.lineTo(x - 5, y - tip); ctx.lineTo(x + 5, y - tip); ctx.closePath(); ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.globalAlpha = 0.9; ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = own ? low ? inks.down : inks.up : p.bg; ctx.fill(); ctx.strokeStyle = low ? inks.down : inks.up; ctx.lineWidth = 1.4; ctx.stroke(); out.push({ x, y, m });
+/** Another time it went the same way: its day, the price its foot stands at, and the name its line has at the right end; null where no line stands for it. */
+export interface Pin { readonly day: number; readonly price: number; readonly name: string | null }
+/** Where a pin came to stand: its head, its foot, and the box of its name (px). */
+export interface Spot { readonly day: number; readonly x: number; readonly y: number; readonly foot: number; readonly box: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } | null }
+/** From a pin's foot to its head, the head's size, and how far the middle of its name stands from it (px). */
+const STEM = 22, HEAD = 3.8, OVER = 12;
+
+/**
+ * Where the names of pins that stand at `x`, from left to right, begin on a plot `w` wide: each in the middle over its pin, or as near that as the plot's
+ * edges let it; of two that stand too close for that, each on the side away from the other; null for one there is no room for.
+ */
+export function namesOver(pins: readonly { readonly x: number; readonly wide: number }[], w: number, gap = 7): (number | null)[] {
+  const close = (a: { readonly x: number; readonly wide: number } | undefined, b: { readonly x: number; readonly wide: number } | undefined): boolean => !!a?.wide && !!b?.wide && b.x - a.x < (a.wide + b.wide) / 2 + gap; let far = -Infinity;
+  return pins.map((q, i) => {
+    if (!q.wide) return null; const at = close(q, pins[i + 1]) ? q.x + 5 - q.wide : close(pins[i - 1], q) ? Math.max(q.x - 5, far + gap) : clamp(q.x - q.wide / 2, 4, w - 4 - q.wide);
+    if (at < 4 || at + q.wide > w - 4 || at < far + gap || at > q.x + 9) return null; far = at + q.wide; return at;
+  });
+}
+/**
+ * The other times it went the same way, each a pin on its day under the name its line has: over the price where it had gone below, under it where it had
+ * come back above. A time without a line, of which there were more than are drawn or which came later, is fainter and has no name. `lit`: the day of the one
+ * pointed at (-1: none). Gives back where they stand.
+ */
+export function paintPins(ctx: CanvasRenderingContext2D, r: GuestRoom, pins: readonly Pin[], below: boolean, color: string, lit: number): Spot[] {
+  const { p, view: v, days, w, h } = r, way = below ? -1 : 1; ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.lineCap = 'round'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = BOLD;
+  const at = pins.map(q => ({ ...q, x: v.xOf(days.from + (q.day + 0.5) * DAY, w), foot: v.yOf(q.price, h), wide: q.name === null ? 0 : ctx.measureText(q.name).width })).filter(q => q.x > -6 && q.x < w + 6 && Number.isFinite(q.foot)), names = namesOver(at, w);
+  const out = at.map((q, i): Spot => { const y = q.foot + way * STEM, x0 = names[i]!, mid = y + way * OVER; return { day: q.day, x: q.x, y, foot: q.foot, box: x0 === null ? null : { x0: x0 - 3, x1: x0 + q.wide + 3, y0: mid - 7, y1: mid + 7 } }; });
+  // The one pointed at last, over its neighbours.
+  for (const i of at.map((_, k) => k).sort((a, b) => Number(at[a]!.day === lit) - Number(at[b]!.day === lit))) {
+    const q = at[i]!, { x, y, foot, box } = out[i]!, on = q.day === lit, seen = on || q.name !== null ? 1 : 0.5; ctx.globalAlpha = 0.85 * seen; ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, foot); ctx.lineTo(x, y); ctx.stroke(); ctx.globalAlpha = seen; ctx.strokeStyle = color; ctx.lineWidth = on ? 2 : 1.4; ctx.stroke(); dot(ctx, x, y, on ? HEAD + 1.6 : HEAD, color, p.bg, 1.2);
+    if (box) { ctx.globalAlpha = 0.82; ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(q.name!, box.x0 + 3, (box.y0 + box.y1) / 2); }
   }
   ctx.restore(); return out;
+}
+/** The same times on the level they crossed in a strip: a dot each. */
+export function paintCrossed(ctx: CanvasRenderingContext2D, at: readonly { readonly x: number; readonly day: number; readonly on: boolean }[], y: number, color: string, rim: string, lit: number): void {
+  for (const q of at) { ctx.globalAlpha = q.on || q.day === lit ? 1 : 0.5; dot(ctx, q.x, y, q.day === lit ? 4.8 : 3, color, rim, 1.2); } ctx.globalAlpha = 1;
 }

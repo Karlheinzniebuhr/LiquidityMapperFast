@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-what-followed-pins",
+ "date": "2026-12-26",
+ "kind": "better",
+ "text": {
+  "en": "Macro: What followed now puts a pin with its line’s name on each earlier crossing. Point at or tap a pin to light up its line and the days it shows. The top-row menu switches between falls below and rises back above a line. The small ring on a line and the grey dashes along a strip now say what they mean.",
+  "de": "Macro: Was folgte setzt jetzt Pins mit Liniennamen auf frühere Kreuzungen. Zeig oder tipp auf einen Pin: Linie und gezeigte Tage leuchten auf. Das Menü der oberen Zeile wechselt zwischen Unterschreiten einer Linie und Rückkehr darüber. Der kleine Ring und die grauen Striche am Streifen sagen nun, was sie bedeuten.",
+  "es": "Macro: Lo que vino después pone un pin con el nombre de su línea en cada cruce anterior. Señala o toca un pin para iluminar su línea y los días que muestra. El menú superior alterna entre bajar de una línea y volver por encima. El pequeño anillo en una línea y los trazos grises de una franja ya dicen qué significan.",
+  "fr": "Macro : Ce qui a suivi met une épingle au nom du tracé sur chaque passage précédent. Survolez-la ou touchez-la : son tracé et les jours liés s’éclairent. Le menu du haut bascule entre baisse sous une ligne et retour au-dessus. Le petit anneau d’une ligne et les tirets gris d’un bandeau indiquent désormais leur sens.",
+  "it": "Macro: Cosa è seguito mette una puntina col nome della linea su ogni incrocio precedente. Passa su una puntina o toccala: linea e giorni mostrati si illuminano. Il menu in alto alterna discese sotto e risalite sopra una linea. Il piccolo anello su una linea e i trattini grigi di una striscia ora dicono cosa indicano.",
+  "ja": "マクロ：その後の値動きで、過去の各交差に線と同じ名前のピンが付くようになりました。ピンにカーソルを合わせるかタップすると、その線と、線が示す日々が明るく浮かび上がります。上部の行のメニューでは、線を下回った日と再び上回った日を切り替えられます。線の上の小さな輪や指標チャートのグレーの短い横線も、意味が表示されるようになりました。",
+  "ko": "매크로: 이후의 흐름에서 이제 이전 교차마다 선과 같은 이름의 핀이 놓입니다. 핀에 커서를 올리거나 탭하면 해당 선과 그 선이 보여 주는 날들이 함께 밝아집니다. 위쪽 줄 메뉴에서는 선 아래로 내려간 날과 다시 위로 올라온 날을 전환할 수 있습니다. 선 위의 작은 원과 지표 차트 가장자리의 짧은 회색 가로선이 무엇을 뜻하는지도 표시됩니다.",
+  "pt": "Macro: O que veio depois agora põe um pino com o nome da linha em cada cruzamento anterior. Aponte ou toque no pino para acender a linha e os dias mostrados. O menu da barra superior alterna entre quedas abaixo e retornos acima da linha. O pequeno anel na linha e os traços cinza na faixa agora dizem o que significam.",
+  "ru": "Макро: «Что было потом» теперь ставит на прошлые пересечения булавки с подписями линий. Наведите на булавку или коснитесь её: подсветятся линия и дни, что она показывает. Меню верхней строки переключает падения ниже и возвраты выше линии. Маленькое кольцо на линии и серые штрихи на полосе теперь поясняют, что означают.",
+  "tr": "Macro: Ardından olan, artık önceki her geçişe çizgisinin adını taşıyan bir raptiye koyar. Üzerine gelin ya da dokunun; çizgisi ve gösterdiği günler aydınlanır. Üst satır menüsü, çizgi altına inişle yeniden üstüne çıkış arasında seçim sunar. Çizgideki küçük halka ve şeritteki gri çizgiler artık anlamlarını açıklar.",
+  "uk": "Макро: «Що було далі» тепер ставить на кожен попередній перетин шпильку з підписом лінії. Наведіть на шпильку чи торкніться її: підсвітяться лінія й дні, які вона показує. Меню верхнього рядка перемикає падіння нижче й повернення вище лінії. Маленьке кільце на лінії й сірі риски на смузі тепер пояснюють, що означають.",
+  "zh": "宏观：之后的走势现会在此前每次穿越处标上与对应曲线同名的图钉。将光标移到图钉上或点一下，该曲线和它所展示的那段日子就会一同亮起。顶部一行的菜单可在跌破某条线与回到其上方之间切换。线上的小圆环和指标图边缘的灰色短横线现在也会说明它们的含义。"
+ }
+}

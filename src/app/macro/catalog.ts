@@ -71,7 +71,7 @@ const OLD: Published = { at: 0, by: '', sure: 'old' };
 /** The Cointime paper's lines all have its date. */
 const COINTIME = on(day(2023, 8, 24), 'David Puell, James Check');
 
-const x2 = (v: number): string => multipleText(v), num = (d: number) => (v: number): string => v.toFixed(Math.abs(v) >= 100 ? 0 : d).replace('-', '−'), pct = (v: number): string => shareText(v);
+const x2 = (v: number): string => multipleText(v), num = (d: number) => (v: number): string => v.toFixed(Math.abs(v) >= 100 ? 0 : d).replace(/^-(?=[0.]+$)/, '').replace('-', '−'), pct = (v: number): string => shareText(v);
 /** Hashes a second in the unit of their time: millions in 2010, exahashes, as miners count them, from 2016 on. */
 const hashes = (v: number): string => { const k = Math.max(0, Math.min(6, Math.floor(Math.log10(v) / 3 + 1e-9))); return `${Number((v / 1000 ** k).toPrecision(3))} ${['', 'k', 'M', 'G', 'T', 'P', 'E'][k]!}H/s`; };
 /** Which of the rainbow's nine bands a multiple of its lowest line is in. */

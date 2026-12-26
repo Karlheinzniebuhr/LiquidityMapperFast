@@ -24,6 +24,8 @@ const HERE = FELL.at(-1)!, EARLIER = FELL.slice(0, -1), LOW = -0.12, HIGH = 2.74
 
 /** When: the earlier times are marked, their weeks after light up, each is laid onto this time, the figures stand, the hand sets out and is back. */
 const MS = 16_000, MARKS = 0.03, LIGHT = 0.2, LAID = 0.34, SLIDES = 0.14, STAND = 0.64, HAND = 0.72, BACK = 0.95, STRIP = 44;
+/** From the price to the head of a pin (px): the earlier times stand under pins, as they do on the chart. */
+const PIN = 18;
 
 interface Layout { readonly x0: number; readonly x1: number; readonly top: number; readonly foot: number; readonly dx: number; readonly dy: number }
 function layout(w: number, h: number): Layout { const x0 = 10, x1 = w - 10, top = STRIP + 4, foot = h - 24; return { x0, x1, top, foot, dx: (x1 - x0 - 58) / (HERE + AHEAD), dy: (foot - top - 12) / (HIGH - LOW) }; }
@@ -45,7 +47,7 @@ export function followedScene(k: PointingKit, words: () => FollowedWords): Scene
       EARLIER.forEach((from, n) => {
         const base = PRICE[from]!, go = k.smooth((u - LAID - n * 0.07) / SLIDES), lit = k.smooth((u - LIGHT) / 0.05) * gone, sx = x(from) + (x(HERE) - x(from)) * go, sy = y(base) + (y(start) - y(base)) * go, at = (i: number): readonly [number, number] => [sx + i * l.dx, sy - (PRICE[from + i]! - base) * l.dy];
         if (lit > 0) { g.globalAlpha = lit * 0.8; g.strokeStyle = th.panel; g.lineWidth = 4.4; trace(0, AHEAD, at); g.globalAlpha = lit * (0.6 + 0.2 * n); g.strokeStyle = th.ui; g.lineWidth = 2; trace(0, AHEAD, at); g.globalAlpha = 1; }
-        const seen = k.smooth((u - MARKS - n * 0.045) / 0.03); if (seen > 0) { g.globalAlpha = seen; ring(g, x(from), y(base), 4, th.ui, th); k.note(g, String(n + 1), x(from) + 9, y(base) - 9, th, 'left', th.text, 11, 700); g.globalAlpha = 1; }
+        const seen = k.smooth((u - MARKS - n * 0.045) / 0.03); if (seen > 0) { const px = x(from), foot = y(base), head = foot - PIN * seen; g.globalAlpha = seen; g.strokeStyle = th.panel; g.lineWidth = 4.4; g.beginPath(); g.moveTo(px, foot); g.lineTo(px, head); g.stroke(); g.strokeStyle = th.ui; g.lineWidth = 1.6; g.stroke(); g.fillStyle = th.ui; g.beginPath(); g.arc(px, head, 4, 0, Math.PI * 2); g.fill(); k.note(g, String(n + 1), px, head - 11, th, 'center', th.text, 11, 700); g.globalAlpha = 1; }
         if (stand > 0) { const grew = Math.exp(PRICE[from + day]! - base) - 1, [ex, ey] = at(AHEAD), [dx, dy] = at(day); g.globalAlpha = stand; k.note(g, String(n + 1), ex + 6, ey, th, 'left', th.text, 11, 700); k.note(g, changeText(grew), ex + 15, ey, th, 'left', grew < 0 ? th.ask : th.bid, k.fitSize(g, '+000 %', l.x1 - ex - 18, 11, 600), 600); if (day < AHEAD) { g.fillStyle = th.ui; g.beginPath(); g.arc(dx, dy, 3, 0, Math.PI * 2); g.fill(); } g.globalAlpha = 1; }
       });
       if (u >= MARKS + 0.13) ring(g, x(HERE), y(start), 4.6, th.text, th);
@@ -54,7 +56,7 @@ export function followedScene(k: PointingKit, words: () => FollowedWords): Scene
     },
     describe(w, h, px, py) {
       const l = layout(w, h), said = words(); if (px < l.x0 || px > l.x1 || py < l.top || py > l.foot) return null; if (px > xOf(l, WEEKS - 1)) return said.one;
-      if (FELL.some(i => Math.hypot(px - xOf(l, i), py - yOf(l, PRICE[i]!)) < 12)) return said.fell; const i = Math.max(0, Math.min(WEEKS - 1, Math.round((px - l.x0 - 2) / l.dx))); return Math.abs(py - yOf(l, AVERAGE[i]!)) < 10 ? said.line : null;
+      if (FELL.some(i => { const foot = yOf(l, PRICE[i]!); return Math.hypot(px - xOf(l, i), py - Math.max(foot - (i === HERE ? 0 : PIN + 8), Math.min(foot, py))) < 12; })) return said.fell; const i = Math.max(0, Math.min(WEEKS - 1, Math.round((px - l.x0 - 2) / l.dx))); return Math.abs(py - yOf(l, AVERAGE[i]!)) < 10 ? said.line : null;
     },
   };
 }

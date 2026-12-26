@@ -31,7 +31,7 @@ export class Cards {
     const r = this.page.ready(id), day = r ? knownDay(r.made.read, this.page.day) : this.page.day, box = at.getBoundingClientRect(), lines: InfoLine[] = [{ text: i.name(), bold: true }, { text: i.asks(), color: 'muted', wrap: true }];
     if (r) { const v = r.made.read[day]!, place = r.place[day]!; lines.push({ label: dayWords(this.page.allDays.from + day * DAY), text: Number.isFinite(v) ? i.say(v) : '–', rule: true }); if (Number.isFinite(place)) { const ever = everOf(r.made.read, day); lines.push(ever ? { text: ever === 'high' ? t('Higher than ever before') : t('Lower than ever before') } : { label: t('Higher than'), text: t('{share} of the days before', { share: shareText(Math.min(0.994, place)) }) }, ...this.#marks(id)); } }
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
-    lines.push({ label: t('Published'), text: published(i) });
+    lines.push({ label: t('Published'), text: published(i), wrap: true });
     if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
     lines.push({ text: t('Press to draw it. Right-click to open its past and record.'), color: 'muted', rule: true, wrap: true });
     (this.#hover ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
