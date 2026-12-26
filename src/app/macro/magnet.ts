@@ -102,7 +102,7 @@ export function catchOn(q: Pt, mode: Exclude<MagnetMode, 'off'>, touch: boolean,
     const { data, marks } = s.pane, a = Math.max(0, Math.floor((pr.t(q.x - base) - days.from) / DAY)), b = Math.min(days.n - 1, Math.ceil((pr.t(q.x + base) - days.from) / DAY)); let day = -1, off = Infinity;
     for (let i = a; i <= b; i++) { const v = data[i]!; if (!Number.isFinite(v)) continue; const d = Math.hypot(pr.x(noon(days, i)) - q.x, pr.y(v) - q.y); if (d < off) { off = d; day = i; } }
     if (day >= 0) offer('own', base * 0.85, off, 0.3, () => target('line', noon(days, day), data[day]!, say(data[day]!), dayWords(noon(days, day))));
-    for (const v of marks) offer(`mark|${v}`, base * 0.8, Math.abs(pr.y(v) - q.y), 0.3, () => target('line', now, v, say(v), t('A line across the strip')));
+    for (const v of marks) offer(`mark|${v}`, base * 0.8, Math.abs(pr.y(v) - q.y), 0.3, () => target('line', now, v, say(v), t('A reference line')));
   }
   if (on.cost && s.cost) {
     // Never the coins' places on a day after the last one shown.
