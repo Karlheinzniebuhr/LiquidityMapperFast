@@ -66,6 +66,14 @@ test('whole numbers count for a level alone', () => {
   assert.equal(catchOn(q, 'weak', false, 'both', null, scene({ bar: () => null }), only('lines')), null);
 });
 
+test('inside the ring round a top of a strip the top is held, though its line or a mark runs nearer; at the edge of the ring the line is', () => {
+  const n = 900, data = Float64Array.from({ length: n }, (_, i) => i < 500 ? 20 + Math.max(0, i - 300) * 0.35 : Math.max(20, 90 - (i - 500) * 1.17)), own: Days = { ...days, n, o: data, h: data, l: data, c: data }, w = 1200, h = 160, t1 = days.from + n * DAY;
+  const pr = { w, h, x: (t: number) => (t - days.from) / (t1 - days.from) * w, t: (x: number) => days.from + x / w * (t1 - days.from), y: (v: number) => h - v / 100 * h, p: (y: number) => (h - y) / h * 100, plain: true }, s: Scene = { ...scene(), days: own, turns: turnsOn(data, false, 0.02), pr, bar: () => null, pane: { data, marks: [86] }, say: String };
+  const top = s.turns.find(q => q.day === 500)!, reach = 8 * pullAt(pr, top), on = (day: number): { x: number; y: number } => ({ x: pr.x(when(day)), y: pr.y(data[day]!) }), far = (day: number): number => Math.hypot(on(day).x - on(500).x, on(day).y - on(500).y) / reach, held = (q: { x: number; y: number }): MacroTarget | null => catchOn(q, 'weak', false, 'both', null, s, CATCHES);
+  assert.ok(far(504) > 0.45 && far(504) < 0.6); assert.equal(held(on(504))?.key, 'turn|500|high', 'right on the line, halfway out'); assert.ok(far(507) > 0.85 && far(507) < 1); assert.equal(held(on(507))?.key, 'own', 'right on the line, at the edge of the ring');
+  assert.equal(held({ x: on(500).x + 3, y: pr.y(86) })?.key, 'turn|500|high', 'right on the mark beside it'); assert.equal(held({ x: pr.x(when(700)), y: pr.y(86) + 2 })?.key, 'mark|86', 'and the mark where nothing else is near');
+});
+
 test('in a strip the highs and lows of its own line are caught, then the line, its marks and whole readings, and never a candle', () => {
   // A reading that swings between 20 and 80 a little wider each time, and has none for its first 40 days.
   const n = 900, data = Float64Array.from({ length: n }, (_, i) => i < 40 ? NaN : 50 + (20 + i / 60) * Math.sin(i / 25)), own: Days = { ...days, n, o: data, h: data, l: data, c: data }, w = 1200, h = 160, t1 = days.from + n * DAY;

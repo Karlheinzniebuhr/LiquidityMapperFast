@@ -51,6 +51,8 @@ export function stoodFor(days: Days, day: number, side: Turn['side']): { days: n
 /** How tall a turn stands on the plot (px), and how far it pulls from there, in shares of the mode's own reach. */
 export const tallOf = (pr: Projection, q: Turn): number => { const by = q.side === 'high' ? -q.size : q.size; return Math.abs(pr.y(q.p) - pr.y(pr.plain ? q.p + by : q.p * Math.exp(by))); };
 const LEAST_TALL = 7, TALL = 150;
+/** How far a strip's own line and its marks stand back behind its highs and lows: they run right beside them, and inside the ring round a top it is the top that is meant. */
+const BESIDE = 0.6;
 export const pullAt = (pr: Projection, q: Turn): number => pullOf(tallOf(pr, q) / TALL * Math.LN2);
 /** The turns that stand out in view, the tallest first. */
 export function standing(s: Pick<Scene, 'days' | 'turns' | 'pr'>, most = 160): { q: Turn; x: number; y: number; tall: number }[] {
@@ -101,8 +103,8 @@ export function catchOn(q: Pt, mode: Exclude<MagnetMode, 'off'>, touch: boolean,
   if (s.pane) {
     const { data, marks } = s.pane, a = Math.max(0, Math.floor((pr.t(q.x - base) - days.from) / DAY)), b = Math.min(days.n - 1, Math.ceil((pr.t(q.x + base) - days.from) / DAY)); let day = -1, off = Infinity;
     for (let i = a; i <= b; i++) { const v = data[i]!; if (!Number.isFinite(v)) continue; const d = Math.hypot(pr.x(noon(days, i)) - q.x, pr.y(v) - q.y); if (d < off) { off = d; day = i; } }
-    if (day >= 0) offer('own', base * 0.85, off, 0.3, () => target('line', noon(days, day), data[day]!, say(data[day]!), dayWords(noon(days, day))));
-    for (const v of marks) offer(`mark|${v}`, base * 0.8, Math.abs(pr.y(v) - q.y), 0.3, () => target('line', now, v, say(v), t('A reference line')));
+    if (day >= 0) offer('own', base * 0.85, off, BESIDE, () => target('line', noon(days, day), data[day]!, say(data[day]!), dayWords(noon(days, day))));
+    for (const v of marks) offer(`mark|${v}`, base * 0.8, Math.abs(pr.y(v) - q.y), BESIDE, () => target('line', now, v, say(v), t('A reference line')));
   }
   if (on.cost && s.cost) {
     // Never the coins' places on a day after the last one shown.
