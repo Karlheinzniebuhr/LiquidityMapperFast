@@ -42,7 +42,7 @@ interface Place { readonly name: string; readonly go?: string; readonly wait?: n
 /** Screens held in the hand: their size in CSS pixels, and their scale. */
 const HELD = { phone: [412, 880, 3], sideways: [880, 412, 3], tablet: [1180, 820, 1.5] } as const;
 /** `plants`: first tries itself on buttons known to be right and wrong. */
-interface Visit { readonly name: string; readonly held?: keyof typeof HELD; /** Of the window, in CSS pixels: 1,716, Karl's, if not said. */ readonly width?: number; /** With a pass of every plan. */ readonly member?: boolean; readonly plants?: boolean; readonly places: readonly Place[] }
+interface Visit { readonly name: string; readonly held?: keyof typeof HELD; /** Of the window, in CSS pixels: 1,716, a wide screen at 150 %, if not said. */ readonly width?: number; /** With a pass of every plan. */ readonly member?: boolean; readonly plants?: boolean; readonly places: readonly Place[] }
 /** What is pressed on a page: not the choice of a coin or a time frame, which opens nothing, and of a row of instruments one stands for all. */
 const show = (panes: string): string => `check.show({ ${panes} })`, ALL = ':is(button, [role="button"], summary):not(.seg:not(.map-layer, .cvd-views) > button:not(.chart-type), .mc-inst ~ .mc-inst)', macro = { go: `void views.go('macro')`, wait: 3500 };
 /** The longest and the most seen first: a slow machine leaves out the last. */
