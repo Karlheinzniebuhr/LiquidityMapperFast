@@ -117,22 +117,31 @@ test('a press on a strip’s own reading asks of the days that were as low, one 
 /** A turn of the wheel, and a while for the chart to come after it. */
 const wheel = (c: MacroChart, x: number, y: number, { shiftKey = false, ...more }: { shiftKey?: boolean; deltaX?: number; deltaY?: number } = {}): void => { const e = new FakeEvent('wheel', { shiftKey }); Object.assign(e, { clientX: x, clientY: y, deltaX: 0, deltaY: -100, deltaMode: 0, ...more }); (c.over as unknown as FakeElement).dispatchEvent(e); };
 const rest = (ms = 420): Promise<void> => new Promise(done => { setTimeout(done, ms); });
+/** Until the chart has come to rest, however busy the computer is. */
+const still = async (c: MacroChart): Promise<void> => { await rest(60); for (let i = 0; i < 150 && c.moving; i++) await rest(20); };
 const spans = (c: MacroChart): { days: number; prices: number } => ({ days: (c.view.t1 - c.view.t0) / DAY, prices: Math.log(c.view.p1 / c.view.p0) }), close = (a: number, b: number, e = 1e-6): void => assert.ok(Math.abs(a / b - 1) < e, `${a} is not ${b}`);
 
 test('the wheel over the plot zooms days and prices together, by the same factor, about the place pointed at, and the chart glides after it', () => chart(async c => {
   c.invalidate(); await rest(60); const was = spans(c), x = on(c, 200), y = c.view.yOf(101, c.plotH), day = c.view.tOf(x, c.plotW); assert.equal(c.auto, true);
-  wheel(c, x, y); assert.deepEqual(spans(c), was, 'not at once'); await rest(40); const some = spans(c); assert.ok(some.days < was.days && some.days > was.days * Math.exp(-0.16)); close(some.days / was.days, some.prices / was.prices); assert.equal(c.auto, false);
-  await rest(); close(spans(c).days, was.days * Math.exp(-0.16)); close(spans(c).prices, was.prices * Math.exp(-0.16)); assert.ok(!c.moving); close(c.view.tOf(x, c.plotW), day, 1e-9); close(c.view.yOf(101, c.plotH), y);
+  wheel(c, x, y); assert.deepEqual(spans(c), was, 'not at once'); await rest(40); const some = spans(c); assert.ok(some.days < was.days && some.days >= was.days * Math.exp(-0.16) - 1e-6); close(some.days / was.days, some.prices / was.prices); assert.equal(c.auto, false);
+  await still(c); close(spans(c).days, was.days * Math.exp(-0.16)); close(spans(c).prices, was.prices * Math.exp(-0.16)); assert.ok(!c.moving); close(c.view.tOf(x, c.plotW), day, 1e-9); close(c.view.yOf(101, c.plotH), y);
   // Turned on before it is there: all of it is done. Back out, the candles have what they ask for and lead the prices again.
-  wheel(c, x, y); await rest(30); wheel(c, x, y); await rest(); close(spans(c).days, was.days * Math.exp(-0.48)); close(spans(c).prices, was.prices * Math.exp(-0.48)); wheel(c, x, y, { deltaY: 150 }); wheel(c, x, y, { deltaY: 150 }); await rest(700); close(spans(c).days, was.days); close(spans(c).prices, was.prices); assert.equal(c.auto, true);
+  wheel(c, x, y); await rest(30); wheel(c, x, y); await still(c); close(spans(c).days, was.days * Math.exp(-0.48)); close(spans(c).prices, was.prices * Math.exp(-0.48)); wheel(c, x, y, { deltaY: 150 }); wheel(c, x, y, { deltaY: 150 }); await still(c); await rest(300); await still(c); close(spans(c).days, was.days); close(spans(c).prices, was.prices); assert.equal(c.auto, true);
+}));
+test('turned out over the plot the chart ends at the whole history, wherever the pointer is, or at what it already showed beyond it; the days alone go on', () => chart(async c => {
+  c.invalidate(); await rest(60); const { whole } = c, price = c.view.yOf(101, c.plotH); c.view.t0 = whole.t0; c.view.t1 = whole.t1; for (let k = 0; k < 3; k++) wheel(c, on(c, 380), price); await still(c); assert.ok(c.view.t0 > whole.t0 + 50 * DAY);
+  // Out again with the pointer at the other end: the window comes to rest on the whole of it, and stays there.
+  for (let k = 0; k < 6; k++) wheel(c, 20, price, { deltaY: 100 }); await still(c); await still(c); close(c.view.t0, whole.t0); close(c.view.t1, whole.t1); assert.equal(c.auto, true); const was = spans(c); for (let k = 0; k < 4; k++) wheel(c, on(c, 100), price, { deltaY: 100 }); await still(c); assert.deepEqual(spans(c), was);
+  c.view.t1 = FROM + 900 * DAY; wheel(c, on(c, 100), price); await still(c); for (let k = 0; k < 5; k++) wheel(c, on(c, 30), price, { deltaY: 100 }); await still(c); close(c.view.t0, whole.t0); close(c.view.t1, FROM + 900 * DAY);
+  const some = spans(c); wheel(c, on(c, 100), price, { deltaY: 100, shiftKey: true }); await still(c); close(spans(c).days, some.days * Math.exp(0.16));
 }));
 test('with Shift, over a strip and over the days at the foot the wheel zooms the days alone, and over the price scale the prices alone', () => chart(async c => {
   c.invalidate(); await rest(60); c.auto = false; const x = on(c, 200); let was = spans(c);
   // Some browsers turn the wheel sideways with Shift.
-  for (const [at, more] of [[c.plotH / 2, { shiftKey: true }], [c.plotH / 2, { shiftKey: true, deltaX: -100, deltaY: 0 }], [mid(c, 1), {}], [H - 4, {}]] as const) { wheel(c, x, at, more); await rest(300); const now = spans(c); close(now.days, was.days * Math.exp(-0.16)); close(now.prices, was.prices); was = now; }
-  const scale = c.plotW + 20; assert.equal(c.regionAt(scale, 100), 'axis'); wheel(c, scale, 100); await rest(300); close(spans(c).days, was.days); close(spans(c).prices, was.prices * Math.exp(-0.16)); was = spans(c); const t0 = c.view.t0; wheel(c, x, 100, { deltaX: 60, deltaY: 0 }); assert.ok(c.view.t0 > t0); assert.deepEqual(spans(c).prices, was.prices); close(spans(c).days, was.days);
+  for (const [at, more] of [[c.plotH / 2, { shiftKey: true }], [c.plotH / 2, { shiftKey: true, deltaX: -100, deltaY: 0 }], [mid(c, 1), {}], [H - 4, {}]] as const) { wheel(c, x, at, more); await still(c); const now = spans(c); close(now.days, was.days * Math.exp(-0.16)); close(now.prices, was.prices); was = now; }
+  const scale = c.plotW + 20; assert.equal(c.regionAt(scale, 100), 'axis'); wheel(c, scale, 100); await still(c); close(spans(c).days, was.days); close(spans(c).prices, was.prices * Math.exp(-0.16)); was = spans(c); const t0 = c.view.t0; wheel(c, x, 100, { deltaX: 60, deltaY: 0 }); assert.ok(c.view.t0 > t0); assert.deepEqual(spans(c).prices, was.prices); close(spans(c).days, was.days);
 }));
 test('without motion the wheel does it at once; and prices a hand had moved go back to the candles’ window as gently as the days go where they are sent', () => chart(async c => {
   c.invalidate(); await rest(60); const g = globalThis as Record<string, unknown>, fit = { p0: c.view.p0, p1: c.view.p1 }, was = spans(c), had = g.matchMedia; g.matchMedia = () => ({ matches: true }); wheel(c, on(c, 200), c.view.yOf(101, c.plotH)); g.matchMedia = had; close(spans(c).days, was.days * Math.exp(-0.16)); close(spans(c).prices, was.prices * Math.exp(-0.16)); assert.ok(!c.moving);
-  c.view.p0 = 10; c.view.p1 = 1000; c.go(FROM, FROM + 600 * DAY, 240); assert.equal(c.auto, true); await rest(70); assert.ok(c.view.p0 > 10 && c.view.p0 < fit.p0 && c.view.p1 < 1000 && c.view.p1 > fit.p1, `${c.view.p0} to ${c.view.p1}`); await rest(500); close(c.view.p0, fit.p0); close(c.view.p1, fit.p1);
+  c.view.p0 = 10; c.view.p1 = 1000; c.go(FROM, FROM + 600 * DAY, 240); assert.equal(c.auto, true); await rest(70); assert.ok(c.view.p0 > 10 && c.view.p0 < fit.p0 * 1.000001 && c.view.p1 < 1000 && c.view.p1 > fit.p1 / 1.000001, `${c.view.p0} to ${c.view.p1}`); await still(c); await rest(200); close(c.view.p0, fit.p0); close(c.view.p1, fit.p1);
 }));

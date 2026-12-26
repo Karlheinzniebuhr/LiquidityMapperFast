@@ -366,7 +366,7 @@ export class MacroChart {
   get endRoom(): number { return this.striped ? STRIPE_WORDS + 3 : 12; }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
   go(t0: number, t1: number, ms = 420): void { if (!(t1 > t0)) return;
-    this.#follow(ms);
+    this.#follow(ms); this.#beyond = null;
     const v = this.view, a0 = v.t0, a1 = v.t1, spanA = Math.max(DAY, a1 - a0), spanB = Math.max(DAY, t1 - t0);
     if (ms <= 0 || reducedMotion() || !(a1 > a0) || document.hidden) { v.t0 = t0; v.t1 = t1; this.#move = null; this.#changedView(); return; }
     const clock = journey(ms), id = ++this.#moving;
@@ -425,11 +425,15 @@ export class MacroChart {
     } };
     this.invalidate();
   }
+  /** What the window showed beyond the whole history before it was turned in; null once it was sent somewhere. */
+  #beyond: { readonly t0: number; readonly t1: number } | null = null;
   /** A part of it done. */
   #turned(part: number, { axes, x, y, still }: { readonly axes: string; readonly x: number; readonly y: number; readonly still: number }): void {
     const v = this.view, by = Math.exp(part); if (axes === 'price') { this.#zoomPrices(by, y); return; }
-    const both = axes !== 'time', was = both ? this.#fitOf(this.bars()) : null, allowed = this.#allowed(by); v.zoomTime(allowed, x, this.plotW); this.#hold();
-    if (both) turnPrices(v, { by: allowed, turned: by, still, height: this.plotH, was, fit: this.#fitOf(this.bars()), top: this.#top });
+    const both = axes !== 'time', was = both ? this.#fitOf(this.bars()) : null, { whole } = this, span = v.t1 - v.t0, a = Math.min(v.t0, whole.t0, this.#beyond?.t0 ?? Infinity), b = Math.max(v.t1, whole.t1, this.#beyond?.t1 ?? -Infinity); if (both && part < 0 && (a < whole.t0 || b > whole.t1)) this.#beyond = { t0: a, t1: b }; v.zoomTime(this.#allowed(by), x, this.plotW); this.#hold();
+    // Out over the plot it ends at the whole history, wherever the pointer is, or at what the window showed beyond it before: more would only press the candles together. More room is had by the days alone.
+    if (both && part > 0) { const over = v.t1 - v.t0 - (b - a); if (over >= 0) { v.t0 = a; v.t1 = b; } else { const by = Math.max(0, a - v.t0) - Math.max(0, v.t1 - b); v.t0 += by; v.t1 += by; } }
+    if (both) turnPrices(v, { by: (v.t1 - v.t0) / span, turned: by, still, height: this.plotH, was, fit: this.#fitOf(this.bars()), top: this.#top });
   }
   /** The prices follow the candles again: from where a hand had put them they go there over `ms`, as the days do. */
   #follow(ms: number): void { this.#from = !this.auto && ms > 0 && !reducedMotion() && !document.hidden ? { prices: this.prices, clock: journey(ms) } : null; this.auto = true; }
