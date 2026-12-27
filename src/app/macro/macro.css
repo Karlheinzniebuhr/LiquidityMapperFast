@@ -291,7 +291,7 @@ html[data-bar="compact"] .mc-replay > .mc-slide { flex: 1 1 60px; width: auto; m
 .mc-case-head span { color: var(--muted); }
 .mc-cases { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .mc-cases td { padding: 2px 6px 2px 0; border-top: 1px solid var(--line); }
-.mc-cases td:nth-child(n + 2) { text-align: right; }
+.mc-cases :is(td, th):nth-child(n + 2) { text-align: right; } .mc-cases th { padding: 0 6px 3px 0; color: var(--muted); font-weight: 400; } .mc-cases th:first-child { color: var(--text); font-weight: 600; text-align: left; } .mc-times { margin-top: 8px; } .mc-times + .mc-times { margin-top: 12px; }
 .mc-cases tr { cursor: pointer; } .mc-cases tr:hover td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .mc-cases tr.early { color: var(--muted); font-style: italic; }
 .mc-lit { margin: 2px 0 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); } .mc-lit > h4 { margin: 0 0 7px; }

@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-27-macro-phone-path",
+ "date": "2026-12-27",
+ "kind": "fixed",
+ "text": {
+  "en": "Macro: on a phone, the path to the right of today no longer stops at the edge of the chart. Keep dragging to the right and the chart moves along, up to two years ahead.",
+  "de": "Macro: Auf dem Handy stoppt der Pfad rechts von heute nicht mehr am Rand des Charts. Ziehst du weiter nach rechts, bewegt sich der Chart mit, bis zu zwei Jahre voraus.",
+  "es": "Macro: en el móvil, el recorrido a la derecha de hoy ya no se detiene en el borde del gráfico. Sigue arrastrando hacia la derecha y el gráfico avanza contigo, hasta dos años adelante.",
+  "fr": "Macro : sur téléphone, le tracé à droite d’aujourd’hui ne s’arrête plus au bord du graphique. Continuez à glisser vers la droite et le graphique suit, jusqu’à deux ans plus loin.",
+  "it": "Macro: sul telefono, il percorso a destra di oggi non si ferma più al bordo del grafico. Continua a trascinare verso destra e il grafico scorre, fino a due anni avanti.",
+  "ja": "マクロ：スマートフォンで今日より右へ延ばす線が、チャートの端で止まらなくなりました。そのまま右へドラッグし続けると、最大2年先までチャートが一緒に動きます。",
+  "ko": "매크로: 휴대폰에서 오늘 오른쪽으로 이어지는 경로가 더 이상 차트 끝에서 멈추지 않습니다. 계속 오른쪽으로 드래그하면 최대 2년 뒤까지 차트가 함께 이동합니다.",
+  "pt": "Macro: no celular, o traçado à direita de hoje não para mais na borda do gráfico. Continue arrastando para a direita e o gráfico acompanha, até dois anos à frente.",
+  "ru": "Макро: на телефоне путь правее сегодняшнего дня больше не упирается в край графика. Продолжайте тянуть вправо, и график сдвинется следом, вплоть до двух лет вперёд.",
+  "tr": "Macro: telefonda bugünün sağındaki yol artık grafiğin kenarında durmuyor. Sağa doğru sürüklemeye devam edin; grafik de birlikte ilerler, en fazla iki yıl ileriye kadar.",
+  "uk": "Макро: на телефоні шлях праворуч від сьогоднішнього дня більше не впирається в край графіка. Продовжуйте тягнути праворуч, і графік посунеться слідом, аж до двох років уперед.",
+  "zh": "宏观：在手机上，今天右侧的走势路径不再停在图表边缘。继续向右拖动，图表就会随之移动，最多可往后延伸两年。"
+ }
+}

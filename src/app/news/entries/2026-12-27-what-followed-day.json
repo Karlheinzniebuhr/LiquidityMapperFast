@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-27-what-followed-day",
+ "date": "2026-12-27",
+ "kind": "new",
+ "text": {
+  "en": "Macro: in What followed, the lines now start on the day you press, today included. The page finds earlier days of the same kind: falls below a line, rises above it, or days the price reached it again. You can also choose the days by hand.",
+  "de": "Macro: In „Was folgte“ starten die Linien jetzt an dem Tag, auf den du klickst, heute eingeschlossen. Die Seite findet frühere Tage derselben Art: wenn der Preis unter eine Linie fiel, darüber stieg oder sie wieder erreichte. Du kannst die Tage auch von Hand wählen.",
+  "es": "Macro: en «Lo que vino después», las líneas empiezan ahora el día que pulses, hoy incluido. La página busca días anteriores del mismo tipo: caídas por debajo de una línea, subidas por encima o días en que el precio volvió a alcanzarla. También puedes elegir los días a mano.",
+  "fr": "Macro : dans « Ce qui a suivi », les tracés partent désormais du jour où vous cliquez, aujourd’hui compris. La page trouve les jours précédents du même type : passages sous une ligne, retours au-dessus ou jours où le prix l’a atteinte à nouveau. Vous pouvez aussi choisir les jours à la main.",
+  "it": "Macro: in Cosa è seguito, ora le linee partono dal giorno su cui clicchi, oggi compreso. La pagina trova i giorni precedenti dello stesso tipo: discese sotto una linea, risalite sopra o giorni in cui il prezzo l’ha raggiunta di nuovo. Puoi anche scegliere i giorni a mano.",
+  "ja": "マクロ：「その後の値動き」で、今日を含め、押した日から線が始まるようになりました。線を下回った日、上回った日、再び線に到達した日など、同じ種類の過去の日を自動で見つけます。日を手動で選ぶこともできます。",
+  "ko": "매크로: “이후의 흐름”에서 이제 오늘을 포함해 누른 날짜부터 선이 시작합니다. 선 아래로 내려간 날, 위로 올라간 날, 다시 선에 도달한 날 등 같은 종류의 이전 날들을 찾아 줍니다. 날짜를 직접 고를 수도 있습니다.",
+  "pt": "Macro: em O que veio depois, as linhas agora começam no dia em que você clica, incluindo hoje. A página encontra dias anteriores do mesmo tipo: quedas abaixo de uma linha, subidas acima dela ou dias em que o preço a alcançou de novo. Você também pode escolher os dias à mão.",
+  "ru": "Макро: в «Что было потом» линии теперь начинаются с дня, на который вы нажмёте, включая сегодняшний. Страница находит прошлые дни того же вида: падение ниже линии, рост выше неё или дни, когда цена снова подходила к ней. Дни можно выбирать и вручную.",
+  "tr": "Macro: Ardından olan’da çizgiler artık bugün dahil tıkladığınız günde başlıyor. Sayfa aynı türdeki önceki günleri buluyor: bir çizginin altına inişler, üstüne çıkışlar ya da fiyatın çizgiye yeniden ulaştığı günler. Günleri elle de seçebilirsiniz.",
+  "uk": "Макро: у «Що було далі» лінії тепер починаються з дня, на який ви натиснете, включно із сьогоднішнім. Сторінка знаходить попередні дні того самого виду: падіння нижче за лінію, зростання вище за неї або дні, коли ціна знову підходила до неї. Дні можна вибирати й вручну.",
+  "zh": "宏观：在“之后的走势”中，曲线现在从你点击的那一天画起，包括今天在内。页面会自动找出此前同类型的日子：跌破指标线、升至其上方，或再次触及该线的日子。你也可以手动挑选日子。"
+ }
+}

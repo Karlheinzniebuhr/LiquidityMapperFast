@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-27-what-followed-highlight",
+ "date": "2026-12-27",
+ "kind": "new",
+ "text": {
+  "en": "Macro: in What followed, highlight the lines you want to focus on. Press one and the others fade. Hold Ctrl (⌘ on a Mac) to pick several, or tap them one by one on a phone. The highlight stays for your screenshot.",
+  "de": "Macro: In „Was folgte“ kannst du die Linien hervorheben, auf die du dich konzentrieren willst. Klicke auf eine, und die anderen werden blasser. Halte Strg gedrückt (⌘ auf dem Mac), um mehrere zu wählen, oder tippe sie am Handy einzeln an. Die Hervorhebung bleibt für deinen Screenshot erhalten.",
+  "es": "Macro: en «Lo que vino después», resalta las líneas en las que quieras fijarte. Haz clic en una y las demás se atenúan. Mantén pulsada Ctrl (⌘ en un Mac) para elegir varias, o tócalas una a una en el móvil. El resaltado se mantiene para tu captura de pantalla.",
+  "fr": "Macro : dans « Ce qui a suivi », mettez en avant les tracés sur lesquels vous voulez vous concentrer. Cliquez sur l’un d’eux et les autres s’estompent. Maintenez Ctrl (⌘ sur Mac) pour en choisir plusieurs, ou touchez-les un à un sur téléphone. La mise en avant reste pour votre capture d’écran.",
+  "it": "Macro: in Cosa è seguito, evidenzia le linee su cui vuoi concentrarti. Cliccane una e le altre si attenuano. Tieni premuto Ctrl (⌘ su Mac) per sceglierne più di una, o toccale una a una sul telefono. L’evidenziazione resta per il tuo screenshot.",
+  "ja": "マクロ：「その後の値動き」で、注目したい線をハイライトできるようになりました。1本押すとほかの線が薄くなります。Ctrl（Macでは⌘）を押しながらクリックすると複数選べ、スマートフォンでは1本ずつタップして追加できます。ハイライトはスクリーンショット用にそのまま残ります。",
+  "ko": "매크로: “이후의 흐름”에서 눈여겨볼 선만 강조할 수 있습니다. 선 하나를 누르면 나머지 선이 흐려집니다. Ctrl 키(Mac에서는 ⌘)를 누른 채 여러 개를 고르거나, 휴대폰에서는 하나씩 탭해 선택할 수 있습니다. 강조는 스크린샷을 찍을 수 있도록 그대로 유지됩니다.",
+  "pt": "Macro: em O que veio depois, destaque as linhas em que você quer focar. Clique em uma e as outras ficam mais tênues. Segure Ctrl (⌘ no Mac) para escolher várias, ou toque nelas uma a uma no celular. O destaque continua para a sua captura de tela.",
+  "ru": "Макро: в «Что было потом» теперь можно выделять нужные линии. Нажмите на одну, и остальные побледнеют. Зажмите Ctrl (⌘ на Mac), чтобы выбрать несколько, или касайтесь их по очереди на телефоне. Выделение сохранится для скриншота.",
+  "tr": "Macro: Ardından olan’da odaklanmak istediğiniz çizgileri vurgulayın. Birine tıklayın, diğerleri solsun. Birden fazlasını seçmek için Ctrl (Mac’te ⌘) tuşunu basılı tutun ya da telefonda tek tek dokunun. Vurgu ekran görüntünüz için kalır.",
+  "uk": "Макро: у «Що було далі» тепер можна виділяти потрібні лінії. Натисніть на одну, і решта потьмяніє. Затисніть Ctrl (⌘ на Mac), щоб вибрати кілька, або торкайтеся їх по черзі на телефоні. Виділення збережеться для знімка екрана.",
+  "zh": "宏观：在“之后的走势”中，现在可以高亮你想重点查看的曲线。点击一条，其他曲线就会变淡。按住 Ctrl（Mac 上为 ⌘）点击可多选，在手机上逐个点一下即可添加。高亮状态会保留，方便截图。"
+ }
+}

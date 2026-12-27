@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-26-what-followed-first",
+ "date": "2026-12-26",
+ "kind": "fixed",
+ "text": {
+  "en": "Macro: in What followed, pressing a level that an indicator had never reached before used to do nothing. Now the page says it is the first time and shows the lowest or highest reading up to that day.",
+  "de": "Macro: In „Was folgte“ passierte früher nichts, wenn du auf ein Niveau klicktest, das ein Indikator noch nie erreicht hatte. Jetzt meldet die Seite, dass es das erste Mal ist, und zeigt den tiefsten oder höchsten Wert bis zu diesem Tag.",
+  "es": "Macro: en «Lo que vino después», pulsar un nivel que un indicador nunca había alcanzado antes no hacía nada. Ahora la página indica que es la primera vez y muestra el valor más bajo o más alto hasta ese día.",
+  "fr": "Macro : dans « Ce qui a suivi », cliquer sur un niveau qu’un indicateur n’avait jamais atteint ne faisait rien. La page indique désormais que c’est la première fois et affiche la valeur la plus basse ou la plus haute jusqu’à ce jour.",
+  "it": "Macro: in Cosa è seguito, prima cliccare su un livello mai raggiunto da un indicatore non faceva nulla. Ora la pagina segnala che è la prima volta e mostra il valore più basso o più alto fino a quel giorno.",
+  "ja": "マクロ：「その後の値動き」で、指標がそれまで一度も到達したことのない水準を押しても、以前は反応がありませんでした。現在は初めての水準であることを示し、その日までの最低値または最高値を表示します。",
+  "ko": "매크로: “이후의 흐름”에서 지표가 이전에는 도달한 적 없는 수준을 누르면 예전에는 아무 반응이 없었습니다. 이제는 처음 도달한 수준임을 알려 주고, 그날까지의 최저값이나 최고값을 보여 줍니다.",
+  "pt": "Macro: em O que veio depois, clicar em um nível que um indicador nunca havia alcançado não fazia nada. Agora a página avisa que é a primeira vez e mostra o menor ou o maior valor até aquele dia.",
+  "ru": "Макро: раньше в «Что было потом» при нажатии на уровень, до которого индикатор никогда не доходил, ничего не происходило. Теперь страница сообщает, что это первый раз, и показывает минимальное или максимальное значение до этого дня.",
+  "tr": "Macro: Ardından olan’da bir göstergenin daha önce hiç ulaşmadığı bir seviyeye tıklamak eskiden hiçbir şey yapmıyordu. Şimdi sayfa bunun ilk kez olduğunu belirtiyor ve o güne kadarki en düşük veya en yüksek değeri gösteriyor.",
+  "uk": "Макро: у «Що було далі» раніше нічого не відбувалося, якщо натиснути на рівень, до якого індикатор ніколи не доходив. Тепер сторінка повідомляє, що це вперше, і показує найнижче або найвище значення до того дня.",
+  "zh": "宏观：在“之后的走势”中，以前点击某个指标从未达到过的水平时不会有任何反应。现在页面会说明这是首次出现，并显示截至当天的最低或最高读数。"
+ }
+}

@@ -121,6 +121,6 @@ export const chapter: Chapter = {
   },
   end: c => t('The question is open again. On {day}, the price fell below its 200-week average, and three weeks later it was {f} % lower.', { day: day(c.T, at(c, NOW)), f: pct(grew(c, at(c, NOW), at(c, NOW) + 21)) }),
   own: () => t('Lines like these show how differently past years turned out, and how rough the ride was. None of them can tell you how this time will end.'),
-  names: () => t('On this page, it’s called “What followed”: press a line on the price chart or a level in a strip. You can also start the lines from today’s price. Traders call them “analogues” or “fractals”, and talk about a small “sample size”.'),
+  names: () => t('On this page, it’s called “What followed”: press a line on the price chart or a level in a strip. The lines start on the day you press. Traders call them “analogues” or “fractals”, and talk about a small “sample size”.'),
   on: () => t('Up to now we’ve looked only at the price on the chart. Yet every coin carries its own price too, from the day it last moved.'),
 };

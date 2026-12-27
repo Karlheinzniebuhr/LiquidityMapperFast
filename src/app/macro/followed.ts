@@ -1,17 +1,17 @@
 import { BACK, type ByDay, type Side } from './streaks.ts';
+import { LEAD } from './ways.ts';
 
 /**
- * What followed the earlier times: the price has crossed a line (or a reading a level), and here is where it went each time it had crossed it that way before,
- * day by day, to be laid on this time's day and price (followed-view.ts). Pure; tests/macro-followed.test.mts.
+ * What followed earlier times: where the price went after each of some days (ways.ts says which), day by day, to be laid on this time's day and price
+ * (followed-view.ts). Of an earlier time nothing is taken from after the day this one starts on, so a day of the past shows what was known on it. Pure;
+ * tests/macro-followed.test.mts.
  *
- * A moment is the first day on one side after `BACK` days in a row on the other. That can be told on the day itself, whatever comes after it, and a price
- * that goes to and fro about its line for weeks makes one of them, not twenty. Those that led nowhere count like the rest: left out, only the ones that
- * lasted would be shown. Of an earlier time nothing is taken from after the day this one began, so a moment of the past shows what was known on its day.
+ * A moment, as the course counts them, is the first day on one side after `BACK` days in a row on the other. That can be told on the day itself, whatever
+ * comes after it, and a price that goes to and fro about its line for weeks makes one of them, not twenty. Those that led nowhere count like the rest: left
+ * out, only the ones that lasted would be shown.
  */
 export interface Moment { readonly day: number; /** The side it went to. */ readonly to: Side }
 
-/** The days a price has behind it before a moment counts: with fewer there is little to say of how much it moves. */
-const LEAD = 180;
 const sideOf = (a: number, b: number): Side | null => a < b ? 'below' : a > b ? 'above' : null;
 
 /** Every moment of the first `n` days, both ways, the oldest first. A day without a reading is passed over. */
@@ -37,26 +37,28 @@ export function swingsOn(close: Float64Array, day: number): number {
 }
 
 /**
- * An earlier time: the day it began; the price on each day from the one it is laid on, as a multiple of that one's (1 on the day itself); how many days
- * after that one the close was lowest and highest; and how many days after it began it was over (-1: not by the day this one began).
+ * An earlier time: its day; the price on each day from that one on, as a multiple of its own (1 on the day itself); how many days after it the close was
+ * lowest and highest; and how many days after it that was over (-1: not by the day this time starts on, or there is no such thing to say).
  */
 export interface Path { readonly day: number; readonly grew: Float64Array; readonly low: number; readonly high: number; readonly over: number }
-/** The most earlier times shown, the newest: more lines than these are not told apart. */
-export const MOST_PATHS = 8;
+/** The most earlier times that get a line, the newest: more are not told apart. All of them are counted. */
+export const MOST_PATHS = 12;
 export interface Asking {
-  readonly read: ByDay; readonly line: ByDay; readonly close: Float64Array;
-  /** How many days on, and whether each time's growth is brought to how much the price moves now; and so many days after it began each is laid on this one: 0, the day it began itself. */
-  readonly days: number; readonly scaled: boolean; readonly since?: number;
+  readonly close: Float64Array;
+  /** How many days on, and whether each time's growth is brought to how much the price moves now. */
+  readonly days: number; readonly scaled: boolean;
+  /** The day an earlier time was over by, known on a day; -1: not by then. */
+  readonly over?: (day: number, by: number) => number;
 }
 
-/** The earlier times that went the same way as `at`, the oldest first, and how many there were in all. One that has no day after the one it would be laid on is not among them. */
-export function pathsOf(q: Asking, moments: readonly Moment[], at: Moment): { readonly paths: readonly Path[]; readonly all: number } {
-  const { close, since = 0 } = q, mine = moments.filter(m => m.to === at.to && m.day < at.day), now = q.scaled ? swingsOn(close, at.day) : 1;
-  return { all: mine.length, paths: mine.filter(m => !since || at.day - m.day > since).slice(-MOST_PATHS).map(m => {
-    const by = q.scaled ? now / swingsOn(close, m.day) : 1, k = Number.isFinite(by) && by > 0 ? by : 1, from = m.day + since, base = close[from]!, grew = new Float64Array(Math.min(q.days, at.day - from) + 1), end = overOn(q.read, q.line, m, at.day + 1); let low = 0, high = 0;
-    for (let i = 0; i < grew.length; i++) { const p = close[from + i]!; grew[i] = p > 0 ? (p / base) ** k : grew[i - 1] ?? 1; if (grew[i]! < grew[low]!) low = i; if (grew[i]! > grew[high]!) high = i; }
-    return { day: m.day, grew, low, high, over: end < 0 ? -1 : end - m.day };
-  }) };
+/** Those of some days that came before the day `at`, in their own order, each with what followed it. */
+export function pathsOf(q: Asking, days: readonly number[], at: number): Path[] {
+  const { close } = q, now = q.scaled ? swingsOn(close, at) : 1;
+  return days.filter(day => day < at).map(day => {
+    const by = q.scaled ? now / swingsOn(close, day) : 1, k = Number.isFinite(by) && by > 0 ? by : 1, base = close[day]!, grew = new Float64Array(Math.min(q.days, at - day) + 1), end = q.over?.(day, at) ?? -1; let low = 0, high = 0;
+    for (let i = 0; i < grew.length; i++) { const p = close[day + i]!; grew[i] = p > 0 ? (p / base) ** k : grew[i - 1] ?? 1; if (grew[i]! < grew[low]!) low = i; if (grew[i]! > grew[high]!) high = i; }
+    return { day, grew, low, high, over: end < 0 ? -1 : end - day };
+  });
 }
 
 /** Of the times that are known so many days on, how many stood higher than they had begun, and how many lower. */

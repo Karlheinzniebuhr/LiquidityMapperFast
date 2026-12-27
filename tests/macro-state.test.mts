@@ -26,12 +26,15 @@ test('a first visit finds the heat map of all signals under the price and the Co
   // All that is said about a phone is what is drawn: the rest of its first visit is the same.
   const { on: _, ...rest } = new MacroStore(null, true).state, { on: __, ...all } = MACRO_DEFAULTS; assert.deepEqual(rest, all);
 });
+test('the earlier tops and lows are marked until they are switched off', () => {
+  assert.equal(MACRO_DEFAULTS.times, true); assert.equal(readMacroSettings({ times: false }).times, false); assert.equal(readMacroSettings({ times: 'no' }).times, true);
+});
 test('how tall a strip was pulled is kept by its id, and only where it can be', () => {
   assert.deepEqual(readMacroSettings({ tall: { compass: 0.4, rsiw: 0.02, puell: 2, mvrv: 'x', 'NOT AN ID': 0.3 } }).tall, { compass: 0.4 }); assert.deepEqual(readMacroSettings({ tall: 'x' }).tall, {});
 });
-test('how far ahead what followed runs, how large, and where its lines start, is kept each by itself; what an earlier visit kept has the crossing', () => {
-  const on = (followed: unknown): unknown => readMacroSettings({ followed }).followed; assert.deepEqual(MACRO_DEFAULTS.followed, { months: 12, calm: false, today: false });
-  assert.deepEqual(on({ months: 24, calm: true }), { months: 24, calm: true, today: false }); assert.deepEqual(on({ months: 7, calm: true, today: true }), { months: 12, calm: true, today: true }); assert.deepEqual(on({ months: 6, calm: 'yes', today: 'yes' }), { months: 6, calm: false, today: false }); assert.deepEqual(on({ months: 0, today: true }), { months: 0, calm: false, today: true }, 'only the days so far'); assert.deepEqual(on('x'), MACRO_DEFAULTS.followed);
+test('how far ahead what followed runs, and how large, is kept each by itself', () => {
+  const on = (followed: unknown): unknown => readMacroSettings({ followed }).followed; assert.deepEqual(MACRO_DEFAULTS.followed, { months: 12, calm: false });
+  assert.deepEqual(on({ months: 24, calm: true }), { months: 24, calm: true }); assert.deepEqual(on({ months: 7, calm: true, today: true }), { months: 12, calm: true }, 'what an earlier visit kept beside them goes'); assert.deepEqual(on({ months: 6, calm: 'yes' }), { months: 6, calm: false }); assert.deepEqual(on({ months: 0 }), { months: 0, calm: false }, 'only the days so far'); assert.deepEqual(on('x'), MACRO_DEFAULTS.followed);
 });
 test('a change is kept and told once, after all of it is made; a storage that refuses loses nothing on the page', () => {
   const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } } as unknown as Storage, s = new MacroStore(storage), heard: string[][] = []; const off = s.subscribe((_, changed) => heard.push([...changed]));

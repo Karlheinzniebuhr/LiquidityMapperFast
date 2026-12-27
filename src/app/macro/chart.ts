@@ -83,6 +83,12 @@ export interface ChartGuest {
   readonly ahead: number; readonly edge: number;
   /** Days it needs after today at every zoom, and the pixels that stay free after them; and the lowest and highest price it draws between two moments, for the scale to hold them too (`free`: the highest that stands beside the legend, not under it, and needs no room for it). */
   readonly least?: number; readonly spare?: number; reach?(t0: number, t1: number): { readonly lo: number; readonly hi: number; readonly free?: number } | null;
+  /** How many days after today the last mark of its own lies that the whole history is shown with. Shorter stretches make no room for it. */
+  readonly far?: number;
+  /** Where the pointer rests, on something of its own (px from the left): the upright and its date stand there. */
+  readonly rest?: number | null;
+  /** While a hand leads a place of its own about: the start of the last day it can be led to. At the plot's right end the chart goes along until that day is in sight. */
+  readonly last?: number | null;
   /** A price that is to stay in sight for now, wherever the scale stands: it widens as far as that takes, and comes back after it. `clear`: how far below the plot's top it is to stand (px), where words of it would lie under the legend. */
   holds?(): number | null; readonly clear?: number;
   /** A price of its own with a tag on the axis; and what it adds to the date under the pointer. */
@@ -92,7 +98,7 @@ export interface ChartGuest {
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void;
   /** The pointer goes down, along and up again: whether the first was on something of its own, or a finger's right of today in a strip that it answers. One that went down there stays there. `before`: the place a finger had been held on, or had tapped, and was told of until now. */
-  grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean, before?: { readonly x: number; readonly y: number } | null): boolean; cursor(x: number, y: number): string;
+  grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean, before?: { readonly x: number; readonly y: number } | null, more?: boolean): boolean; cursor(x: number, y: number): string;
 }
 /** A day coins that had lain for years moved: how many, and the years they had lain at the least. */
 export interface Bubble { readonly day: number; readonly coins: number }
@@ -117,7 +123,7 @@ export interface ChartTools {
   /** Whether a finger held down aims just now, with the glass beside it. */ aim?(on: boolean): void;
 }
 /** Where the pointer is: over the plot, a strip, the ladder, the price axis or the dates; null when it is off the chart. */
-export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean }
+export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean; /** With Ctrl, ⌘ or Shift held: one more beside what was chosen before. */ readonly more?: boolean }
 export type Region = 'plot' | 'strip' | 'ladder' | 'axis' | 'foot';
 
 export const AXIS_W = 66, SLIM_W = 34, FOOT_H = 22, LADDER_W = 150;
@@ -126,6 +132,8 @@ const NARROW = 560, STRIPE_W = 16, STRIPE_WORDS = 17;
 const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif';
 /** The shortest and the longest stretch of time on the chart (days). */
 const SPAN_LEAST = 24, SPAN_MOST = 40 * 365;
+/** The room up to a guest's last mark is made where it takes no more than this share of the days shown; and what stays free after it (px). */
+const FAR_MOST = 0.2; export const MARKS_END = 13;
 /** How far over a finger's tip its aim stands (px). */
 const AIM_UP = 56;
 /** How long a mouse rests on a line before its card opens (ms): one that only passes over it opens none. */
@@ -379,7 +387,7 @@ export class MacroChart {
     const span = n * DAY; return { t0: from - span * 0.012, t1: from + span + this.after(span, 0.05) };
   }
   /** The room left after today where `span` is on the screen: a share of it, and more of it for a guest who has something to say there. */
-  after(span: number, share = 0.06): number { const g = this.guest, least = (g?.least ?? 0) * DAY; return Math.max(span * share, Math.min(g?.ahead ?? 0, span / DAY * 0.14) * DAY, least && least + (span + least) * (g?.spare ?? 0) / this.plotW); }
+  after(span: number, share = 0.06): number { const g = this.guest, least = (g?.least ?? 0) * DAY, far = (g?.far ?? 0) * DAY; return Math.max(span * share, Math.min(g?.ahead ?? 0, span / DAY * 0.14) * DAY, least && least + (span + least) * (g?.spare ?? 0) / this.plotW, far && far <= span * FAR_MOST ? far + (span + far) * MARKS_END / this.plotW : 0); }
   /** What stays free at the plot's right end where a guest's days fill the room after today (px): on a phone the words beside the stripe stand there. */
   get endRoom(): number { return this.striped ? STRIPE_WORDS + 3 : 12; }
   /** Show a stretch of time, moving there over `ms` (the span by equal shares, so a year and sixteen are the same journey apart). */
@@ -1070,13 +1078,13 @@ export class MacroChart {
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'ladder') { ctx.strokeStyle = p.muted; ctx.setLineDash([3, 3]); line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5); ctx.setLineDash([]); this.#paintPriceTag(ctx, q.y, p); return; }
     if (q.region === 'strip' && q.x >= pw) return;
-    const under = this.barUnder(q.x), x = Math.round(under?.x ?? q.x) + 0.5;
+    const at = guest?.rest ?? q.x, under = this.barUnder(at), x = Math.round(under?.x ?? at) + 0.5;
     ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9; line(ctx, x, 0, x, this.#h - FOOT_H);
     if (q.region === 'plot') line(ctx, 0, Math.round(q.y) + 0.5, this.#w - this.axisW, Math.round(q.y) + 0.5);
     ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (q.region === 'plot') this.#paintPriceTag(ctx, q.y, p); else if (q.region === 'strip') { if (free) this.#paintLevel(ctx, p, free); else this.#paintHair(ctx, p, q); }
     // On a phone the day itself, as the legend and the gauges there go by it.
-    const text = under && !compactBar() ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(under ? this.days.from + this.day * DAY : v.tOf(q.x, pw)), note = this.#guest?.note ?? ''; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const text = under && !compactBar() ? barWords(under.bars.t[under.i]!, under.bars.grain) : dayWords(under ? this.days.from + this.day * DAY : v.tOf(at, pw)), note = this.#guest?.note ?? ''; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const told = note ? `${text} · ${note}` : text, w = ctx.measureText(told).width + 12, cx = clamp(x, w / 2, pw - w / 2); ctx.fillStyle = p.text; ctx.fillRect(cx - w / 2, this.#h - FOOT_H + 2, w, FOOT_H - 4); ctx.fillStyle = p.bg; ctx.fillText(told, cx, this.#h - FOOT_H / 2 + 0.5); ctx.textAlign = 'left';
     if (this.#aim) this.#paintLoupe(ctx, p, this.#aim);
   }
@@ -1138,7 +1146,7 @@ export class MacroChart {
   #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
   #priced = false;
   #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && !this.#priced) return; this.#priced = at !== null; this.onPrice(at === null ? null : this.view.pOf(at, this.plotH), at ?? 0); }
-  #point(e: PointerEvent): void { const { x, y } = this.#at(e), touch = e.pointerType === 'touch'; this.pointer = { x, y, region: this.regionAt(x, y, touch && !this.tools?.cursor()), touch, alt: e.altKey }; }
+  #point(e: PointerEvent): void { const { x, y } = this.#at(e), touch = e.pointerType === 'touch'; this.pointer = { x, y, region: this.regionAt(x, y, touch && !this.tools?.cursor()), touch, alt: e.altKey, more: e.ctrlKey || e.metaKey || e.shiftKey }; }
 
   #listen(): void {
     const over = this.over, held = new Map<number, { x: number; y: number }>();
@@ -1158,7 +1166,7 @@ export class MacroChart {
       this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
       over.focus({ preventScroll: true });
       if (held.size === 2) {
-        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') this.guest?.drop();
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') { this.guest?.drop(); this.#leads = null; }
         hand = null; unaim(); this.#dragging = true; this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
       // Right of today a strip is as low as a finger is wide, and what a finger does there is point: its edges are taken by what is right on them.
@@ -1200,7 +1208,7 @@ export class MacroChart {
         if (!hand.moved && hand.mode === 'pan' && hand.line && Math.abs(q.y - hand.y) > 1.5 * Math.abs(q.x - hand.x)) hand.mode = 'pull';
         hand.moved = this.#dragging = true; this.#tellPrice(false); this.#line = hand.mode === 'pull' ? hand.line!.id : null; const dx = q.x - was.x, dy = q.y - was.y;
         if (hand.mode === 'tool') { this.tools!.move(q.x, q.y, q.alt, q.touch); this.invalidate(); return; }
-        if (hand.mode === 'guest') { this.guest?.pull(q.x, q.y); this.invalidate(); return; }
+        if (hand.mode === 'guest') { this.guest?.pull(q.x, q.y); this.#leads = q.x - hand.x >= 8 ? { x: q.x, y: q.y } : null; this.#along(); this.invalidate(); return; }
         if (hand.mode === 'pan') {
           // A strip has a scale of its own: a hand in one moves through the time alone, never the prices over it.
           v.pan(dx, 0, pw, ph); const prices = hand.region !== 'strip'; if (prices && !this.auto) { this.#take(); v.pan(0, dy, pw, ph); }
@@ -1228,14 +1236,14 @@ export class MacroChart {
       hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
       this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
       if (h.mode === 'edge') { if (h.moved) this.onTall(h.edge!.id, h.edge!.share, true); else if (!taken) this.onTall(h.edge!.id, null, true); this.#edge = -1; if (q.touch) this.pointer = null; }
-      else if (h.mode === 'guest') { this.guest?.drop(); if (!taken && !h.moved) this.guest?.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
+      else if (h.mode === 'guest') { this.guest?.drop(); this.#leads = null; if (!taken && !h.moved) this.guest?.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
       else if (h.mode === 'aim') { if (!taken && aim && this.tools?.click(aim.x, aim.y, false, true)) drew = performance.now(); this.tools?.leave(); this.pointer = null; }
       else if (h.mode === 'pull' && h.moved) this.onPull(h.line!.id, pulledTo(v, q.y, this.plotH, { from: h.from, by: h.by!, home: h.line!.home }), true);
       else if (taken) { if (h.mode === 'tool') this.tools?.cancel(); }
       else if (h.mode === 'read') kept = { x: q.x, y: q.y };
       else if (h.mode === 'tool' && h.moved) this.tools?.up();
       else if (h.mode === 'band' && h.moved) this.onBand(Math.min(h.from, p), Math.max(h.from, p), true);
-      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = this.#drawable(q) && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine) drew = performance.now(); else if (this.tools?.cursor() || !this.#guest?.click(q.x, q.y, q.touch, before)) { const again = q.touch && before && Math.hypot(before.x - q.x, before.y - q.y) < 28 ? before : null; this.onClick(q.x, q.y, q.region, again); if (q.touch && h.mode === 'pan' && !again) kept = { x: q.x, y: q.y }; } }
+      else if (!h.moved) { if (h.mode === 'tool') this.tools?.up(); const mine = this.#drawable(q) && this.tools?.click(q.x, q.y, q.alt, q.touch); if (mine || (!this.tools?.cursor() && this.#guest?.click(q.x, q.y, q.touch, before, q.more))) drew = performance.now(); else { const again = q.touch && before && Math.hypot(before.x - q.x, before.y - q.y) < 28 ? before : null; this.onClick(q.x, q.y, q.region, again); if (q.touch && h.mode === 'pan' && !again) kept = { x: q.x, y: q.y }; } }
       else if (h.mode === 'pan' && Math.abs(speed.v) > 0.25 && performance.now() - speed.at < 60 && !reducedMotion()) this.#fling(speed.v);
       // What a finger was told of a price stays until the next touch, wherever that is.
       if (q.touch && h.mode === 'band') {
@@ -1267,6 +1275,22 @@ export class MacroChart {
     const q = this.pointer; if (!q) return;
     const own = this.tools?.cursor() ? '' : this.#guest?.cursor(q.x, q.y) ?? '', c = this.#edge >= 0 ? 'row-resize' : own ? own : q.region === 'axis' ? (this.tagAt(q.y) ? 'grab' : 'ns-resize') : q.region === 'foot' ? 'ew-resize' : q.region === 'ladder' ? 'row-resize' : (this.#drawable(q) && this.tools?.cursor()) || (q.region === 'plot' && this.#line ? (this.#line.endsWith(GHOST) ? 'pointer' : 'grab') : '') || 'default';
     if (this.over.style.cursor !== c) this.over.style.cursor = c;
+  }
+  /** Where the hand is that leads a place of the guest's to the right, while it does. */
+  #leads: { readonly x: number; readonly y: number } | null = null;
+  /** Led to the plot's right end, the chart goes along under the hand, faster the further out that is, and comes to rest with the last day a place can be led to in sight. Where the days there are would leave the plot, it takes in more days instead. */
+  #along(): void {
+    if (this.#move || !this.#pace()) return; const id = ++this.#moving; let last = performance.now();
+    this.#move = { id, until: now => {
+      const pace = this.#pace(), q = this.#leads; if (!pace || !q) return false; const v = this.view, step = pace * clamp(now - last, 0, 40) * (v.t1 - v.t0) / this.plotW, to = v.t0 + step; last = now;
+      v.t0 = to; v.t1 += step; this.#hold(); v.t1 += to - v.t0; this.guest?.pull(q.x, q.y); this.onView(); return true;
+    } };
+    this.invalidate();
+  }
+  /** How fast it goes along just now (px a millisecond); 0 where the hand is not at the end, or that day is in sight. */
+  #pace(): number {
+    const q = this.#leads, last = this.#guest?.last ?? null, pw = this.plotW; if (!q || last === null) return 0;
+    const out = clamp((q.x - pw + 10) / 45, 0, 1), left = this.view.xOf(last + DAY / 2, pw) - (pw - this.endRoom - 4); return out > 0 && left > 0.5 ? Math.min(0.015 + 0.35 * out * out, 0.02 + left / 600) : 0;
   }
   /** Let go while moving: the chart runs on and comes to rest. */
   #fling(v0: number): void {

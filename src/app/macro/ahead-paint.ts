@@ -80,6 +80,8 @@ export interface Level {
   readonly ring?: number;
   /** The column beside a strip that has rows is free at the line's height: the counts stand there, beside the figure. */
   readonly beside?: boolean;
+  /** What the strip draws over the line once it is there. */
+  after?(ctx: CanvasRenderingContext2D): void;
 }
 /** What the chart has counted for it: the days on either side in all, the side that is shaded, and from where to where on the screen the stretch pointed at has run so far. */
 export interface Counted { readonly above: number; readonly below: number; readonly side: Side; readonly ran: readonly [number, number] | null }
@@ -104,7 +106,7 @@ export function paintLevel(ctx: CanvasRenderingContext2D, p: Palette, l: Level, 
   ctx.globalAlpha = 0.9; ctx.strokeStyle = p.muted; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); line(ctx, 0, y, pane.axisX, y); ctx.setLineDash([]); ctx.globalAlpha = 1;
   ctx.textAlign = aside ? 'left' : 'right'; ctx.textBaseline = 'middle'; for (const q of counts) { ctx.font = q.own ? SMALL_BOLD : SMALL; words(ctx, q.text, end, q.at, q.own ? p.text : p.muted, p.panel); }
   if (l.ring !== undefined && l.ring <= pane.plotW) paintReadingRing(ctx, p, l.ring, l.y, l.ink ?? p.text);
-  ctx.restore(); paintFigure(ctx, p, l.say(l.v), l.y, pane);
+  l.after?.(ctx); ctx.restore(); paintFigure(ctx, p, l.say(l.v), l.y, pane);
 }
 /** The figure of a height, on the scale beside it. On a phone's narrow axis it is wider than that, and reaches over the plot's end. */
 export function paintFigure(ctx: CanvasRenderingContext2D, p: Palette, text: string, y: number, pane: { readonly top: number; readonly h: number; readonly axisX: number; readonly w: number }): void {

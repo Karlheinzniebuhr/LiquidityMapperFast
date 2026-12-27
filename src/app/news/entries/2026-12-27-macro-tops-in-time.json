@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-27-macro-tops-in-time",
+ "date": "2026-12-27",
+ "kind": "new",
+ "text": {
+  "en": "Macro: rings on the All signals line now mark Bitcoin’s earlier price tops and lows. To the right of today, a band shows when a top would come if it took as long after the low as in 2013, 2017, 2021 or 2025. Point at a ring for its date.",
+  "de": "Macro: Ringe auf der Linie „Alle Signale“ markieren jetzt frühere Preishochs und -tiefs von Bitcoin. Rechts von heute zeigt ein Band, wann ein Hoch käme, wenn es nach dem Tief so lange dauern würde wie 2013, 2017, 2021 oder 2025. Zeige auf einen Ring, um sein Datum zu sehen.",
+  "es": "Macro: los anillos en la línea «Todas las señales» marcan ahora los máximos y mínimos anteriores del precio de Bitcoin. A la derecha de hoy, una banda muestra cuándo llegaría un máximo si tardara lo mismo tras el mínimo que en 2013, 2017, 2021 o 2025. Señala un anillo para ver su fecha.",
+  "fr": "Macro : des anneaux sur la ligne « Tous les signaux » marquent désormais les sommets et creux précédents du prix de Bitcoin. À droite d’aujourd’hui, une bande indique quand un sommet arriverait si le délai après le creux était le même qu’en 2013, 2017, 2021 ou 2025. Pointez un anneau pour voir sa date.",
+  "it": "Macro: gli anelli sulla linea «Tutti i segnali» ora segnano i precedenti massimi e minimi del prezzo di Bitcoin. A destra di oggi, una banda mostra quando arriverebbe un massimo se dal minimo ci volesse tanto tempo quanto nel 2013, 2017, 2021 o 2025. Punta un anello per vederne la data.",
+  "ja": "マクロ：総合シグナルの線上に、ビットコインの過去の価格の天井と底を示すリングが付きました。今日より右側には、底から2013年・2017年・2021年・2025年と同じ日数かかった場合に天井がいつになるかを帯で示します。リングにカーソルを合わせると日付が表示されます。",
+  "ko": "매크로: 이제 전체 신호 선 위의 고리가 비트코인의 이전 가격 고점과 저점을 표시합니다. 오늘보다 오른쪽에는 저점 이후 2013년, 2017년, 2021년 또는 2025년만큼 걸린다면 고점이 어느 날이 되는지 띠로 보여 줍니다. 고리를 가리키면 날짜를 확인할 수 있습니다.",
+  "pt": "Macro: anéis na linha “Todos os sinais” agora marcam topos e fundos anteriores do preço do Bitcoin. À direita de hoje, uma faixa mostra quando um topo viria se demorasse tanto após o fundo quanto em 2013, 2017, 2021 ou 2025. Aponte para um anel para ver a data.",
+  "ru": "Макро: кольца на линии «Все сигналы» теперь отмечают прошлые максимумы и минимумы цены биткоина. Правее сегодняшнего дня полоса показывает, когда наступил бы максимум, если бы от минимума прошло столько же, как в 2013, 2017, 2021 или 2025 году. Наведите на кольцо, чтобы увидеть дату.",
+  "tr": "Macro: “Tüm sinyaller” çizgisindeki halkalar artık Bitcoin’in önceki fiyat zirvelerini ve diplerini işaretliyor. Bugünün sağındaki bant, dipten sonra 2013, 2017, 2021 veya 2025’teki kadar sürseydi bir zirvenin ne zaman geleceğini gösteriyor. Tarihi görmek için bir halkanın üzerine gelin.",
+  "uk": "Макро: кільця на лінії «Усі сигнали» тепер позначають попередні максимуми й мінімуми ціни біткоїна. Праворуч від сьогодні смуга показує, коли настав би максимум, якби після мінімуму минуло стільки ж, скільки у 2013, 2017, 2021 чи 2025 році. Наведіть на кільце, щоб побачити дату.",
+  "zh": "宏观：综合信号线上的圆环现已标出比特币此前的价格顶部和底部。在今天右侧，一道色带显示如果底部之后用时与 2013 年、2017 年、2021 年或 2025 年相同，顶部会落在什么时候。把光标移到圆环上即可查看日期。"
+ }
+}

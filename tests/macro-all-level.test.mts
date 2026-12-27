@@ -25,9 +25,9 @@ function sheet(): { readonly ctx: CanvasRenderingContext2D; readonly drawn: Draw
 const N = 1000, FROM = Date.UTC(2020, 0, 1), flat = (v: number): Float64Array => new Float64Array(N).fill(v), days: Days = { from: FROM, n: N, o: flat(1), h: flat(1), l: flat(1), c: flat(1), v: flat(1) };
 /** 1000 days and 250 to come on 1000 pixels, in a strip so low that it shows the reading alone. */
 const room: StripRoom = { top: 400, h: 78, plotW: 1000, axisX: 1000, w: 1060, view: new MacroView({ t0: FROM, t1: FROM + 1250 * DAY, p0: 1, p1: 2 }), days, p: PALETTES.nightfall, narrow: false };
-function stand(read: number, handed: boolean) {
+function stand(read: number, handed: boolean, more: object = {}) {
   const way = { days: 200, hold: 0, read: (d: number) => 0.4 + (read - 0.4) * d / 200, place: () => 0.5 }, past = Float64Array.from({ length: N }, (_, i) => i < 100 ? 0.1 : i < 150 ? 0.9 : 0.4), to = { at: FROM + 1200 * DAY, price: 2, by: TOGETHER };
-  const page = { day: N - 1, votes: { read: past, low: past, high: past }, ahead: { rows: { way, to }, handed, supposed: to, all: { read, votes: [read, read, read, read] } }, allOn: () => ({ day: N - 1, read: 0.4, place: 0.5, votes: [0.4, 0.4, 0.4, 0.4], ends: { low: 0.05, high: 0.95 } }), placeOf: () => null, wear() { /* nothing worn */ }, chart: { invalidateOver() { /* - */ } } };
+  const page = { ready: () => true, day: N - 1, votes: { read: past, low: past, high: past }, ahead: { rows: { way, to }, handed, supposed: to, all: { read, votes: [read, read, read, read] } }, allOn: () => ({ day: N - 1, read: 0.4, place: 0.5, votes: [0.4, 0.4, 0.4, 0.4], ends: { low: 0.05, high: 0.95 } }), placeOf: () => null, wear() { /* nothing worn */ }, chart: { invalidateOver() { /* - */ } }, ...more };
   const strip = new AllStrip(page as never), at = (d: number): number => room.view.xOf(FROM + d * DAY, 1000), q: Pointer = { x: at(1199.5), y: 420, region: 'strip', touch: false, alt: false }; return { strip, q, at };
 }
 
@@ -40,6 +40,11 @@ for (const [read, says] of [[0.17, '17'], [0.95, '95'], [1, '100']] as const) te
 });
 test('a place that is only kept shows its number, and no line lies over the chart', () => {
   const { strip, q } = stand(0.17, false), { ctx, drawn } = sheet(); strip.follow(ctx, room, null); assert.ok(drawn.words.some(w => w.text === '17' && w.x > 900)); assert.ok(!drawn.lines.some(s => s.dashed && s.x0 === 0 && s.x1 > 900)); assert.equal(strip.level(room, q), null);
+});
+test('the strip’s head says what the rings on its line are, as long as one is in view and there is room', () => {
+  const h = flat(1), l = flat(1); h[50] = 3; h[600] = 4; l[200] = 0.5; const own = { ...days, h, l }, { strip } = stand(0.4, false, { days: own, maps: true, settings: { state: { times: true } }, ahead: { rows: null, handed: false, supposed: null } });
+  const head = (r: Partial<StripRoom>): boolean => { const s = sheet(); strip.follow(s.ctx, { ...room, days: own, ...r }, null); return s.drawn.words.some(w => w.text === 'price tops and lows'); };
+  assert.equal(head({}), true); assert.equal(head({ plotW: 640, axisX: 640, w: 700 }), false); assert.equal(head({ narrow: true }), false); assert.equal(head({ view: new MacroView({ t0: FROM + 800 * DAY, t1: FROM + 1250 * DAY, p0: 1, p1: 2 }) }), false, 'the only one, on day 200, is out of sight');
 });
 test('on the days there are the line is the pointer’s own, as before', () => {
   const { strip, q, at } = stand(0.17, false), { ctx } = sheet(); strip.follow(ctx, room, null); const l = strip.level(room, { ...q, x: at(500), y: 440 })!; assert.equal(l.ring, undefined); assert.equal(l.y, 440); assert.ok(l.v > 0 && l.v < 1);

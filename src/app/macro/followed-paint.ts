@@ -26,14 +26,16 @@ function lineOf(l: Lay, { grew }: Path, to = Infinity, since = 0): Path2D | null
   // Between two days its end moves evenly, so that a line being drawn does not go by jerks.
   const k = Math.floor(b), part = b - k; path.lineTo(xOf(l, b), yOf(l, part ? grew[k]! * (grew[k + 1]! / grew[k]!) ** part : grew[k]!)); return path;
 }
+/** How much is left of the lines that stand back, and of their names. */
+const DIM = 0.28, DIM_NAME = 0.45;
 /** How strongly one of `n` lines is drawn, the oldest (0) faintest. */
 export const strength = (i: number, n: number): number => n < 2 ? 1 : 0.5 + 0.5 * i / (n - 1);
 
-/** All of them, the oldest first and faintest; `to`: how far they are drawn already, in days; `seen`: up to which day this time's candles stand among them while it has days to go, and the lines make way for those. */
-export function paintPaths(ctx: CanvasRenderingContext2D, l: Lay, paths: readonly Path[], color: string, to: number, seen: number): void {
-  const { p } = l.r; ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
-  for (const [since, until, wide, rim, how] of [[0, Math.min(seen, to), 1.1, 2.2, 0.6], [seen, to, 1.5, 3.6, 1]] as const) if (until > since) paths.forEach((path, i) => {
-    const on = lineOf(l, path, until, since); if (!on) return; ctx.globalAlpha = 0.75 * how; ctx.strokeStyle = p.bg; ctx.lineWidth = rim; ctx.stroke(on); ctx.globalAlpha = strength(i, paths.length) * how; ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.stroke(on);
+/** All of them, the oldest first and faintest; `to`: how far they are drawn already, in days; `seen`: up to which day this time's candles stand among them while it has days to go, and the lines make way for those; `marks`: the days of those a hand has brought out (null: none), before which the others step back. */
+export function paintPaths(ctx: CanvasRenderingContext2D, l: Lay, paths: readonly Path[], color: string, to: number, seen: number, marks: ReadonlySet<number> | null = null): void {
+  const { p } = l.r, order = paths.map((path, i) => ({ path, i, on: !!marks?.has(path.day) })).sort((a, b) => Number(a.on) - Number(b.on)); ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [since, until, wide, rim, how] of [[0, Math.min(seen, to), 1.1, 2.2, 0.6], [seen, to, 1.5, 3.6, 1]] as const) if (until > since) order.forEach(({ path, i, on: out }) => {
+    const on = lineOf(l, path, until, since), back = marks !== null && !out; if (!on) return; ctx.globalAlpha = (back ? 0.3 : 0.75) * how; ctx.strokeStyle = p.bg; ctx.lineWidth = out ? rim + 2 : rim; ctx.stroke(on); ctx.globalAlpha = (out ? 1 : strength(i, paths.length) * (back ? DIM : 1)) * how; ctx.strokeStyle = color; ctx.lineWidth = out ? wide + 1 : wide; ctx.stroke(on);
   });
   ctx.restore();
 }
@@ -79,7 +81,9 @@ export function spread(ys: readonly number[], gap: number, lo: number, hi: numbe
 }
 
 /** A line's figure on a day: whose it is, and how far it had gone by then. */
-export interface Figure { readonly name: string; readonly day: number; readonly grew: number; readonly lit?: boolean; readonly faint?: number }
+export interface Figure { readonly name: string; readonly day: number; readonly grew: number; readonly lit?: boolean; readonly faint?: number; /** The day of the time it is of, for a press on it; brought out by hand (1), or standing back for those that are (-1). */ readonly of?: number; readonly out?: 1 | 0 | -1 }
+/** Where the figures of a time stand (px): a press on them means its line. */
+export interface Tag { readonly of: number; readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number }
 /** How the figures are drawn: the lines' colour, the two inks of a rise and a fall, how clearly, and how far down they begin (under the legend, where that reaches over them). */
 export interface Hand { readonly color: string; readonly up: string; readonly down: string; readonly shown: number; readonly top: number; /** On a phone the name stands over the figure: it has the height for that, and the lines get the width. */ readonly tall?: boolean }
 interface Row { readonly q: Figure; readonly x: number; readonly y: number; readonly said: string; readonly ink: string; readonly a: number; readonly wide: number; readonly off: boolean }
@@ -92,33 +96,33 @@ export function endsWide(names: readonly string[], tall = false): number {
   const name = Math.max(0, ...names.map(q => ruler!.measureText(q).width)), said = ruler.measureText('+888 %').width; return Math.ceil(tall ? Math.max(name, said + 8) : name + 5 + said) + 11 + 8;
 }
 function rowOf(ctx: CanvasRenderingContext2D, l: Lay, q: Figure, o: Hand): Row {
-  ctx.font = BOLD; const a = ctx.measureText(q.name).width + 5, said = grewText(q.grew), y = yOf(l, q.grew), off = y < 0; ctx.font = q.lit ? BOLD : FONT;
+  ctx.font = BOLD; const a = ctx.measureText(q.name).width + 5, said = grewText(q.grew), y = yOf(l, q.grew), off = y < 0; ctx.font = q.lit || q.out === 1 ? BOLD : FONT;
   const own = ctx.measureText(said).width + (off ? 12 : 0); return { q, x: xOf(l, q.day), y, said, ink: q.grew >= 1 ? o.up : o.down, a, off, wide: o.tall ? Math.max(a - 5, own) : a + own };
 }
-/** As many of them as stand between `top` and the plot's foot: before all the one pointed at and this time, then the highest and the lowest, then the newest. */
+/** As many of them as stand between `top` and the plot's foot: before all the one pointed at, those brought out and this time, then the highest and the lowest, then the newest. */
 function fitting(rows: readonly Row[], top: number, h: number, high = ROW): Row[] {
   const n = Math.max(0, Math.floor((h - 2 - high / 2 - top) / high + 1)); if (rows.length <= n) return [...rows]; const lines = [...rows].sort((a, b) => a.y - b.y);
-  const rank = (q: Row): number => q.q.lit ? 0 : q.q.faint === undefined ? 1 : q === lines[0] || q === lines.at(-1) ? 2 : 3, kept = new Set(rows.map((q, i) => ({ q, i })).sort((a, b) => rank(a.q) - rank(b.q) || b.i - a.i).slice(0, n).map(k => k.q)); return rows.filter(q => kept.has(q));
+  const rank = (q: Row): number => q.q.lit ? 0 : q.q.faint === undefined || q.q.out === 1 ? 1 : q.q.out === -1 ? 4 : q === lines[0] || q === lines.at(-1) ? 2 : 3, kept = new Set(rows.map((q, i) => ({ q, i })).sort((a, b) => rank(a.q) - rank(b.q) || b.i - a.i).slice(0, n).map(k => k.q)); return rows.filter(q => kept.has(q));
 }
 /** One of them from `x` on, at `y`. Little is left of what lies under it; a stroke leads to its line where it stands away from that, a long one dotted (whole, it would read as a price that stood still), and one whose line has left at the top has an arrow there. */
 function put(ctx: CanvasRenderingContext2D, l: Lay, { q, said, ink, a, wide, off, ...at }: Row, x: number, y: number, o: Hand): void {
-  const { p, h } = l.r, edge = at.x < x ? x - 3 : x + wide + 3, high = o.tall ? PAIR : ROW, half = o.tall ? 6 : 0, shown = q.lit ? 1 : o.shown; ctx.globalAlpha = 0.86 * shown; ctx.fillStyle = p.bg; ctx.fillRect(x - 4, y - high / 2, wide + 8, high);
+  const { p, h } = l.r, edge = at.x < x ? x - 3 : x + wide + 3, high = o.tall ? PAIR : ROW, half = o.tall ? 6 : 0, shown = q.lit ? 1 : o.shown * (q.out === -1 ? DIM_NAME : 1); ctx.globalAlpha = 0.86 * shown; ctx.fillStyle = p.bg; ctx.fillRect(x - 4, y - high / 2, wide + 8, high);
   if (!off && Math.abs(edge - at.x) > 3) { ctx.globalAlpha = 0.7 * shown * (q.faint ?? 1); ctx.strokeStyle = q.faint === undefined ? p.text : o.color; ctx.lineWidth = 1; ctx.setLineDash(Math.abs(edge - at.x) > 30 ? [1, 4] : []); ctx.beginPath(); ctx.moveTo(at.x + Math.sign(edge - at.x), clamp(at.y, 1, h - 1)); ctx.lineTo(edge, y); ctx.stroke(); ctx.setLineDash([]); }
-  ctx.globalAlpha = shown; ctx.font = BOLD; ctx.fillStyle = p.text; ctx.fillText(q.name, x, y - half); ctx.font = q.lit ? BOLD : FONT; ctx.fillStyle = ink; const from = x + (o.tall ? 0 : a); ctx.fillText(said, from, y + half); if (off) { const past = from + ctx.measureText(said).width + 3; ctx.font = BOLD; ctx.fillStyle = p.text; ctx.fillText('↑', past, y + half); }
+  ctx.globalAlpha = shown; ctx.font = BOLD; ctx.fillStyle = p.text; ctx.fillText(q.name, x, y - half); ctx.font = q.lit || q.out === 1 ? BOLD : FONT; ctx.fillStyle = ink; const from = x + (o.tall ? 0 : a); ctx.fillText(said, from, y + half); if (off) { const past = from + ctx.measureText(said).width + 3; ctx.font = BOLD; ctx.fillStyle = p.text; ctx.fillText('↑', past, y + half); }
 }
 /**
  * At each line's right end its year and how far it had gone there: the picture's legend. The figures of the lines that run to the end, or on past the
- * plot's edge, stand in one column; a time that is not that old yet ends earlier and has its own beside its end.
+ * plot's edge, stand in one column; a time that is not that old yet ends earlier and has its own beside its end. Gives back where they stand.
  */
-export function paintEnds(ctx: CanvasRenderingContext2D, l: Lay, figures: readonly Figure[], o: Hand): void {
-  const { w, h } = l.r; if (!figures.length || o.shown <= 0) return; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  const high = o.tall ? PAIR : ROW, foot = h - 2 - high / 2, rows = figures.map(q => rowOf(ctx, l, q, o)), end = Math.max(...rows.map(q => q.x)), top = o.top + high / 2 + 2, all = rows.filter(q => q.x > end - Math.max(60, q.wide)), column = fitting(all, top, h, high), wide = Math.max(0, ...column.map(q => q.wide)), far = Math.min(w - wide - 5, end + 11), at = spread(column.map(q => q.y), high, top, foot);
-  const taken = column.map((q, k) => { put(ctx, l, q, far, at[k]!, o); return { x0: far - 4, x1: far + q.wide + 4, y: at[k]! }; });
+export function paintEnds(ctx: CanvasRenderingContext2D, l: Lay, figures: readonly Figure[], o: Hand): Tag[] {
+  const { w, h } = l.r, tags: Tag[] = []; if (!figures.length || o.shown <= 0) return tags; ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const high = o.tall ? PAIR : ROW, foot = h - 2 - high / 2, rows = figures.map(q => rowOf(ctx, l, q, o)), end = Math.max(...rows.map(q => q.x)), top = o.top + high / 2 + 2, all = rows.filter(q => q.x > end - Math.max(60, q.wide)), column = fitting(all, top, h, high), wide = Math.max(0, ...column.map(q => q.wide)), far = Math.min(w - wide - 5, end + 11), tag = ({ q, wide: by }: Row, x: number, y: number): void => { if (q.of !== undefined) tags.push({ of: q.of, x0: x - 4, x1: x + by + 4, y0: y - high / 2, y1: y + high / 2 }); }, at = spread(column.map(q => q.y), high, top, foot);
+  const taken = column.map((q, k) => { put(ctx, l, q, far, at[k]!, o); tag(q, far, at[k]!); return { x0: far - 4, x1: far + q.wide + 4, y: at[k]! }; });
   for (const q of rows) {
     if (all.includes(q)) continue; const x = q.x + BESIDE, free = (y: number): boolean => y > high / 2 + 2 && y < foot && !taken.some(b => b.x0 < x + q.wide + 4 && b.x1 > x - 4 && Math.abs(b.y - y) < high), y = [-9, 9, -23, 23, -37, 37].map(k => q.y + k).find(free) ?? clamp(q.y - 9, high / 2 + 2, foot);
-    put(ctx, l, q, x, y, o); taken.push({ x0: x - 4, x1: x + q.wide + 4, y });
+    put(ctx, l, q, x, y, o); tag(q, x, y); taken.push({ x0: x - 4, x1: x + q.wide + 4, y });
   }
-  ctx.restore();
+  ctx.restore(); return tags;
 }
 /** The figures of one day, beside the pointer's line on the left (`side` -1) or the right, each as near its own line as the others let it. */
 export function paintDay(ctx: CanvasRenderingContext2D, l: Lay, figures: readonly Figure[], side: 1 | -1, o: Hand): void {
@@ -127,7 +131,7 @@ export function paintDay(ctx: CanvasRenderingContext2D, l: Lay, figures: readonl
 }
 
 /** Another time it went the same way: its day, the price its foot stands at, and the name its line has at the right end; null where no line stands for it. */
-export interface Pin { readonly day: number; readonly price: number; readonly name: string | null }
+export interface Pin { readonly day: number; readonly price: number; readonly name: string | null; /** Left out by hand: its head is hollow. */ readonly off?: boolean; /** Its line stands back for those brought out. */ readonly back?: boolean }
 /** Where a pin came to stand: its head, its foot, and the box of its name (px). */
 export interface Spot { readonly day: number; readonly x: number; readonly y: number; readonly foot: number; readonly box: { readonly x0: number; readonly x1: number; readonly y0: number; readonly y1: number } | null }
 /** From a pin's foot to its head, the head's size, and how far the middle of its name stands from it (px). */
@@ -155,10 +159,14 @@ export function paintPins(ctx: CanvasRenderingContext2D, r: GuestRoom, pins: rea
   const out = at.map((q, i): Spot => { const y = q.foot + way * STEM, x0 = names[i]!, mid = y + way * OVER; return { day: q.day, x: q.x, y, foot: q.foot, box: x0 === null ? null : { x0: x0 - 3, x1: x0 + q.wide + 3, y0: mid - 7, y1: mid + 7 } }; });
   // The one pointed at last, over its neighbours.
   for (const i of at.map((_, k) => k).sort((a, b) => Number(at[a]!.day === lit) - Number(at[b]!.day === lit))) {
-    const q = at[i]!, { x, y, foot, box } = out[i]!, on = q.day === lit, seen = on || q.name !== null ? 1 : 0.5; ctx.globalAlpha = 0.85 * seen; ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, foot); ctx.lineTo(x, y); ctx.stroke(); ctx.globalAlpha = seen; ctx.strokeStyle = color; ctx.lineWidth = on ? 2 : 1.4; ctx.stroke(); dot(ctx, x, y, on ? HEAD + 1.6 : HEAD, color, p.bg, 1.2);
-    if (box) { ctx.globalAlpha = 0.82; ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(q.name!, box.x0 + 3, (box.y0 + box.y1) / 2); }
+    const q = at[i]!, { x, y, foot, box } = out[i]!, on = q.day === lit, seen = on || (q.name !== null && !q.back) ? 1 : 0.5; ctx.globalAlpha = 0.85 * seen; ctx.strokeStyle = p.bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, foot); ctx.lineTo(x, y); ctx.stroke(); ctx.globalAlpha = seen; ctx.strokeStyle = color; ctx.lineWidth = on ? 2 : 1.4; ctx.stroke(); if (q.off) dot(ctx, x, y, on ? HEAD + 1.4 : HEAD, p.bg, color, 1.5); else dot(ctx, x, y, on ? HEAD + 1.6 : HEAD, color, p.bg, 1.2);
+    if (box) { ctx.globalAlpha = 0.82; ctx.fillStyle = p.bg; ctx.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); ctx.globalAlpha = q.back && !on ? DIM_NAME : 1; ctx.fillStyle = p.text; ctx.fillText(q.name!, box.x0 + 3, (box.y0 + box.y1) / 2); }
   }
   ctx.restore(); return out;
+}
+/** Before a press: the ring where the lines would start, and a dot at each earlier time they would show. */
+export function paintHint(ctx: CanvasRenderingContext2D, { p, view: v, days, w, h }: GuestRoom, at: { readonly day: number; readonly price: number }, others: readonly { readonly day: number; readonly price: number }[], color: string): void {
+  const x = (day: number): number => v.xOf(days.from + (day + 0.5) * DAY, w); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); for (const q of others) dot(ctx, x(q.day), v.yOf(q.price, h), 3.2, color, p.bg, 1.3); dot(ctx, x(at.day), v.yOf(at.price, h), 4.6, p.bg, color, 2.4); ctx.restore();
 }
 /** The same times on the level they crossed in a strip: a dot each. */
 export function paintCrossed(ctx: CanvasRenderingContext2D, at: readonly { readonly x: number; readonly day: number; readonly on: boolean }[], y: number, color: string, rim: string, lit: number): void {

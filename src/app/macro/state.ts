@@ -53,8 +53,8 @@ export interface MacroSettings {
   compass: { on: boolean; line: boolean; rails: boolean; stripes: boolean };
   /** Horizon, a member's too: the range of the two years ahead, right of today. */
   horizon: { on: boolean };
-  /** The lines of what followed the earlier times (followed.ts): how many months ahead they run, and whether each is brought to how much the price moves now, and whether they go on from today's price instead of that of the day it crossed. */
-  followed: { months: FollowedMonths; calm: boolean; today: boolean };
+  /** The lines of what followed the earlier times (followed.ts): how many months ahead they run, and whether each is brought to how much the price moves now. */
+  followed: { months: FollowedMonths; calm: boolean };
   /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
   catches: Catches;
   ruler: DrawRuler;
@@ -64,6 +64,8 @@ export interface MacroSettings {
   tall: Record<string, number>;
   /** Whether the price is a line in the colours of all signals instead of candles, while their strip is drawn. */
   dyed: boolean;
+  /** Whether the line of all signals has marks in time: the earlier tops and lows, and the days as long after the last ones (cycle-marks.ts). */
+  times: boolean;
   /** How the gauges look: their type, the colour of their light, their face, and how far back the faint mark stands (the Design Studio's Macro part). */
   gauge: GaugeLook;
   /** Whether the rail of drawing tools is out (not on a phone, where it covers the chart: there it is asked for each time). */
@@ -75,7 +77,7 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized', 'together'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false, today: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, gauge: { ...GAUGE_LOOK }, tray: true,
+  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true,
 };
 
 /** What a first visit on a phone finds otherwise: the heat map's 33 rows would take half of its chart. */
@@ -109,9 +111,9 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,
     fold: oneOf(s.fold, ['', ...FOLDS] as const, d.fold),
     turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke), stay: flag(s.stay, d.stay),
-    compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) }, horizon: { on: flag(h.on, d.horizon.on) }, followed: { months: FOLLOWED_MONTHS.find(m => m === f.months) ?? d.followed.months, calm: flag(f.calm, d.followed.calm), today: flag(f.today, d.followed.today) },
+    compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) }, horizon: { on: flag(h.on, d.horizon.on) }, followed: { months: FOLLOWED_MONTHS.find(m => m === f.months) ?? d.followed.months, calm: flag(f.calm, d.followed.calm) },
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
-    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, dyed: flag(s.dyed, d.dyed), gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
+    ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, dyed: flag(s.dyed, d.dyed), times: flag(s.times, d.times), gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
   };
 }
 

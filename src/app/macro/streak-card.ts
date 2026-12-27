@@ -1,5 +1,5 @@
 import { HoverCard } from '../hovercard.ts';
-import { t } from '../i18n.ts';
+import { t, tn } from '../i18n.ts';
 import type { InfoLine } from '../infobox.ts';
 import { DAY, type Days } from './candles.ts';
 import type { ChartMark } from './chart.ts';
@@ -40,9 +40,9 @@ export function streakSays(q: Asked, press: Press = null): InfoLine[] {
   else if (now && !lengths.length) out.push({ text: low ? t('First time below this level.') : t('First time above this level.'), color: 'muted' });
   out.push(...pressSays(press, q.touch)); return out;
 }
-/** What a press on it would do: show what followed the earlier times, or put that away again; null where it does neither. */
-export type Press = 'see' | 'hide' | null;
-export const pressSays = (press: Press, touch: boolean): InfoLine[] => press === null ? [] : [{ text: press === 'see' ? touch ? t('Tap again to see what followed earlier times') : t('Press to see what followed earlier times') : touch ? t('Tap again to hide what followed') : t('Press to hide what followed'), rule: true }];
+/** What a press on it would do: show what followed earlier times (of which kind, how many there are, and the day it starts from), or put that away again; null where it does neither. */
+export type Press = { readonly what: string; readonly n: number; readonly day: string } | 'see' | 'hide' | null;
+export const pressSays = (press: Press, touch: boolean): InfoLine[] => press === null ? [] : typeof press === 'object' ? [{ text: `${press.what} · ${tn(press.n, '{n} earlier time', '{n} earlier times')}`, rule: true, wrap: true }, { text: touch ? t('Tap again to start the lines on {day}', { day: press.day }) : t('Press to start the lines on {day}', { day: press.day }) }] : [{ text: press === 'see' ? touch ? t('Tap again to see what followed earlier times') : t('Press to see what followed earlier times') : touch ? t('Tap again to hide what followed') : t('Press to hide what followed'), rule: true }];
 
 /** What a mark of the chart's own stands for; `day`: its day, in words, and `born`: when its line's rule was published. */
 export function markSays(q: ChartMark, day: string, born: string): InfoLine[] {

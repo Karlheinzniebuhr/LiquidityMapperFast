@@ -333,23 +333,23 @@ const compass: Scene = {
 /** The line it is shown on: most of its crossings lie years apart. */
 const LINE = 'sma200w';
 /**
- * What followed the last times the price crossed a line: the hand rests on it, as a visitor's would, and presses; then the days this time has behind it
- * alone, and what came after as many days, from today's price on.
+ * What followed the last times the price crossed a line: the hand rests on it on the day it last did, as a visitor's would, and presses; then the days this
+ * time has behind it alone, and the same for the day it is now.
  */
 const followed: Scene = {
-  id: 'followed', ms: 30_000, can: page => page.coin === 'BTC', set: { on: [LINE], holders: 'off', ladder: false, horizon: { on: false }, followed: { months: 12, calm: false, today: false } },
+  id: 'followed', ms: 30_000, can: page => page.coin === 'BTC', set: { on: [LINE], holders: 'off', ladder: false, horizon: { on: false }, followed: { months: 12, calm: false } },
   captions: () => [
-    { id: 'followed', title: t('Press a line'), body: t('Point at a line to see how long the price has been past it. Press to show what followed each earlier crossing, drawn from this crossing’s day and price.') },
+    { id: 'followed', title: t('Press a line'), body: t('Point at a line to see how long the price has been above or below it. Press the day it crossed to draw what followed each earlier crossing, from that day and price.') },
     { id: 'followed-ahead', title: t('What followed'), body: t('Point at a day to see how far each earlier line had moved. The row at the top left counts how many were higher, alongside what is usual from any day.') },
     { id: 'followed-days', title: t('The days so far'), body: t('Press the first figures in the row to see only these days across the whole chart: where did this time pull away from the earlier ones?') },
-    { id: 'followed-today', title: t('From today’s price'), body: t('The button with the months can also start all lines at today’s price. What each line gained or lost before that point is left out.') },
+    { id: 'followed-today', title: t('Any other day'), body: t('The lines start on the day you press. Press today, and they show what followed earlier days like it. Use the first button in the row to choose which.') },
   ],
   play: async k => {
     const { page, film, stage, f } = k, { chart, followed: view } = page; page.settings.lend({ compass: { ...page.settings.state.compass, on: false } }); k.say('followed'); page.want(LINE); await film.over(700); let gone = false;
     try { await film.ask(9000, (async () => { while (!gone && !page.ready(LINE)) await new Promise(done => window.setTimeout(done, 100)); return null; })()); } finally { gone = true; }
     const key = view.latest(LINE), line = chart.lines.find(l => l.id === LINE)?.data; if (!key || !line) { await k.read(); return; }
-    // It comes to the line a little before today, where that lies off the candles or among them, and rests there until the box is out.
-    const at = Math.max(0, f.last - 10), a = closeOf(page, f.last), b = line[at]!, mid = (v: number): number => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * v); stage.hand = f.last; stage.price = a; await film.over(500);
+    // It comes to the line where it was crossed, and rests there until the box is out.
+    const at = key.day, a = closeOf(page, f.last), b = line[at]!, mid = (v: number): number => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * v); stage.hand = f.last; stage.price = a; await film.over(500);
     await film.over(1000, v => { stage.hand = f.last + (at - f.last) * ease(v); stage.price = mid(ease(v)); }); await film.over(2600); await k.read(); await film.over(140, v => { stage.press = v; });
     // It lets go while the lines come out, so no box lies over them: the arrow stays where it pressed, a finger is lifted.
     const rested = stage.tip(at); view.show(key); stage.hand = stage.price = null; stage.release(); if (!isCoarse()) stage.at = rested; await film.over(200, v => { stage.press = 1 - v; }); await film.over(1900);
@@ -357,7 +357,7 @@ const followed: Scene = {
     const q = view.shown, row = page.followedLine; if (!q) { await k.read(); return; } const last = Math.min(f.last, q.to), from = last + Math.round((q.to - last) * 0.1), to = q.to - Math.round((q.to - last) * 0.06), c = q.at(from); k.say('followed-ahead');
     if (stage.at) await film.over(800, v => { const e = ease(v); stage.at = { x: rested.x + (stage.x(from) - rested.x) * e, y: rested.y + (stage.y(c) - rested.y) * e }; }); stage.at = null; await film.over(5600, v => { const day = from + (to - from) * ease(v); stage.hand = day; stage.price = q.at(day); }); await k.read();
     const press = async (id: string, key: string, next: Parameters<typeof view.turn>[0]): Promise<void> => { k.say(id); await pressKey(k, () => stage.box(row.querySelector(key)), () => view.turn(next)); stage.at = null; await film.over(1800); await k.read(); };
-    if (row.querySelector('.mc-fw-days')) await press('followed-days', '.mc-fw-days', { months: 0 }); if (q.live) await press('followed-today', '.mc-by', { months: 12, today: true });
+    if (row.querySelector('.mc-fw-days')) await press('followed-days', '.mc-fw-days', { months: 0 }); if (q.live) { k.say('followed-today'); view.turn({ months: 12 }); stage.hand = f.last; stage.price = line[f.last]!; await film.over(1400); view.show({ ...key, day: f.last }); stage.hand = stage.price = null; await film.over(2400); await k.read(); }
   },
 };
 

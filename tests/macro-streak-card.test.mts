@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, type Days } from '../src/app/macro/candles.ts';
 import type { ChartMark } from '../src/app/macro/chart.ts';
-import { markSays, streakSays, type Asked, type Press } from '../src/app/macro/streak-card.ts';
+import { markSays, pressSays, streakSays, type Asked, type Press } from '../src/app/macro/streak-card.ts';
 import { streakOn } from '../src/app/macro/streaks.ts';
 
 /** Days above (+) and below (−) a line at 0, from lengths. */
@@ -51,5 +51,5 @@ test('a mark of the chart’s own says what it stands for: the ring where a rule
 
 test('what a press on it does stands last, after a rule, in a finger’s words or a mouse’s; where it does nothing there is no such line', () => {
   const q = ask(days(-60, 30), 'above', 65, '3.35'), last = (press: Press, touch = false) => streakSays({ ...q, touch }, press).at(-1)!; assert.deepEqual(streakSays(q, null), streakSays(q));
-  assert.deepEqual([last('see'), last('hide'), last('see', true), last('hide', true)].map(l => l.text), ['Press to see what followed earlier times', 'Press to hide what followed', 'Tap again to see what followed earlier times', 'Tap again to hide what followed']); assert.equal(last('see').rule, true);
+  assert.deepEqual([last('see'), last('hide'), last('see', true), last('hide', true), last({ what: 'Fell below it', n: 1, day: 'Aug 3, 2018' }), last({ what: 'Fell below it', n: 4, day: 'Aug 3, 2018' }, true)].map(l => l.text), ['Press to see what followed earlier times', 'Press to hide what followed', 'Tap again to see what followed earlier times', 'Tap again to hide what followed', 'Press to start the lines on Aug 3, 2018', 'Tap again to start the lines on Aug 3, 2018']); assert.equal(last('see').rule, true); assert.deepEqual(pressSays({ what: 'Fell below it', n: 4, day: 'Aug 3, 2018' }, false).map(l => l.text), ['Fell below it · 4 earlier times', 'Press to start the lines on Aug 3, 2018']);
 });

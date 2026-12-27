@@ -23,9 +23,9 @@ const reads = new Map(VOTERS.map(i => [i.id, i.make(x).read])), grounds: Grounds
 /** A chart whose right half is the 500 days to come, over a strip of all signals 200 px tall: its line in the upper hundred, one row (`asks`) in the lower. */
 function stand(row = 'mvrv') {
   const view = new MacroView({ t0: end - 500 * DAY, t1: end + 500 * DAY, p0: last / 20, p1: last * 20 }); let drawn = 0;
-  const chart = { view, plotW: W, plotH: H, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
+  const chart = { view, plotW: W, plotH: H, endRoom: 0, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
   const page = { days, asOf: null as number | null, day: days.n - 1, maps: true, mapped: true, chart, grounds: () => ({ ...grounds, of: 'one' }), spanNow: () => 'all', span() { /* where it stood */ }, course: { running: false } };
-  const compass = { on: false, edge: 0, reaches: null, rowed: false, ahead: () => null, press: () => false }, map = { row, asks: (y: number) => y < H + 100 ? { id: TOGETHER, level: 1 - (y - H) / 100 } : { id: map.row, level: null } };
+  const compass = { on: false, edge: 0, reaches: null, rowed: false, ahead: () => null, press: () => false }, times = { far: 0, lit: null, has: () => false, press: () => false, letGo: () => false }, map = { row, times, asks: (y: number) => y < H + 100 ? { id: TOGETHER, level: 1 - (y - H) / 100 } : { id: map.row, level: null } };
   const view_ = new AheadView(page as never, compass as never, map as never); return { page, chart, map, compass, ahead: view_, drawn: () => drawn };
 }
 const three = (p: number): boolean => Number(p.toPrecision(3)) === p;
@@ -51,6 +51,11 @@ test('a price asked for by a reading may lie beyond the scale, which is told of 
   const { ahead, chart } = stand(); chart.view.p0 = last * 0.9; chart.view.p1 = last * 1.1; assert.equal(ahead.holds(), null);
   assert.ok(ahead.click(700, H + 10, false)); const far = ahead.kept!; assert.ok(far.price > last * 1.1, `${far.price}`); assert.equal(ahead.holds(), far.price); assert.ok(ahead.all!.read > 0.85, 'the reading pointed at, not that of the highest price in sight'); ahead.letGo(); assert.equal(ahead.holds(), null);
   assert.ok(ahead.click(800, 1, false)); assert.ok(ahead.kept!.price <= last * 1.1 * 1.006); assert.equal(ahead.holds(), null);
+});
+test('a finger that rests on a ring in time asks for that ring; led on from there, or put down beside it, it sets a price', () => {
+  const { ahead, map } = stand(), told: string[] = [], kept = () => ahead.kept; Object.assign(map.times, { has: (x: number) => Math.abs(x - 900) < 20, press: () => { told.push('asked'); return true; }, letGo: () => { told.push('gone'); return true; } }); ahead.refresh();
+  assert.ok(ahead.grab(900, H + 30, true)); ahead.pull(900, H + 30); ahead.pull(903, H + 32); assert.deepEqual(told, ['asked']); assert.equal(kept(), null); ahead.pull(880, H + 40); assert.deepEqual(told, ['asked', 'gone']); const led = kept(); assert.ok(led); ahead.pull(900, H + 30); assert.notEqual(kept(), led, 'back over the ring it still leads'); assert.equal(told.length, 2); ahead.drop();
+  assert.ok(ahead.grab(800, H + 30, true)); ahead.pull(800, H + 30); assert.equal(kept()?.at, end + 300 * DAY); assert.equal(told.length, 2); ahead.drop();
 });
 test('it is there only while something drawn can speak of a day to come', () => {
   const { ahead, page, chart } = stand(); ahead.refresh(); assert.ok(ahead.click(800, 100, false)); const room = ahead.ahead; page.mapped = false; ahead.refresh(); assert.equal(ahead.ahead, room, 'its room stands before its readings are here'); assert.equal(ahead.kept, null); page.maps = false; ahead.refresh(); assert.equal(ahead.ahead, 0); assert.equal(ahead.kept, null); assert.equal(ahead.click(800, 100, false), false);
@@ -108,4 +113,10 @@ test('the marks of a way that is kept: pointed at or tapped, one says which rang
     ahead.click(x, y, true); assert.ok(ahead.marked); ahead.heed({ ...at(x + 60, y + 60), touch: true }); assert.equal(ahead.marked, null, 'a finger that asks elsewhere is done with it'); ahead.heed(null); assert.equal(ahead.marked, null);
     ahead.click(x, y, true); assert.ok(ahead.marked); assert.ok(ahead.letGo()); assert.equal(ahead.marked, null); paint(); assert.equal(ahead.click(400, 100, true), false);
   } finally { off(); if (had === undefined) delete g.Path2D; else g.Path2D = had; }
+});
+test('led to the plot’s right end the ring stays in sight, the last day it can be led to is told of while a hand has it, and it goes no further than that', () => {
+  const { ahead, chart } = stand(); ahead.refresh(); assert.equal(ahead.last, null, 'nobody leads it');
+  assert.ok(ahead.click(700, 100, false)); assert.equal(ahead.last, null, 'kept, but in no hand'); const y = H + 30; assert.ok(ahead.grab(700, y, true)); ahead.pull(720, y); const most = ahead.last; assert.ok(most !== null && most > end + 700 * DAY && most < end + 731 * DAY);
+  chart.endRoom = 60; ahead.pull(W + 80, y); const { at } = ahead.kept!; assert.ok(at <= chart.view.tOf(W - 60, W) && at > chart.view.tOf(W - 64, W), 'its ring clear of what stands at the end');
+  chart.view.t1 += 600 * DAY; chart.view.t0 += 600 * DAY; ahead.pull(W + 80, y); assert.equal(ahead.kept!.at, most, 'and no further than that day'); ahead.drop(); assert.equal(ahead.last, null);
 });

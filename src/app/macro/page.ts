@@ -26,7 +26,7 @@ import { MOST_ON, MOST_PINS, MacroStore, isMacroCoin, type MacroCoin, type Macro
 import { Cards, published } from './cards.ts';
 import { Replay } from './replay.ts';
 import { FoldChart } from './fold-chart.ts';
-import { FollowedView, keyOf } from './followed-view.ts';
+import { FollowedView } from './followed-view.ts';
 import { Survived } from './survived.ts';
 import { openMyData } from '../backup-panel.ts';
 import type { StudioView } from '../look-view.ts';
@@ -142,7 +142,7 @@ export class MacroPage {
     chart.onPull = (key, by, done) => this.#pull(key, by, done); chart.onHome = key => { const id = this.#lineOwner.get(key); window.clearTimeout(this.#opening); closePanel(); if (id) this.sendHome(id); };
     chart.onBand = (lo, hi, done) => this.#survived.band(lo, hi, done);
     chart.onPrice = (p, y) => { this.#here.point(p, y); compass.suppose(p); };
-    const streaks = new StreakCard(chart.over, q => this.followed.does(keyOf(q))); chart.onAsk = q => streaks.show(q);
+    const streaks = new StreakCard(chart.over, q => this.followed.does(this.followed.aim(q))); chart.onAsk = q => { streaks.show(q); this.followed.hint(q ? this.followed.aim(q) : null); };
     chart.onMark = q => { const i = q.kind === 'born' ? indicator(this.#lineOwner.get(q.id) ?? q.id) : null; streaks.tell(markSays(q, dayWords(this.days.from + q.day * DAY), i ? published(i, true) : ''), q); };
     chart.onClick = (x, y, region, again) => { void this.#click(x, y, region, again); };
     window.addEventListener('keydown', e => { if (this.#shown && pressed(this, e)) e.preventDefault(); });
@@ -569,7 +569,7 @@ export class MacroPage {
   /** The line under a point that a hand has moved off its own place, or whose own place that is. */
   movedLine(x: number, y: number): { id: string; name: string } | null { const l = this.chart.lineUnder(x, y), id = l ? this.#lineOwner.get(l.id) : undefined, r = id ? this.ready(id) : null; return r && this.by(id!) !== this.home(id!) ? { id: id!, name: r.i.name() } : null; }
   /** Open what a press asked for. A finger's is followed by a click in the same place, which would land on what has just opened under it, or beside it and close it: that click comes first. */
-  #open(run: () => void, touch: boolean): void {
+  soon(run: () => void, touch: boolean): void {
     if (!touch) { run(); return; } const { over } = this.chart, go = (): void => { window.clearTimeout(late); over.removeEventListener('click', go); run(); }, late = window.setTimeout(go, 350); over.addEventListener('click', go);
   }
   /**
@@ -577,8 +577,8 @@ export class MacroPage {
    * none (a finger's second tap does, `again`: the first says how long it had been so); a circle of old coins shows where they had lain; elsewhere it lets go of what was shown.
    */
   async #click(x: number, y: number, region: Region, again: { readonly x: number; readonly y: number } | null): Promise<void> {
-    const touch = !!this.chart.pointer?.touch, asked = touch ? again && this.chart.asks(again.x, again.y, true) : this.chart.asks(x, y, false), follow = (): boolean => asked !== null && this.followed.press(keyOf(asked), region === 'strip' ? { x, touch } : null);
-    if (region === 'strip') { const id = this.chart.stripAt(y)?.id === TOGETHER ? this.#allStrip.pick(y, touch) : ''; if (id) this.#open(() => this.about(id, this.#stripTools.at(TOGETHER) ?? this.root), touch); else follow(); return; }
+    const touch = !!this.chart.pointer?.touch, asked = touch ? again && this.chart.asks(again.x, again.y, true) : this.chart.asks(x, y, false), follow = (): boolean => asked !== null && this.followed.press(this.followed.aim(asked), region === 'strip' ? { x, touch } : null);
+    if (region === 'strip') { const id = this.chart.stripAt(y)?.id === TOGETHER ? this.#allStrip.pick(y, touch) : ''; if (id) this.soon(() => this.about(id, this.#stripTools.at(TOGETHER) ?? this.root), touch); else follow(); return; }
     if (region !== 'plot') return;
     const hit = this.chart.bubblesIn().find(b => Math.hypot(b.x - x, b.y - y) <= Math.max(8, b.r)), chart = this.chart;
     if (!hit) {
