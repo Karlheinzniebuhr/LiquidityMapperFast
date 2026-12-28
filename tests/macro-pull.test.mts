@@ -3,7 +3,7 @@ import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
 import { startDevice } from '../src/app/device.ts';
 import type { ChartLine, MacroChart } from '../src/app/macro/chart.ts';
-import { Legend, type LegendHost, type LegendLine } from '../src/app/macro/legend.ts';
+import { Legend, type LegendHost, type LegendLine, roomOf } from '../src/app/macro/legend.ts';
 import { DETENT, Moves, pulledTo, samePlaces, withMultiple, type Moved } from '../src/app/macro/pull.ts';
 import { MacroView } from '../src/app/macro/scale.ts';
 import { changeText, macroPrice } from '../src/app/macro/dates.ts';
@@ -88,6 +88,12 @@ test('a line off its own place says so beside its name, with the key that puts i
   assert.deepEqual(keys(root, 'mc-by').map(b => b.textContent), ['×1', '×1.5', '×23.6']); assert.deepEqual(keys(root, 'mc-home').map(b => b.hidden), [true, false, true], 'one drawn at a multiple by itself is in its own place');
   const home = keys(root, 'mc-home')[1]!; assert.match(home.getAttribute('aria-label') ?? (home as unknown as { ariaLabel: string }).ariaLabel, /Line b/); (home as unknown as { onclick(): void }).onclick(); assert.deepEqual(asked, ['home b']);
   say([line('a', 1), line('b', 1), line('c', 23.64, 23.64)], false); assert.deepEqual(keys(root, 'mc-home').map(b => b.hidden), [true, true, true]); assert.ok(!rows.some(r => r.classList.contains('moved')));
+}));
+
+test('a line’s figure has the room of the longest the line has had, whatever day is pointed at', () => legend((_say, root, _asked, line, _chart, l) => {
+  const data = Float64Array.of(NaN, 0.4, 7, 950, 12_345), row = { ...line('a', 1), lines: [{ ...line('a', 1).lines[0]!, data }] }, value = (): FakeElement => root.querySelector('.mc-value')!, longest = (): number => Math.max(...value().dataset['room']!.split('\n').map(s => s.length));
+  const rooms = [0, 1, 2, 3, 4].map(day => { l.say([row], day, false); assert.ok(value().textContent.length <= longest(), `${value().textContent} has room`); return value().dataset['room']; }); assert.equal(new Set(rooms).size, 1, 'the same on every day');
+  assert.deepEqual(roomOf(data).split('\n'), ['$0.889', '$8.89', '$88.89', '$888.9', '$8,889', '$88,889']); assert.equal(roomOf(Float64Array.of(NaN, 0)), '');
 }));
 
 test('while another coin is on its way the legend says nothing of the one before it', () => legend((say, root, _asked, line, chart) => {

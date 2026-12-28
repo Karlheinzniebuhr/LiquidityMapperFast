@@ -45,6 +45,15 @@ const stands = (c: MacroChart): string => [c.view.p0, c.view.p1, c.view.t0, c.vi
 /** The middle of a strip, and a day of the past or to come on the chart. */
 const mid = (c: MacroChart, i: number): number => c.stripTop(i) + c.stripTall(i) / 2, on = (c: MacroChart, day: number): number => c.view.xOf(FROM + (day + 0.5) * DAY, c.plotW);
 
+test('a mouse that goes from the plot onto a key of the legend leaves the day as it was, so that nothing there moves; gone from both, today is told of again', () => chart((c, hand) => {
+  const root = new FakeElement('div'), key = new FakeElement('button'), other = new FakeElement('button'); root.append(key); c.legend = root as unknown as HTMLElement;
+  const goes = (from: FakeElement, to: FakeElement | null): void => { from.dispatchEvent(Object.assign(new FakeEvent('pointerleave'), { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', relatedTarget: to })); }, over = c.over as unknown as FakeElement;
+  hand('pointermove', on(c, 30), 90, { mouse: true }); assert.equal(c.day, 30); goes(over, key); assert.equal(c.day, 30, 'on the key'); assert.ok(c.pointer?.aside);
+  goes(root, over); assert.equal(c.day, 30, 'back on the plot'); hand('pointermove', on(c, 60), 90, { mouse: true }); assert.equal(c.day, 60); assert.ok(!c.pointer?.aside);
+  goes(over, key); goes(root, other); assert.equal(c.pointer, null, 'away from the chart'); assert.equal(c.day, N - 1);
+  hand('pointermove', on(c, 60), 90, { mouse: true }); goes(over, other); assert.equal(c.pointer, null); goes(root, null); assert.equal(c.day, N - 1);
+}));
+
 test('up and down in a strip a finger reads it row by row: neither the prices nor the days move, however far it goes', () => chart((c, hand) => {
   for (const auto of [true, false]) for (const way of [-1, 1]) {
     c.auto = auto; const x = on(c, 200), y = mid(c, 1), was = stands(c); hand('pointerdown', x, y); for (let k = 1; k <= 12; k++) hand('pointermove', x + k % 3, y + way * 9 * k);

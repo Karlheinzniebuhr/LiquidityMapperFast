@@ -137,7 +137,7 @@ export class MacroPage {
     } });
     // The bar's lamps are drawn as sharp as the chart in a picture of the page.
     sharpens({ resize: () => { /* drawn in the size asked for */ }, paint: () => { if (this.#shown) this.bar.lampsAgain(); } });
-    chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
+    chart.legend = this.#legend.root; chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
     chart.onPoint = day => { this.#pointed = day; this.bar.needles(); this.#say(); };
     chart.onView = () => { this.bar.spans(); this.#place(); this.#say(); };

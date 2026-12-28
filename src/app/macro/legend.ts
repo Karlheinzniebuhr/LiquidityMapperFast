@@ -55,7 +55,7 @@ export class Legend {
   readonly guest = el('div', { class: 'mc-guest' });
   #sides = el('div', { class: 'mc-sides' }); #cut = el('span'); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#from);
   #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
-  #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
+  #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement; data?: Float64Array }>();
   /** The row of an indicator, for what opens beside it; folded away, the key they lie behind. */
   at(id: string): HTMLElement | null { const row = this.#values.get(id)?.row; return !row ? null : this.folded ? this.#fold : row; }
   constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#sides, this.#rows, this.horizon, this.followed, this.guest, this.#note, this.#reset); }
@@ -99,7 +99,7 @@ export class Legend {
     for (const x of lines) {
       const at = this.#values.get(x.id); if (!at) continue;
       const { data } = x.lines[0]!, v = data[knownDay(data, day)], text = v !== undefined && Number.isFinite(v) ? macroPrice(v) : '–', by = x.by === 1 ? '×1' : multipleText(x.by);
-      if (at.value.textContent !== text) at.value.textContent = text;
+      if (at.value.textContent !== text) at.value.textContent = text; if (at.data !== data) { at.data = data; at.value.dataset.room = roomOf(data); }
       if (at.by.textContent !== by) at.by.textContent = by;
       at.row.classList.toggle('moved', x.moved); setHidden(at.home, !x.moved); at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
     }
@@ -148,6 +148,12 @@ export class StripTools {
     const each = document.documentElement.dataset.layout?.startsWith('phone') ? 28 : 20; c.keysWide = [...this.root.children].map(n => n.childElementCount * each + 10);
     [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }
+}
+
+/** One figure of each length a line has had, under one another. A figure takes the room of the longest, so the keys beside it stand still whatever day is pointed at. */
+export function roomOf(data: Float64Array): string {
+  let lo = Infinity, hi = 0; for (const v of data) if (v > 0 && v < Infinity) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const said: string[] = []; if (hi) for (let k = Math.floor(Math.log10(lo)), to = Math.floor(Math.log10(hi)); k <= to; k++) said.push(macroPrice(8.888888 * 10 ** k)); return said.join('\n');
 }
 
 const grainName = (g: Grain): string => ({ day: t('Day'), week: t('Week'), month: t('Month') })[g];

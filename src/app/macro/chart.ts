@@ -123,7 +123,7 @@ export interface ChartTools {
   /** Whether a finger held down aims just now, with the glass beside it. */ aim?(on: boolean): void;
 }
 /** Where the pointer is: over the plot, a strip, the ladder, the price axis or the dates; null when it is off the chart. */
-export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean; /** With Ctrl, ⌘ or Shift held: one more beside what was chosen before. */ readonly more?: boolean }
+export interface Pointer { readonly x: number; readonly y: number; readonly region: Region; readonly touch: boolean; readonly alt: boolean; /** With Ctrl, ⌘ or Shift held: one more beside what was chosen before. */ readonly more?: boolean; /** The mouse has gone from here onto one of the legend's keys: the day stays pointed at, and nothing is asked of the place. */ readonly aside?: boolean }
 export type Region = 'plot' | 'strip' | 'ladder' | 'axis' | 'foot';
 
 export const AXIS_W = 66, SLIM_W = 34, FOOT_H = 22, LADDER_W = 150;
@@ -414,6 +414,14 @@ export class MacroChart {
   }
   /** Whether the window is on its way somewhere. */
   get moving(): boolean { return this.#move !== null; }
+  /**
+   * The legend, whose keys lie over the plot. Its figures are those of the day pointed at, and they decide where its keys stand; so while the mouse is on one of
+   * them the day stays as it was, or the keys would go from under it.
+   */
+  set legend(root: HTMLElement) { this.#legend = root; root.addEventListener('pointerleave', e => { if (this.pointer?.aside && e.relatedTarget !== this.over) this.#gone(); }); }
+  #legend: HTMLElement | null = null;
+  /** The mouse has left. */
+  #gone(): void { this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); }
   /** A finger's touch leaves its day pointed at: this lets go of it. */
   letGo(): void { this.#unask(); if (this.pointer) { this.#tellPrice(false); this.pointer = null; this.invalidateOver(); } }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
@@ -1074,7 +1082,7 @@ export class MacroChart {
     });
     this.#paintEdges(ctx, p);
     if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.striped ? pw - STRIPE_WORDS : pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
-    this.#ask(q, p); this.#paintLit(ctx, p, pw, ph, day);
+    this.#ask(q?.aside ? null : q, p); this.#paintLit(ctx, p, pw, ph, day);
     const guest = this.#guest; if (guest) { ctx.save(); guest.over(ctx, this.#guestRoom(p)); ctx.restore(); }
     if (this.flat === 0 && !this.led && !this.#bare) this.host.paintEditing(ctx, this.projection);
     if (!q || q.region === 'axis') { if (q) this.#paintPriceTag(ctx, q.y, p); return; }
@@ -1258,7 +1266,7 @@ export class MacroChart {
     document.addEventListener('pointerdown', e => { if (e.target === over) return; if (kept) { kept = null; this.letGo(); } this.#guest?.untap?.(); }, { capture: true, passive: true });
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
-    over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); });
+    over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; const q = this.pointer; this.#gone(); if (q && e.pointerType !== 'touch' && e.relatedTarget && this.#legend?.contains(e.relatedTarget as Node)) { this.#unask(); this.pointer = { ...q, aside: true }; } });
     over.addEventListener('wheel', e => {
       e.preventDefault(); const { x, y } = this.#at(e), region = this.regionAt(x, y);
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && !e.shiftKey) { this.#stop(); v.pan(-clamp(e.deltaX * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 200 : 1), -240, 240), 0, this.plotW, this.plotH); this.#hold(); this.#changedView(); return; }
