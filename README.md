@@ -152,7 +152,6 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **57 indicators with gauges**: price against its own past, holders' cost, who is moving coins, miners, and long-run curves. Each reading is placed among all the days before it and made from the past alone, and whatever lies before the day a rule was published is drawn as hindsight.
 - **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal. For the other coins, ten signals made from the price alone.
 - **Pairs**: divide any of the 24 coins by another, such as ETH/BTC, in two presses.
-- **The whole market**: TOTAL, TOTALES (without stablecoins), OTHERS (without the ten largest) and the shares BTC.D, OTHERS.D, USDT.D and STABLES.D as charts of their own, on either side of a division (BTC/USDT.D, OTHERS/BTC), and every coin by price or by market cap.
 - **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour comes with it, and a course that puts common beliefs about Bitcoin to the test on the real chart.
 - **The Compass** (BTC): how far the price stands from a balance of its own, in seven zones, with four signals and what any price would read tonight or on a day to come. The balance is made of the same two things as the public AHR999 index: the average cost of buying every day for 200 days, and the long-term growth curve. *Plus* sends its signals to your phone.
 
@@ -352,7 +351,7 @@ Press **`?`** (or click **Keys** in the status bar) inside the app at any time f
 | Parameter | Effect |
 | --- | --- |
 | `?coin=ETH` | Open directly on another supported coin (`lmf.coin` remembers your last choice). |
-| `?view=macro` | Open the **Macro** view (with `&coin=ETH`, on another of its 24 coins; with `&market=BTC/USDT.D`, on any chart it can make). |
+| `?view=macro` | Open the **Macro** view (with `&coin=ETH`, on another of its 24 coins; with `&market=ETH/BTC`, on one coin divided by another). |
 | `?lang=de` | Override automatic language detection (`en`, `es`, `de`, `fr`, `pt`, `it`, `ru`, `uk`, `tr`, `zh`, `ja`, `ko`). |
 | `?source=browser` / `?source=server` | Force the data source when served by the local server. |
 | `?persist=0` | Disable IndexedDB recording for that browser session. |
