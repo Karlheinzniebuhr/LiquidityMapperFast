@@ -24,7 +24,7 @@ import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { countsOf, isBeyond, rareSide, rarerSide, streakOn, type Streak } from './streaks.ts';
 import type { Asked } from './streak-card.ts';
 import { paintCrossed } from './followed-paint.ts';
-import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
+import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, mostOf, multipleText, shareText } from './dates.ts';
 
 /**
  * The Macro chart: every day of a coin on one canvas, whole or a month at a time, on a scale where equal steps are equal growth. What it draws is
@@ -535,7 +535,7 @@ export class MacroChart {
     ctx.setTransform(r, 0, 0, r, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h);
     if (!this.days.n) { ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = 'center'; ctx.fillText(t('Loading the whole history…'), pw / 2, ph / 2); return; }
     const bars = this.bars(); this.#setPrices(bars);
-    const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale);
+    const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale).filter(q => q <= mostOf() * 1.0001);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     if (this.holders !== 'off' && this.cost) this.#paintHolders(ctx, p, pw, ph);
     if (!this.led) this.#paintBand(ctx, p, pw, ph);

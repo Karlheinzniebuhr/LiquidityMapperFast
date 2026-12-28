@@ -53,12 +53,12 @@ export class Legend {
   readonly followed = el('div', { class: 'mc-hz mc-fw', hidden: true });
   /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
   readonly guest = el('div', { class: 'mc-guest' });
-  #cut = el('span'); #sides = el('span', { class: 'mc-sides' }); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#sides, this.#from);
+  #sides = el('div', { class: 'mc-sides' }); #cut = el('span'); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#from);
   #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it; folded away, the key they lie behind. */
   at(id: string): HTMLElement | null { const row = this.#values.get(id)?.row; return !row ? null : this.folded ? this.#fold : row; }
-  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#rows, this.horizon, this.followed, this.guest, this.#note, this.#reset); }
+  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#sides, this.#rows, this.horizon, this.followed, this.guest, this.#note, this.#reset); }
   /** The words that say where the figures are from. */
   get note(): HTMLElement { return this.#from; }
   /** Whether the names lie behind their key. */
@@ -71,7 +71,7 @@ export class Legend {
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, as the prices of a candle under a finger do, and the candles do not make way for them. */
   get height(): number { const h = this.#end; if (this.#whole.hidden || !this.#calm) this.#calm = h; return Math.min(h, this.#calm); }
-  get #end(): number { const last = [this.#note, this.guest, this.followed, this.horizon, this.#rows, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
+  get #end(): number { const last = [this.#note, this.guest, this.followed, this.horizon, this.#rows, this.#sides, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
   /** Where it ends with the button under it, while that is there: the candles do not make room for it, words over the plot do. */
   get foot(): number { return this.#reset.hidden ? this.#end : this.#reset.offsetTop + this.#reset.offsetHeight; }
 
@@ -79,7 +79,7 @@ export class Legend {
   say(lines: readonly LegendLine[], day: number, moved: boolean): void {
     const { chart, host } = this, days = chart.days; setHidden(this.#reset, !moved || !days.n); setHidden(this.#rows, !days.n); setHidden(this.#note, !days.n);
     // While another coin is on its way nothing of the one before it is said.
-    if (!days.n) { this.#candle.textContent = ''; setHidden(this.#under, true); setHidden(this.#whole, true); return; }
+    if (!days.n) { this.#candle.textContent = ''; setHidden(this.#sides, true); setHidden(this.#under, true); setHidden(this.#whole, true); return; }
     const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
     const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
     const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
@@ -104,9 +104,9 @@ export class Legend {
       at.row.classList.toggle('moved', x.moved); setHidden(at.home, !x.moved); at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
     }
     // Folded, it says no more than that the chart is cut off, where it is.
-    const asOf = host.asOf(), cut = asOf ? t('Cut off at {day}: only what was known by then', { day: asOf }) : '', from = folded ? '' : `${cut || sides.length && !slim ? ' · ' : ''}${host.sources(slim)}`;
-    this.#sides.replaceChildren(...(slim ? [] : [cut && sides.length ? ' · ' : '', ...sides.flatMap((s, k) => k ? [' · ', s] : [s])])); if (this.#cut.textContent !== cut) this.#cut.textContent = cut; if (this.#from.textContent !== from) this.#from.textContent = from;
-    this.#note.classList.toggle('cut', asOf !== null); setHidden(this.#note, !cut && !from && (slim || !sides.length));
+    const asOf = host.asOf(), cut = asOf ? t('Cut off at {day}: only what was known by then', { day: asOf }) : '', from = folded ? '' : `${cut ? ' · ' : ''}${host.sources(slim)}`;
+    this.#sides.replaceChildren(...(slim ? [] : sides)); setHidden(this.#sides, slim || !sides.length); if (this.#cut.textContent !== cut) this.#cut.textContent = cut; if (this.#from.textContent !== from) this.#from.textContent = from;
+    this.#note.classList.toggle('cut', asOf !== null); setHidden(this.#note, !cut && !from);
   }
   #fromHigh(day: number): HTMLElement[] {
     const { days } = this.chart; let top = 0, at = 0; for (let i = 0; i <= day && i < days.n; i++) if (days.h[i]! > top) { top = days.h[i]!; at = i; }

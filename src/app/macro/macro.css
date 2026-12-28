@@ -123,16 +123,24 @@ html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin 
 html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
 html[data-bar="compact"] .mc-coin > .mc-two { letter-spacing: -.02em; font-size: 11.5px; }
 html[data-bar="compact"] .mc-coin > .mc-long { letter-spacing: -.04em; font-size: 10px; }
+/* The longest stand in two lines, broken at the stroke. */
+html[data-bar="compact"] .mc-coin > .mc-longest { max-width: 95px; white-space: normal; line-height: 1.2; text-align: left; }
 /* The window of coins: its keys in even columns, the pair on the chart large over them. */
-.mc-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 3px 4px; margin: 3px 0 5px; }
+.mc-picks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px 4px; margin: 3px 0 5px; }
 .mc-picks > button { height: 22px; padding-inline: 2px; white-space: nowrap; }
 .mc-picks.mc-made { grid-template-columns: repeat(4, 1fr); }
-/* With pairs of one's own beside the four there are two rows, of three each. */
-.mc-picks.mc-made:has(> :nth-child(5)) { grid-template-columns: repeat(3, 1fr); }
-.mc-picks:not(.mc-made) > .long { letter-spacing: -.03em; }
+/* One's own last pairs, under the four that stay where they are. */
+.mc-yours { display: flex; align-items: center; gap: 4px; margin: -1px 0 5px; }
+.mc-yours > span { flex: none; padding-right: 4px; font-size: 11px; color: var(--muted); }
+.mc-yours > button { height: 22px; padding-inline: 8px; white-space: nowrap; }
+/* The market's three sums on one row, its shares on the next. */
+.mc-picks.mc-market { grid-template-columns: repeat(12, 1fr); }
+.mc-market > button { grid-column: span 3; }
+.mc-market > :nth-child(-n+3), .mc-market.mc-three > button { grid-column: span 4; }
+/* What divides: as wide as its name is long. */
+.mc-picks.mc-by-row { display: flex; }
+.mc-by-row > button { flex: 1 1 auto; padding-inline: 5px; }
 .mc-made > .long { font-size: 12px; }
-.mc-picks > .longest { letter-spacing: -.03em; font-size: 10.5px; }
-html[data-bar="compact"] .mc-picks:not(.mc-made) > .long { font-size: 11px; }
 .mc-picks > .mc-not, .mc-counts > .mc-not:not(.on) { opacity: .38; cursor: default; }
 .mc-pair ~ h4, .mc-headed > h4 { margin: 5px 0 0; }
 .mc-pair ~ h4 + .mc-picks, .mc-headed + .mc-picks { margin-top: 5px; }
@@ -143,12 +151,13 @@ html[data-bar="compact"] .mc-picks:not(.mc-made) > .long { font-size: 11px; }
 .mc-counts button { height: 20px; padding: 0 9px; font-size: 11px; }
 .mc-ruled { border-top: 1px solid var(--line); margin-bottom: 6px; }
 html[data-bar="compact"] .mc-picks { row-gap: 4px; }
-html[data-bar="compact"] .panel .mc-picks > button[type] { height: 34px; min-height: 34px; }
+html[data-bar="compact"] .panel :is(.mc-picks, .mc-yours) > button[type] { height: 34px; min-height: 34px; }
 html[data-bar="compact"] .panel .mc-counts > button[type] { height: 32px; min-height: 32px; font-size: 12px; }
-html[data-bar="compact"] .mc-headed > h4 { padding-top: 17px; }
+html[data-bar="compact"] .mc-headed:has(.mc-counts) > h4 { padding-top: 22px; }
 .mc-begins { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
 .mc-pair { display: flex; align-items: baseline; gap: 7px; font-size: 20px; }
 .mc-pair > span { color: var(--muted); }
+.mc-pair > small { font-size: 12px; color: var(--muted); }
 .mc-pair > button { margin-left: auto; align-self: center; font-size: 12px; }
 html[data-bar="compact"] .mc-pair > button { font-size: 14px; }
 /* The spans, and at the row's end the rest and Plus: places of the grid on a wide bar, one box on an upright phone, whose second row has columns of its own. */
@@ -200,6 +209,8 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-namekey::after { content: ""; position: absolute; inset: -7px -8px -8px; } .mc-namekey[aria-expanded="true"]::after { bottom: -1px; }
 .mc-legend.folded :is(.mc-lines, .mc-hz.calm) { display: none; }
 .mc-part { display: inline-flex; gap: 4px; align-items: baseline; }
+/* The two of a pair, each with how far it went in the candle of the line above. */
+.mc-sides { display: flex; flex-wrap: wrap; gap: 0 14px; align-self: flex-start; padding: 0 4px 0 2px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-part i { font-style: normal; color: var(--muted); }
 .mc-part b { font-weight: 600; }
 .mc-part.up b { color: var(--candle-up); } .mc-part.down b { color: var(--candle-down); }

@@ -73,12 +73,15 @@ export function lengthWords(days: number): string {
 interface Unit { readonly before: string; readonly after: string; readonly times: number; readonly as: Counted }
 /** A price; what many coins are worth together, in millions, billions and trillions; or a share in per cent. */
 export type Counted = 'price' | 'value' | 'share';
-/** What figures are counted in: `by` a coin, '' nothing that has a name, null dollars; `times`: what they are multiplied by to be written so. */
-export interface Count { readonly by: string | null; readonly as: Counted; readonly times?: number }
+/** What figures are counted in: `by` a coin, '' nothing that has a name, null dollars; `times`: what they are multiplied by to be written so; `most`: what no figure can be over, the whole of what it is a share of. */
+export interface Count { readonly by: string | null; readonly as: Counted; readonly times?: number; readonly most?: number }
 const unitOf = ({ by, as, times = 1 }: Count, close: number): Unit => as === 'price' && by === 'BTC' && close < 1e-4 ? { before: '', after: '\u00a0sats', times: 1e8, as } : { before: by === null && as !== 'share' ? '$' : '', after: as === 'share' ? '\u00a0%' : by ? `\u00a0${by}` : '', times, as };
 let unit = unitOf({ by: null, as: 'price' }, 1);
 /** From here on prices are written in this; `close`: about how much one costs. There is one chart at a time, so one for the page. */
-export function countIn(by: string | null | Count, close = 1): void { unit = unitOf(typeof by === 'object' && by ? by : { by, as: 'price' }, close); }
+export function countIn(by: string | null | Count, close = 1): void { const c = typeof by === 'object' && by ? by : { by, as: 'price' as const }; unit = unitOf(c, close); most = c.most ?? Infinity; }
+let most = Infinity;
+/** What no figure of the chart can be over: the scale names nothing above it. */
+export const mostOf = (): number => most;
 /** A figure written in a count of its own, whatever the chart's is. */
 export function writtenIn(count: Count, p: number): string { const was = unit; unit = unitOf(count, p); try { return macroPrice(p); } finally { unit = was; } }
 /** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789; in another coin 0.0352 BTC. A sum of values: $1.77T, 2.89M BTC; a share: 12.6 %. */

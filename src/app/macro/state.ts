@@ -52,22 +52,27 @@ export function dividedBy(one: Shown, by: Shown | null, as: Measure = 'price'): 
 /** A chart by its name, from an address or from storage; null where it names none. */
 export function readMacroCoin(name: unknown): MacroCoin | null {
   if (typeof name !== 'string') return null; const cap = name.endsWith(CAP), [one, by, more] = (cap ? name.slice(0, -CAP.length) : name).split('/') as [string, string?, string?];
+  // By the name it is read under, too.
+  if (one.endsWith('.D') && isCoin(one.slice(0, -2)) && by === undefined && !cap) return `${one.slice(0, -2) as Coin}/TOTAL`;
   return !isShown(one) || more !== undefined || by !== undefined && (!isShown(by) || !canDivide(one, by)) ? null : dividedBy(one, by ?? null, cap ? 'cap' : 'price');
 }
 export const isMacroCoin = (name: string): name is MacroCoin => readMacroCoin(name) === name;
 /** What is shown, and what it is divided by; null: nothing, so it is in dollars, or a share. */
 export function partsOf(coin: MacroCoin): readonly [Shown, Shown | null] { const [one, by] = (coin.endsWith(CAP) ? coin.slice(0, -CAP.length) : coin).split('/') as [Shown, Shown?]; return [one, by ?? null]; }
 export function measureOf(coin: MacroCoin): Measure { const [one, by] = partsOf(coin); return coin.endsWith(CAP) || isCoin(one) && by !== null && isSum(by) ? 'cap' : 'price'; }
-/** A chart's name as it is read: ETH/BTC, and ETH/BTC cap; `pairName`: a coin's own with the dollars it is in. */
-export const nameOf = (coin: MacroCoin): string => coin.endsWith(CAP) ? `${coin.slice(0, -CAP.length)} cap` : coin;
+/** A chart's name as it is read: ETH/BTC, ETH cap / BTC cap where the coins count by market cap, and SOL.D for a coin's share of the whole market; `pairName`: a coin's own with the dollars it is in. */
+export function nameOf(coin: MacroCoin): string {
+  const [one, by] = partsOf(coin); if (isCoin(one) && by === 'TOTAL') return `${one}.D`;
+  const cap = measureOf(coin) === 'cap', said = (x: Shown): string => cap && isCoin(x) ? `${x} cap` : x; return by === null ? said(one) : `${said(one)}${cap ? ' / ' : '/'}${said(by)}`;
+}
 export const pairName = (coin: MacroCoin): string => isCoin(coin) ? `${coin}/USD` : nameOf(coin);
 /**
  * How a chart's figures are written (dates.ts): in dollars, in the coin they are divided by, or as a bare number, as whatever is divided by a share is
  * (49,400 over 8.2 is 6,024). A part of the whole market is in per cent. A share over a market cap, with a dozen noughts, is one over a trillion dollars of it.
  */
 export function countedIn(coin: MacroCoin): Count {
-  const [one, by] = partsOf(coin), cap = measureOf(coin) === 'cap', kind = (x: Shown): Counted => isShare(x) ? 'share' : isSum(x) || cap ? 'value' : 'price', a = kind(one); if (by === null) return { by: null, as: a };
-  const b = kind(by); if (b === 'value') return by === 'TOTAL' || isCoin(one) && isSum(by) ? { by: '', as: 'share', times: 100 } : a === 'share' ? { by: '', as: 'price', times: 1e12 } : { by: '', as: 'price' };
+  const [one, by] = partsOf(coin), cap = measureOf(coin) === 'cap', kind = (x: Shown): Counted => isShare(x) ? 'share' : isSum(x) || cap ? 'value' : 'price', a = kind(one); if (by === null) return a === 'share' ? { by: null, as: a, most: 100 } : { by: null, as: a };
+  const b = kind(by); if (b === 'value') return by === 'TOTAL' || isCoin(one) && isSum(by) ? { by: '', as: 'share', times: 100, ...(by === 'TOTAL' ? { most: 1 } : {}) } : a === 'share' ? { by: '', as: 'price', times: 1e12 } : { by: '', as: 'price' };
   return { by: b === 'share' || a === 'share' ? '' : by, as: a === 'value' ? 'value' : 'price' };
 }
 /** The chart the view opens on: the one the address names, the one last chosen here while the live view is still on the coin it was on then, or that coin. Null: it has no history here. */
