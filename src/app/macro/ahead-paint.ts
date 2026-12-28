@@ -23,7 +23,7 @@ export interface Box { readonly x: number; readonly y: number; readonly w: numbe
 export interface Ring { readonly x: number; readonly y: number; readonly box: Box; readonly marks: readonly { readonly x: number; readonly y: number }[] }
 
 /** The way to a price of a day to come, a mark across it where another range begins (`lit`: the one pointed at); at its end a ring to take hold of, and what would be read there: over it, or `under` it where something else is said above. */
-export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: readonly WayStep[], passes: readonly Pass[], lit: number, said: readonly [string, string], kept: boolean, touch: boolean, under = false): Ring {
+export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: readonly WayStep[], passes: readonly Pass[], lit: number, said: readonly string[], kept: boolean, touch: boolean, under = false): Ring {
   const { p, view: v, w: pw, h: ph } = r, at = way.map(s => ({ x: v.xOf(s.t, pw), y: v.yOf(s.price, ph), ink: s.ink })), end = at[at.length - 1]!, marks = passes.map(q => ({ x: v.xOf(q.t, pw), y: v.yOf(q.price, ph) }));
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.lineJoin = ctx.lineCap = 'round';
   if (at.length > 1) {
@@ -33,11 +33,11 @@ export function paintWay(ctx: CanvasRenderingContext2D, r: GuestRoom, way: reado
     marks.forEach((q, k) => { const i = Math.max(1, at.findIndex(s => s.x >= q.x)), dx = at[i]!.x - at[i - 1]!.x, dy = at[i]!.y - at[i - 1]!.y, len = Math.max(0.01, Math.hypot(dx, dy)), half = k === lit ? 8 : 5; ctx.lineWidth = k === lit ? 2.6 : 1.5; line(ctx, q.x - dy / len * half, q.y + dx / len * half, q.x + dy / len * half, q.y - dx / len * half); });
   }
   ctx.restore();
-  const R = kept ? touch ? 9 : 6 : 4.5; ctx.fillStyle = p.bg; ctx.strokeStyle = end.ink; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(end.x, end.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  const R = kept ? touch ? 9 : 6 : 4.5; if (end.x > -R && end.x < pw + R) { ctx.fillStyle = p.bg; ctx.strokeStyle = end.ink; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(end.x, end.y, R, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
   // What it would read there, beside its end: on the left of it where the axis is near, as it mostly is.
-  ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const a = ctx.measureText(said[0]).width; ctx.font = SMALL; const wide = Math.max(a, ctx.measureText(said[1]).width) + 20 + (kept ? 16 : 0), tall = 34, x = clamp(end.x + 14 + wide < pw ? end.x + 14 : end.x - 14 - wide, 4, Math.max(4, pw - wide - 4)), above = end.y - tall - 10, below = end.y + 14, y = clamp(under ? below + tall < ph - 4 ? below : above : above > 4 ? above : below, 4, ph - tall - 4);
+  ctx.font = BOLD; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; const [name = '', ...more] = said, a = ctx.measureText(name).width + (kept ? 16 : 0); ctx.font = SMALL; const wide = Math.max(a, ...more.map(q => ctx.measureText(q).width)) + 20, tall = 21 + 13 * more.length, x = clamp(end.x + 14 + wide < pw ? end.x + 14 : end.x - 14 - wide, 4, Math.max(4, pw - wide - 4)), above = end.y - tall - 10, below = end.y + 14, y = clamp(under ? below + tall < ph - 4 ? below : above : above > 4 ? above : below, 4, ph - tall - 4);
   ctx.globalAlpha = 0.96; ctx.fillStyle = p.panel; ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(wide), tall, 3); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; ctx.fillStyle = end.ink; ctx.fillRect(x + 1, y + 1, 4, tall - 1);
-  ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(said[0], x + 12, y + 11.5); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(said[1], x + 12, y + 24.5); if (kept) { ctx.fillStyle = p.muted; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.fillText('×', x + wide - 10, y + 11.5); ctx.textAlign = 'left'; }
+  ctx.fillStyle = p.text; ctx.font = BOLD; ctx.fillText(name, x + 12, y + 11.5); ctx.fillStyle = p.muted; ctx.font = SMALL; more.forEach((q, i) => { ctx.fillText(q, x + 12, y + 24.5 + 13 * i); }); if (kept) { ctx.fillStyle = p.muted; ctx.font = BOLD; ctx.textAlign = 'center'; ctx.fillText('×', x + wide - 10, y + 11.5); ctx.textAlign = 'left'; }
   return { x: end.x, y: end.y, box: { x, y, w: wide, h: tall }, marks };
 }
 
@@ -114,3 +114,7 @@ export function paintFigure(ctx: CanvasRenderingContext2D, p: Palette, text: str
 }
 /** The open ring at what is read on a day to come. */
 export function paintReadingRing(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, ink: string): void { ctx.fillStyle = p.panel; ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+/** On the ring of a place that is kept, while a mouse is on it: a press lets go. */
+export function paintOff(ctx: CanvasRenderingContext2D, p: Palette, { x, y }: { readonly x: number; readonly y: number }): void {
+  ctx.fillStyle = p.text; ctx.beginPath(); ctx.arc(x, y, 7, 0, 2 * Math.PI); ctx.fill(); ctx.strokeStyle = p.bg; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; line(ctx, x - 2.7, y - 2.7, x + 2.7, y + 2.7); line(ctx, x + 2.7, y - 2.7, x - 2.7, y + 2.7); ctx.lineCap = 'butt';
+}

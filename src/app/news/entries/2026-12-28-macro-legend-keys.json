@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-macro-legend-keys",
+ "date": "2026-12-28",
+ "kind": "fixed",
+ "text": {
+  "en": "Macro: the buttons beside a line's name on the chart no longer slide away from under the mouse.",
+  "de": "Macro: Die Schaltflächen neben dem Namen einer Linie im Chart rutschen nicht mehr unter der Maus weg.",
+  "es": "Macro: los botones junto al nombre de una línea en el gráfico ya no se desplazan bajo el ratón.",
+  "fr": "Macro : les boutons à côté du nom d’une ligne sur le graphique ne se décalent plus sous la souris.",
+  "it": "Macro: i pulsanti accanto al nome di una linea sul grafico non scivolano più via da sotto il mouse.",
+  "ja": "マクロ：チャート上の線の名前の横にあるボタンが、マウスの下からずれなくなりました。",
+  "ko": "매크로: 차트에서 선 이름 옆의 버튼이 더 이상 마우스 아래에서 밀려나지 않습니다.",
+  "pt": "Macro: os botões ao lado do nome de uma linha no gráfico não fogem mais de debaixo do mouse.",
+  "ru": "Макро: кнопки рядом с названием линии на графике больше не уезжают из-под курсора мыши.",
+  "tr": "Macro: grafikte bir çizgi adının yanındaki düğmeler artık farenin altından kayıp gitmiyor.",
+  "uk": "Макро: кнопки поруч із назвою лінії на графіку більше не зсуваються з-під курсора миші.",
+  "zh": "宏观：图表上线条名称旁的按钮不再会从鼠标下方滑走。"
+ }
+}

@@ -16,11 +16,13 @@ import { heatInks, type HeatInks } from './together-map.ts';
  * The earlier tops and lows on the line of all signals, as rings with their years; and each whose day is still to come once more, as long after the last low, or the
  * highest price so far, as it came after the one before it, at the height the reading had then (cycle-times.ts). A soft band runs from the first of these to the last,
  * a line leads to it from the low they are counted from, and under it stands how long the earlier ones took. Point at a ring, and its time is drawn twice, there and
- * here, with a line across at its height. They are marks in time: no price is meant by them.
+ * here, with a line across at its height. The extension goes to it then, and stays there after a press (ahead-view.ts).
  */
 const BOLD = '600 10px ui-sans-serif, system-ui, sans-serif', PLAIN = '10px ui-sans-serif, system-ui, sans-serif';
 /** A ring, on a computer and on a phone, and how much larger the one pointed at; and how far the band reaches beyond its first and last ring (px). */
 const R = 4.2, SMALL = 3.4, LIT = 1.4, WING = MARKS_END - 5;
+/** As far to the right as a ring that was pressed may stay while the chart takes in the day it points to: a share of the plot. */
+const STAYS = 0.45;
 /** How near a mouse has to come to a ring, a finger to one of the days to come, and a finger to one on the line (px). */
 const REACH = 9, FINGER = 22, ON_LINE = 14;
 /** The words under a band: the least room they need across, and how many lines they may take. */
@@ -40,7 +42,9 @@ interface Band { readonly kind: Kind; readonly x0: number; readonly x1: number; 
 /** The rings beyond the plot's right end, in a word there: a press goes to them. */
 interface Tag extends Box { readonly text: string; readonly dots: readonly Dot[] }
 interface Word extends Box { readonly text: string }
-interface Lay { readonly r: StripRoom; readonly lane: Lane; readonly size: number; readonly dots: readonly Dot[]; readonly words: readonly Word[]; readonly open: Word | null; readonly bands: readonly Band[]; readonly tags: readonly Tag[]; spot(day: number): Spot | null }
+/** One of the years written, as something to point at: rings that lie on each other are told apart by theirs. */
+interface Name extends Box { readonly dot: Dot }
+interface Lay { readonly r: StripRoom; readonly lane: Lane; readonly size: number; readonly dots: readonly Dot[]; readonly words: readonly Word[]; readonly names: readonly Name[]; readonly open: Word | null; readonly bands: readonly Band[]; readonly tags: readonly Tag[]; spot(day: number): Spot | null }
 
 const yearOf = (from: number, day: number): number => new Date(from + day * DAY).getUTCFullYear();
 /** Years as one word: 2029, or 2029–30. */
@@ -62,7 +66,7 @@ export function placeYears<T extends Named>(dots: readonly T[], taken: readonly 
 }
 
 export class CycleMarks {
-  #marks: { readonly of: unknown; readonly marks: readonly CycleTime[] } | null = null; #lay: Lay | null = null; #lit: Dot | null = null; #tagged: Tag | null = null; #kept = ''; #card: HoverCard | null = null;
+  #marks: { readonly of: unknown; readonly marks: readonly CycleTime[] } | null = null; #lay: Lay | null = null; #lit: Dot | null = null; #tagged: Tag | null = null; #kept = ''; #tapped = false; #card: HoverCard | null = null;
   constructor(private page: MacroPage) {}
 
   /** All of them, as they were known on the last day shown. */
@@ -99,7 +103,8 @@ export class CycleMarks {
       const of = dots.filter(d => d.again && d.m.kind === b.kind); if (!of.length || of.every(d => years.some(w => w.of.includes(d)))) continue; const on = of.map(d => yearOf(days.from, d.m.on)), text = yearsOf(Math.min(...on), Math.max(...on)), w = wide(text), ys = of.map(d => d.y), top = b.kind === 'top';
       const box: Word = { text, x: Math.max(2, Math.min(pw - w - 2, (b.x0 + b.x1 - w) / 2)), y: top ? Math.max(...ys) + size + 3 : Math.min(...ys) - size - 14, w, h: 11 }; years = years.filter(q => !q.of.some(d => of.includes(d))); if (![...rings, ...years, ...tags].some(q => meet(q, box))) own.push(box);
     }
-    ctx.restore(); return { r, lane, size, dots, words: [...years, ...own, ...open ? [open] : []], open, bands, tags, spot };
+    const names = years.flatMap(({ x, y, h, of }) => { let before = ''; return [...new Set(of.map(d => d.year))].sort((a, b) => a - b).map((year): Name => { const at = x + wide(before), w = wide(String(year)); before += `${year} · `; return { x: at, y, w, h, dot: of.find(d => d.year === year)! }; }); });
+    ctx.restore(); return { r, lane, size, dots, names, words: [...years, ...own, ...open ? [open] : []], open, bands, tags, spot };
   }
   /** "low so far", under the ring it is about, or beside it where the rows leave no room there; "top so far" stands over it. It begins at the ring as long as it ends before `next`, the first day to come: the days that are over lie left of it. */
   #openWord({ m }: Dot, at: Spot, wide: (text: string) => number, size: number, pw: number, floor: number, next: number): Word {
@@ -130,9 +135,10 @@ export class CycleMarks {
 
   // ---- pointed at ------------------------------------------------------------------------------------------------------------------
 
-  /** The ring meant by a point: the nearest within reach, and in a band beyond the reach of the extension the one nearest in time, however high it stands. */
+  /** The ring meant by a point: the one whose year it is on, else the nearest within reach, and in a band beyond the reach of the extension the one nearest in time, however high it stands. */
   at(x: number, y: number, touch: boolean): Dot | null {
     const l = this.#lay; if (!l || y < l.lane.top - 12 || y > l.lane.foot + 7) return null; let best: Dot | null = null, off = Infinity;
+    const more = touch ? 3 : 1; for (const q of l.names) { const far = Math.abs(x - q.x - q.w / 2) + Math.abs(y - q.y - q.h / 2); if (x >= q.x - more && x <= q.x + q.w + more && y >= q.y - more && y <= q.y + q.h + more && far < off) { off = far; best = q.dot; } } if (best) return best;
     for (const d of l.dots) { const far = Math.hypot(d.x - x, d.y - y); if (far <= (touch ? d.again ? FINGER : ON_LINE : REACH) && far < off) { off = far; best = d; } }
     const { days, view, plotW } = l.r; if (best || x < view.xOf(days.from + (days.n + MOST_DAYS) * DAY, plotW)) return best;
     for (const b of l.bands) if (x >= b.x0 && x <= b.x1) for (const d of l.dots) { if (!d.again || d.m.kind !== b.kind) continue; const far = Math.abs(d.x - x) + Math.abs(d.y - y) / 1000; if (far < off) { off = far; best = d; } } return best;
@@ -152,12 +158,13 @@ export class CycleMarks {
   /** What it is on, or what is kept, drawn over the strip: the ring's time twice, once where it was and once from the last low (or top), and its card. With nothing pointed at, where the bands are counted from, and in the empty part of the strip under them, if there is one, how long the earlier ones took. */
   over(ctx: CanvasRenderingContext2D, empty: Box | null = null): void {
     const lay = this.#lay; if (!lay) { this.#card?.hide(); return; }
-    const shown = this.#lit ?? (this.#kept ? lay.dots.find(d => keyOf(d) === this.#kept) ?? null : null), tag = this.#tagged; ctx.save(); if (tag) this.#paintTag(ctx, lay.r, heatInks(lay.r.p), tag, true); if (shown) { this.#paintTime(ctx, lay, shown.m); this.#paintLit(ctx, lay, shown.m); } else for (const b of lay.bands) this.#paintCount(ctx, lay, b, empty); ctx.restore();
-    const said = shown ? this.#says(lay, shown) : tag ? this.#tagSays(lay, tag) : null, at = shown ?? tag; if (!said || !at) { this.#card?.hide(); return; }
+    const shown = this.#lit ?? (this.#kept ? lay.dots.find(d => keyOf(d) === this.#kept) ?? lay.dots.find(d => markOf(d.m) === markIn(this.#kept)) ?? null : null), tag = this.#tagged; ctx.save(); if (tag) this.#paintTag(ctx, lay.r, heatInks(lay.r.p), tag, true); if (shown) { this.#paintTime(ctx, lay, shown.m); this.#paintLit(ctx, lay, shown.m); } else for (const b of lay.bands) this.#paintCount(ctx, lay, b, empty); ctx.restore();
+    // What is kept has its time drawn; its card is there while it is pointed at, and after a tap until something else is touched.
+    const said = shown ? this.#lit || this.#tapped ? this.#says(lay, shown) : null : tag ? this.#tagSays(lay, tag) : null, at = shown ?? tag; if (!said || !at) { this.#card?.hide(); return; }
     const box = this.page.chart.over.getBoundingClientRect(); (this.#card ??= new HoverCard()).show(said, box.left + at.x, box.top + at.y, (shown ?? tag!.dots[0]!).m.kind === 'low');
   }
   /** The ring under the mouse once more, over the line that was laid across the strip at its height. */
-  relit(ctx: CanvasRenderingContext2D): void { if (!this.#lit || !this.#lay) return; ctx.save(); this.#paintLit(ctx, this.#lay, this.#lit.m); ctx.restore(); }
+  relit(ctx: CanvasRenderingContext2D): void { if (!this.#lit || !this.#lay) return; const { r } = this.#lay; ctx.save(); ctx.beginPath(); ctx.rect(0, r.top + 1, r.plotW, r.h - 1); ctx.clip(); this.#paintLit(ctx, this.#lay, this.#lit.m); ctx.restore(); }
   /** Where the line of a count lies: at the foot, where the lows are; that of the lows to come begins at a top. */
   #level({ lane }: Lay, kind: Kind): number { return Math.round(kind === 'top' ? lane.foot - 2 : lane.top + 2) + 0.5; }
   /** From the low (or top) to the band counted from it, and what the band stands for. */
@@ -183,15 +190,21 @@ export class CycleMarks {
     }
   }
   /** Every word again over what was laid across them, and the two rings of a mark, larger. */
-  #paintLit(ctx: CanvasRenderingContext2D, lay: Lay, m: CycleTime): void { const { r, spot, size } = lay, { days, view, plotW } = r, inks = heatInks(r.p), at = spot(m.was); this.#paintWords(ctx, lay); if (at) for (const d of [m.was, m.on]) if (Number.isFinite(d)) this.#ring(ctx, r, inks, { x: view.xOf(days.from + (d + 0.5) * DAY, plotW), y: at.y }, m.kind, size + LIT); }
+  #paintLit(ctx: CanvasRenderingContext2D, lay: Lay, m: CycleTime): void { const { r, spot, size } = lay, { days, view, plotW } = r, inks = heatInks(r.p), at = spot(m.was); this.#paintWords(ctx, lay); if (at) for (const d of [m.was, m.on]) if (Number.isFinite(d)) this.#ring(ctx, r, inks, { x: view.xOf(days.from + (d + 0.5) * DAY, plotW), y: at.y }, m.kind, size + LIT);
+    // Its year is underlined: of two that lie on each other, this one.
+    ctx.strokeStyle = m.kind === 'top' ? inks.high : inks.low; ctx.lineWidth = 1.5; for (const q of lay.names) if (q.dot.m === m) line(ctx, q.x, q.y + q.h + 0.5, q.x + q.w, q.y + q.h + 0.5); }
 
   #says({ r: { days }, dots }: Lay, { m, v, again, open, x }: Dot): InfoLine[] {
     const date = (d: number): string => dayWords(days.from + d * DAY), top = m.kind === 'top', n = hundred(v), after = (d: number): string => top ? tn(m.days, '{n} day after the low of {day}', '{n} days after the low of {day}', { n: counted(m.days), day: date(d) }) : tn(m.days, '{n} day after the top of {day}', '{n} days after the top of {day}', { n: counted(m.days), day: date(d) });
     const as = (q: CycleTime, i: number): InfoLine => ({ label: t('As in {year}', { year: String(yearOf(days.from, q.was)) }), text: date(q.on), rule: i === 0 });
     // Rings that lie on each other cannot be told apart by hand: the others say their days too.
-    if (again) return [{ text: t('If it took as long as in {year}: {day}', { year: String(yearOf(days.from, m.was)), day: date(m.on) }), bold: true, wrap: true }, { text: after(m.from), wrap: true }, { text: top ? t('The price top of {day} came {days} after its low, with All signals at {n}.', { day: date(m.was), days: daysWords(m.days), n }) : t('The price low of {day} came {days} after its top, with All signals at {n}.', { day: date(m.was), days: daysWords(m.days), n }), color: 'muted', wrap: true }, ...dots.filter(d => d.again && d.m !== m && d.m.kind === m.kind && Math.abs(d.x - x) <= REACH).map((d, i) => as(d.m, i))];
+    if (again) return [{ text: t('If it took as long as in {year}: {day}', { year: String(yearOf(days.from, m.was)), day: date(m.on) }), bold: true, wrap: true }, { text: after(m.from), wrap: true }, { text: top ? t('The price top of {day} came {days} after its low, with All signals at {n}.', { day: date(m.was), days: daysWords(m.days), n }) : t('The price low of {day} came {days} after its top, with All signals at {n}.', { day: date(m.was), days: daysWords(m.days), n }), color: 'muted', wrap: true }, ...this.#short(m, v), ...dots.filter(d => d.again && d.m !== m && d.m.kind === m.kind && Math.abs(d.x - x) <= REACH).map((d, i) => as(d.m, i))];
     const said: InfoLine[] = [{ text: open ? top ? t('Price top so far: {day}', { day: date(m.was) }) : t('Price low so far: {day}', { day: date(m.was) }) : top ? t('Price top: {day}', { day: date(m.was) }) : t('Price low: {day}', { day: date(m.was) }), bold: true, wrap: true }, { text: after(m.since), wrap: true }, { label: t('Price'), text: macroPrice((top ? days.h : days.l)[m.was]!), rule: true }, { label: t('All signals'), text: n }]; if (!open) return [...said, { label: t('Counted from {day}', { day: date(m.from) }), text: date(m.on) }];
     const of = this.marks.filter(q => q.from === m.was); return [...said, { text: this.#took(top ? 'low' : 'top'), wrap: true, rule: true }, ...of.map(q => as(q, 1))];
+  }
+  /** Why the extension stops short of a ring, where it does. */
+  #short(m: CycleTime, v: number): InfoLine[] {
+    const most = this.page.ahead?.fallsShort(m, v) ?? null; return most === null ? [] : [{ text: m.kind === 'top' ? t('At a steady pace, All signals would not read much above {n} by then, however high the price.', { n: hundred(most) }) : t('At a steady pace, All signals would not read much below {n} by then, however low the price.', { n: hundred(most) }), wrap: true }];
   }
   /** What the word at the plot's end stands for. */
   #tagSays({ r: { days } }: Lay, { dots }: Tag): InfoLine[] {
@@ -201,18 +214,35 @@ export class CycleMarks {
 
   // ---- hands -----------------------------------------------------------------------------------------------------------------------
 
-  /** A press on a ring keeps what it shows, and another lets go of it; one on the word at the plot's end goes there. Anywhere else it lets go of the one kept. */
+  /** A press on a ring keeps its time, and another lets go of it; one on the word at the plot's end goes there. Anywhere else it lets go of the one kept. */
   press(x: number, y: number, touch: boolean): boolean {
-    const d = this.at(x, y, touch), tag = d ? null : this.#tagAt(x, y, touch), was = this.#kept; this.#kept = ''; if (d) { if (keyOf(d) !== was) this.#kept = keyOf(d); else this.#card?.hide(); this.page.chart.invalidateOver(); return true; }
-    if (tag) { this.#go(tag); return true; } if (was) this.page.chart.invalidateOver(); return false;
+    const d = this.at(x, y, touch), tag = d ? null : this.#tagAt(x, y, touch), was = this.#kept; if (d) { this.keep(keyOf(d) === was ? null : d, touch); return true; }
+    if (was) this.keep(null); if (tag) this.#go(tag.dots.map(d => d.m)); return tag !== null;
   }
-  /** To the days of these rings, with the time they are counted over. */
-  #go({ dots }: Tag): void {
-    const { chart, days } = this.page, v = chart.view, last = Math.max(...dots.map(d => d.m.on)) + 1, first = Math.min(...dots.map(d => d.m.from)), span = Math.max(v.t1 - v.t0, (last - first) * 1.3 * DAY), end = days.from + last * DAY + span * (MARKS_END + R) / chart.plotW; chart.go(end - span, end);
+  /** Keep the time of a ring, or of none. */
+  keep(d: Dot | null, touch = false): void { this.#kept = d ? keyOf(d) : ''; this.#tapped = d !== null && touch; if (!this.#tapped) this.#card?.hide(); this.page.chart.invalidateOver(); }
+  /** The mark whose time is kept, however it was asked for (`markOf`); '' where none is. */
+  get kept(): string { return this.#kept ? markIn(this.#kept) : ''; }
+  /** A finger touched something else: the card of what it tapped goes. */
+  untap(): void { if (!this.#tapped) return; this.#tapped = false; this.#card?.hide(); this.page.chart.invalidateOver(); }
+  /**
+   * To the day a ring of the past points to, where that is out of sight: the chart takes in more time until it is there. The ring that was pressed stays where
+   * it is, under the hand, so that one more press lets go; one far to the right makes room.
+   */
+  show(m: CycleTime): void {
+    const { chart, days } = this.page, { view: v, plotW: w } = chart, x = v.xOf(days.from + (m.on + 0.5) * DAY, w); if (x >= R && x <= w - R) return;
+    const ring = days.from + (m.was + 0.5) * DAY, end = days.from + (m.on + 1) * DAY, at = Math.max(0, Math.min(STAYS, v.xOf(ring, w) / w)), span = Math.max(v.t1 - v.t0, (end - ring) / (1 - (MARKS_END + R) / w - at)); chart.go(ring - at * span, ring + (1 - at) * span);
+  }
+  /** To the days of these, with the time they are counted over. */
+  #go(of: readonly CycleTime[]): void {
+    const { chart, days } = this.page, v = chart.view, last = Math.max(...of.map(m => m.on)) + 1, first = Math.min(...of.map(m => m.from)), span = Math.max(v.t1 - v.t0, (last - first) * 1.3 * DAY), end = days.from + last * DAY + span * (MARKS_END + R) / chart.plotW; chart.go(end - span, end);
   }
   /** Escape. */
-  letGo(): boolean { if (!this.#kept) return false; this.#kept = ''; this.page.chart.invalidateOver(); return true; }
-  quiet(): void { this.#kept = ''; this.#lit = this.#tagged = null; this.#card?.hide(); }
+  letGo(): boolean { if (!this.#kept) return false; this.keep(null); return true; }
+  quiet(): void { this.#tapped = false; this.#lit = this.#tagged = null; this.#card?.hide(); }
 }
-const keyOf = ({ m, again }: Dot): string => `${m.kind}${m.was}${again ? '+' : ''}`;
-const counted = (n: number): string => n.toLocaleString('en-US'), daysWords = (n: number): string => tn(n, '{n} day', '{n} days', { n: counted(n) });
+/** A top or a low by its own day; and a ring of it, on that day or on the one to come. */
+export const markOf = ({ kind, was }: CycleTime): string => `${kind}${was}`;
+const keyOf = ({ m, again }: Dot): string => `${markOf(m)}${again ? '+' : ''}`, markIn = (key: string): string => key.replace('+', '');
+const counted = (n: number): string => n.toLocaleString('en-US');
+export const daysWords = (n: number): string => tn(n, '{n} day', '{n} days', { n: counted(n) });

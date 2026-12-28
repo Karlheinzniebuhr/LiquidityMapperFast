@@ -3,7 +3,7 @@ import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
 import { RUNS_ON, TOO_ROUGH } from './ahead.ts';
-import { paintFigure, paintReadingRing, restAt, words, type Box, type Level } from './ahead-paint.ts';
+import { paintFigure, paintOff, paintReadingRing, restAt, words, type Box, type Level } from './ahead-paint.ts';
 import { DAY, type Days } from './candles.ts';
 import { groupName, leansOf } from './catalog.ts';
 import { traceOf, type Pointer, type StripArt, type StripRoom, type StripScale } from './chart.ts';
@@ -113,8 +113,10 @@ export class AllStrip implements StripArt {
   follow(ctx: CanvasRenderingContext2D, r: StripRoom, q: Pointer | null): void {
     this.#see(ctx, r, q); const votes = this.page.votes, all = votes && this.page.ready(TOGETHER) ? this.#room(ctx, r) : null, on = this.times.point(all ? this.times.lay(ctx, r, this.#scale(r, all.line), votes!.read, floorOf(r, all)) : null, q); if (on) this.#clearBeside(ctx, r, all!, on.y, true);
     const room = !on && q?.region === 'strip' && q.x <= r.view.xOf(r.days.from + r.days.n * DAY, r.plotW) ? this.#room(ctx, r) : null; if (q && room && this.#hit(r, room, q.y) === TOGETHER) this.#clearBeside(ctx, r, room, q.y, true);
-    this.#paintAhead(ctx, r); ctx.save(); ctx.beginPath(); ctx.rect(0, r.top + 1, r.plotW, r.h - 1); ctx.clip(); this.times.over(ctx, all && this.#empty(r, all)); ctx.restore(); this.#say(ctx, r, this.#led || this.#shown, true);
+    this.#paintAhead(ctx, r); ctx.save(); ctx.beginPath(); ctx.rect(0, r.top + 1, r.plotW, r.h - 1); ctx.clip(); this.times.over(ctx, all && this.#empty(r, all)); ctx.restore(); this.#say(ctx, r, this.#led || this.#shown, true); this.#paintOff(ctx, r);
   }
+  /** The mouse is on the place kept: its ring says that a press lets go. */
+  #paintOff(ctx: CanvasRenderingContext2D, r: StripRoom): void { const at = this.page.ahead.offers(TOGETHER); if (at) paintOff(ctx, r.p, at); }
   /** Where nothing is drawn right of the rows: past today, or past the days they are drawn on for. */
   #empty(r: StripRoom, room: MapRoom): Box | null { const first = room.rows[0]; if (!first) return null; const x = r.view.xOf(r.days.from + (r.days.n + (this.page.ahead.rows?.way.days ?? 0)) * DAY, r.plotW) + 8, y = r.top + first.y + 2; return { x, y, w: r.plotW - 4 - x, h: r.top + r.h - y }; }
   /** Room for a height's own figure on the scale, and for its line and the days counted on either side of it on the way there: what stands beside the scale this close to it goes. */
@@ -184,8 +186,8 @@ export class AllStrip implements StripArt {
   level(r: StripRoom, q: Pointer): Level | null {
     const l = this.#last, all = this.page.votes, now = this.page.allOn(); if (!l || !all || !now) return null; const y = this.#scale(r, l.room.line), foot = y(0), top = y(1), read = (d: number): number => all.read[d]!, on = this.times.lit;
     // On a ring the line lies on what was read on its day, and the rings stand over it.
-    if (on) return { y: on.y, v: on.v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(on.v, heatInks(r.p)), beside: true, ring: on.x, after: ctx => { this.times.relit(ctx); } };
-    if (q.x > r.view.xOf(r.days.from + r.days.n * DAY, r.plotW)) { const on = this.page.ahead.rows; if (!on?.to || !this.page.ahead.handed) return null; const v = on.way.read(on.way.days); return { y: y(v), v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(v, heatInks(r.p)), beside: true, ring: r.view.xOf(r.days.from + (r.days.n - 0.5 + on.way.days) * DAY, r.plotW) }; }
+    if (on) return { y: on.y, v: on.v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(on.v, heatInks(r.p)), beside: true, ring: on.x, after: ctx => { this.times.relit(ctx); this.#paintOff(ctx, r); } };
+    if (q.x > r.view.xOf(r.days.from + r.days.n * DAY, r.plotW)) { const on = this.page.ahead.rows; if (!on?.to || !this.page.ahead.handed) return null; const v = on.way.read(on.way.days); return { y: y(v), v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(v, heatInks(r.p)), beside: true, ring: r.view.xOf(r.days.from + (r.days.n - 0.5 + on.way.days) * DAY, r.plotW), after: ctx => { this.#paintOff(ctx, r); } }; }
     if (this.#hit(r, l.room, q.y) !== TOGETHER || q.y < top - 4 || q.y > foot + 5) return null;
     const at = clamp(restAt(q.y, y(now.read)), top, foot), v = at === y(now.read) ? now.read : (foot - at) / (foot - top); return { y: at, v, say: hundred, read, ...traceOf(r, read, y), ink: inkOf(now.read, heatInks(r.p)), beside: true };
   }

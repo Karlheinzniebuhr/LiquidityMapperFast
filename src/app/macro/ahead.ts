@@ -22,7 +22,7 @@ export const TOO_ROUGH: ReadonlySet<string> = new Set(['lossshare', 'nvt']);
 /** The signals whose own rows run on. */
 export const RUNS_ON: ReadonlySet<string> = new Set(TOLD.filter(id => !TOO_ROUGH.has(id)));
 /** How far off the reading of all signals was on past days, given the close that came: half of the time and nine times of ten, in points of 100. */
-export const OFF_BY = { days: [90, 365], half: [3, 8], most: [6, 20] } as const;
+export const OFF_BY = { days: [90, 365, 728, 1095], half: [3, 8, 15, 24], most: [6, 20, 36, 41] } as const;
 
 /** What is known up to a day: the coin's days, the on-chain series laid on them, each signal's reading by day, and what the coins last cost. */
 export interface Grounds { readonly days: Days; chain(id: string): ArrayLike<number>; read(id: string): ArrayLike<number> | null; readonly cost: CostMap | null; /** Who votes on the coin; Bitcoin's four families where nothing is said. */ readonly jury?: Jury }
@@ -146,13 +146,15 @@ export class SignalsAhead {
   /** The signals of the chain and of the miners. The closes since the chain was last known are gone through first. `shares`: whether the coins at a loss are wanted, which are the slow part. */
   #ofChain(shares = true): Map<string, Step> {
     const base = this.#chain, out = new Map<string, Step>(); if (!base) return out; const c = this.#c, { last } = this, { at, paces, lost } = base, q: Chain = { ...base.now }, from = this.#from; let day = at, live = q.ended / q.made, share = NaN, near = 0, week = 0, older = 0, kept = 1;
-    const known: number[] = [], on = (d: number): number => d <= at ? c[d]! : known[d - at - 1]!, mean = rolling(c, at, 90), soon = rolling(c, at, 7), old = rolling(c, at, YEAR, YEAR), year = this.#payYear(at), pays: number[] = []; for (let k = 6; k >= 1; k--) pays.push(this.#payOn(at - k + 1)); const sold: [number, number][] = [];
+    const known: number[] = [], on = (d: number): number => d <= at ? c[d]! : known[d - at - 1]!, mean = rolling(c, at, 90), soon = rolling(c, at, 7), old = rolling(c, at, YEAR, YEAR), year = this.#payYear(at), pays: number[] = []; for (let k = 6; k >= 1; k--) pays.push(this.#payOn(at - k + 1));
+    // The coins that changed hands on each day since: at what price, and how many of them, measured as if none had moved on; `kept` tells how much of that is left.
+    const prices: number[] = [], sold: number[] = [];
     const rhodl = this.g.read('rhodl')?.[at] ?? NaN; let wave = NaN; { let a = 0, b = 0; for (let k = 0; k < 7; k++) a += c[at - k]! / 7; for (let k = YEAR; k < 2 * YEAR; k++) b += c[at - k]! / YEAR; wave = at >= 2 * YEAR ? rhodl / (a * ((from + at * DAY - BORN) / DAY) / b) : NaN; }
     const go = (close: number): void => {
       day++; known.push(close); const t = from + day * DAY, coins = minedOn(t); q.supply += coins; q.miners += coins * close; q.ended += paces.ended; q.made += q.supply; q.value += paces.value * close; live = q.ended / q.made;
       q.cost += paces.cost * (close - q.cost); q.median += paces.median * (close - q.median); q.recent += paces.recent * (close - q.recent); q.long += paces.long * (on(day - LONG) - q.long); q.bank += paces.bank * close;
       const cap = close * q.supply, off = cap - q.mean; q.days++; q.mean += off / q.days; q.squares += off * (cap - q.mean); near = mean(close); week = soon(close); older = old(close);
-      if (lost && shares) { kept *= 1 - paces.cost; for (const s of sold) s[1] *= 1 - paces.cost; let moved = 0; for (const [p, w] of sold) if (p > close * (1 + ENDS)) moved += w; sold.push([close, paces.cost]); share = Math.min(1, Math.max(0, kept * (lost(close) + base.lostBy) + moved)); }
+      if (lost && shares) { kept *= 1 - paces.cost; const over = close * (1 + ENDS), n = prices.length; let moved = 0; for (let i = 0; i < n; i++) if (prices[i]! > over) moved += sold[i]!; prices.push(close); sold.push(paces.cost / kept); share = Math.min(1, Math.max(0, kept * (lost(close) + base.lostBy + moved))); }
       pays.push(year(close, day)); if (pays.length > 7) pays.shift();
     };
     for (let d = at + 1; d <= last; d++) go(c[d]!);
@@ -177,9 +179,11 @@ export class SignalsAhead {
   }
   /** Where such readings stand among a signal's own days so far, the supposed ones before each included: what `standing` says of the whole. `from`: the first day this is wanted of. */
   places(id: string, read: ArrayLike<number>, from = 0): Float64Array {
-    const past = this.#past.get(id)!, n = read.length, out = new Float64Array(n).fill(NaN), mine = new Float64Array(n); let k = 0; for (let j = 0; j < from; j++) if (Number.isFinite(read[j]!)) mine[k++] = read[j]!; mine.subarray(0, k).sort();
+    const past = this.#past.get(id)!, n = read.length, out = new Float64Array(n).fill(NaN), mine = new Float64Array(n); let k = 0; for (let j = 0; j < from; j++) if (Number.isFinite(read[j]!)) mine[k++] = read[j]!; mine.subarray(0, k).sort(); let a = past.length >> 1, b = k >> 1;
     for (let j = from; j < n; j++) {
-      const v = read[j]!; if (!Number.isFinite(v)) continue; const near = ALIKE * Math.abs(v), lower = below(past, past.length, v - near) + below(mine, k, v - near), most = upTo(past, past.length, v + near) + upTo(mine, k, v + near) + 1, i = below(mine, k, v); mine.copyWithin(i + 1, i, k); mine[i] = v; k++;
+      const v = read[j]!; if (!Number.isFinite(v)) continue; const near = ALIKE * Math.abs(v); a = belowNear(past, past.length, v - near, a); b = belowNear(mine, k, v - near, b); const e = past[a]! <= v + near ? upTo(past, past.length, v + near) : a, f = b < k && mine[b]! <= v + near ? upTo(mine, k, v + near) : b, lower = a + b, most = e + f + 1;
+      // It takes its place behind the ones that are the same: nothing has to move for the next of a long row of them.
+      let i = f; while (i > b && mine[i - 1]! > v) i--; if (i < k) mine.copyWithin(i + 1, i, k); mine[i] = v; k++;
       const seen = past.length + k; if (seen >= YEAR) out[j] = (lower + most) / 2 / seen;
     } return out;
   }
@@ -195,6 +199,11 @@ export class SignalsAhead {
 }
 /** How many of the first `n` of an ordered row are under `v`, and how many are not over it. */
 function below(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! < v) lo = m + 1; else hi = m; } return lo; }
+/** `below`, looked for from a place on that lies close to it as a rule: a signal moves little from one day to the next. */
+function belowNear(a: Float64Array, n: number, v: number, from: number): number {
+  let lo = Math.min(from, n), hi = lo, by = 1; if (lo < n && a[lo]! < v) { do { lo = hi + 1; hi = Math.min(n, hi + by); by *= 2; } while (hi < n && a[hi]! < v); } else { while (lo > 0 && a[lo - 1]! >= v) { hi = lo - 1; lo = Math.max(0, lo - by); by *= 2; } }
+  while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! < v) lo = m + 1; else hi = m; } return lo;
+}
 function upTo(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! <= v) lo = m + 1; else hi = m; } return lo; }
 
 /** All the signals on the days of a way, or on those from `from` on: each one's places, the families' votes, and the reading, as `together` makes them; the signals that cannot be told have no vote in it. */
