@@ -42,7 +42,9 @@ export class FoldChart {
   get values(): readonly number[] | null { const c = this.page.compass.held, at = c?.marks.filter(m => m.kind === 'value').map(m => c.days.from + m.day * DAY); return at?.length ? at : null; }
   get by(): '' | FoldBy { const f = this.page.settings.state.fold, own = f === 'value' && !this.values ? 'halving' : f; return own === 'halving' && this.page.coin !== 'BTC' ? 'top' : own; }
   refresh(): void {
-    const by = this.by, days = this.page.days; setHidden(this.root, !by); this.page.chart.root.classList.toggle('folded', !!by); if (!by || !days.n) return;
+    const by = this.by, days = this.page.days; setHidden(this.root, !by); this.page.chart.root.classList.toggle('folded', !!by); if (!by) return;
+    // With another coin's history on its way, nothing of the one before stays.
+    if (!days.n) { this.#key = ''; this.#pieces = []; this.#head.replaceChildren(); this.#said.textContent = ''; this.#size(); this.#soon(); return; }
     const values = by === 'value' ? this.values! : null, key = `${by}|${values?.length ?? 0}|${days.n}|${days.from}|${days.c[days.n - 1]}`;
     if (key !== this.#key) {
       this.#key = key; const cycles = by === 'halving' || values ? null : cyclesOf(days, 0.6), cuts = values ? values : by === 'halving' ? HALVINGS : (by === 'top' ? cycles!.tops : cycles!.lows).map(d => days.from + d * DAY);
@@ -58,7 +60,7 @@ export class FoldChart {
     if (this.root.hidden || !this.#w) return;
     const g = this.#canvas.getContext('2d')!, r = this.#canvas.width / this.#w, p = this.page.palette, w = this.#w, h = this.#h, days = this.page.days, by = this.by, pieces = this.#pieces;
     g.setTransform(r, 0, 0, r, 0, 0); g.fillStyle = p.bg; g.fillRect(0, 0, w, h);
-    if (!pieces.length) { g.fillStyle = p.muted; g.font = '12px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(t('This coin has no full cycle to lay over another yet.'), w / 2, h / 2); return; }
+    if (!days.n) return; if (!pieces.length) { g.fillStyle = p.muted; g.font = '12px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(t('This coin has no full cycle to lay over another yet.'), w / 2, h / 2); return; }
     const pw = w - AXIS, ph = h - FOOT, now = pieces[pieces.length - 1]!, most = Math.max(...pieces.map(q => q.n), 400), span = by === 'halving' ? Math.max(1500, now.n) : most * 1.02;
     let lo = Infinity, hi = -Infinity; for (const q of pieces) for (const v of q.k) { if (v < lo) lo = v; if (v > hi) hi = v; }
     this.#age = Math.min(1, (now.n - 1) / span); const x = (d: number): number => d / span * (pw - 58), d = this.#x === null ? now.n - 1 : Math.max(0, Math.min(Math.floor(span), Math.round(this.#x / (pw - 58) * span))); this.#say(d, days.from);

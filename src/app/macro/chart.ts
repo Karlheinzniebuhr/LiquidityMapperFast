@@ -24,7 +24,7 @@ import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { countsOf, isBeyond, rareSide, rarerSide, streakOn, type Streak } from './streaks.ts';
 import type { Asked } from './streak-card.ts';
 import { paintCrossed } from './followed-paint.ts';
-import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, mostOf, multipleText, shareText } from './dates.ts';
+import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, mostOf, multipleText, placeDates, shareText } from './dates.ts';
 
 /**
  * The Macro chart: every day of a coin on one canvas, whole or a month at a time, on a scale where equal steps are equal growth. What it draws is
@@ -264,12 +264,13 @@ export class MacroChart {
   constructor(private host: ChartHost) {
     this.root.append(this.base, this.over);
     this.#listen();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { this.resize(); this.#changedView(); }).observe(this.root);
+    if (typeof ResizeObserver === 'function') { this.#seen = new ResizeObserver(() => { this.resize(); this.#changedView(); }); this.#seen.observe(this.root); }
     sharpens(this.#sharp);
   }
+  #seen: ResizeObserver | null = null; readonly #off = new AbortController();
   readonly #sharp: Sharpened = { resize: () => this.resize(), paint: () => { this.#paint(); this.#paintOver(); } };
   /** Taken off the page for good: no picture draws it any more. */
-  done(): void { unsharpen(this.#sharp); cancelAnimationFrame(this.#frame); cancelAnimationFrame(this.#overFrame); this.#move = null; }
+  done(): void { this.#off.abort(); this.#seen?.disconnect?.(); unsharpen(this.#sharp); cancelAnimationFrame(this.#frame); cancelAnimationFrame(this.#overFrame); this.#move = null; }
 
   // ---- the room --------------------------------------------------------------------------------------------------------------------
 
@@ -378,6 +379,8 @@ export class MacroChart {
     if (this.#move && !this.#move.until(now)) this.#move = null;
     for (const [id, g] of this.#glides) { const s = g.clock(now); g.left = (1 - s) ** 3; if (s >= 1) this.#glides.delete(id); }
     this.#paint(); this.#paintOver();
+    // The prices moved under a mouse that rests on their scale: what is told of the one under it moves along.
+    if (this.#priced !== null && !this.#dragging && this.pointer && this.view.pOf(this.pointer.y, this.plotH) !== this.#priced) this.#tellPrice(true);
     if (this.#move || this.#glides.size) this.invalidate(); this.#settle(now);
   }
 
@@ -411,6 +414,11 @@ export class MacroChart {
       return s < 1;
     } };
     this.invalidate();
+  }
+  /** The newest day stays in view, with days before it, as far back as there are any: the chart moves along no further than it has to. Whether it did. */
+  keepEnd(): boolean {
+    const v = this.view, span = v.t1 - v.t0, end = this.days.from + this.days.n * DAY, last = end + this.after(span) - span; if (!this.days.n) return false;
+    const to = v.t0 < last ? last : Math.min(v.t0, Math.max(end - span * 0.4, this.days.from - span * 0.012)); if (Math.abs(to - v.t0) < 1) return false; this.#move = null; v.t0 = to; v.t1 = to + span; this.#changedView(); return true;
   }
   /** Whether the window is on its way somewhere. */
   get moving(): boolean { return this.#move !== null; }
@@ -569,12 +577,8 @@ export class MacroChart {
     this.strips.forEach((s, i) => { this.#paintStrip(ctx, s, i, p, ticks); this.#paintDrawn(ctx, s, p); });
     // The dates at the foot, along the whole plot.
     ctx.fillStyle = p.panel; ctx.fillRect(0, h - FOOT_H, w, FOOT_H); ctx.strokeStyle = p.line; line(ctx, 0, h - FOOT_H + 0.5, w, h - FOOT_H + 0.5);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; let right = -Infinity;
-    for (const k of ticks) {
-      ctx.font = k.strong ? BOLD : FONT; ctx.fillStyle = k.strong ? p.text : p.muted; const x = v.xOf(k.t, pw), half = ctx.measureText(k.text).width / 2;
-      if (x - half < 4 || x + half > pw - 4 || x - half < right + 10) continue;
-      ctx.fillText(k.text, x, h - FOOT_H / 2 + 0.5); right = x + half;
-    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const k of placeDates(ticks, t => v.xOf(t, pw), (text, strong) => { ctx.font = strong ? BOLD : FONT; return ctx.measureText(text).width; }, pw)) { ctx.font = k.strong ? BOLD : FONT; ctx.fillStyle = k.strong ? p.text : p.muted; ctx.fillText(k.text, k.x, h - FOOT_H / 2 + 0.5); }
     ctx.textAlign = 'left';
   }
 
@@ -863,11 +867,17 @@ export class MacroChart {
     const cost = this.cost!, who = this.holders as Holders, v = this.view, end = this.days.from + this.days.n * DAY;
     if (!this.#map || this.#map.cost !== cost || this.#map.who !== who || this.#map.dark !== p.dark) this.#map = { cost, who, dark: p.dark, images: holderImages(cost, who, p.dark) };
     const x0 = v.xOf(cost.time(0) - cost.every / 2, pw), x1 = v.xOf(cost.time(cost.cols - 1) + cost.every / 2, pw), y = (q: number): number => v.yOf(q, ph), right = Math.min(pw + 2, v.xOf(Math.min(end, cost.time(cost.cols - 1) + cost.every / 2), pw));
+    // With the chart cut at a day of the past, the week after it was not known yet: the last one that was goes on until there.
+    const known = cost.columnAt(end), seam = known >= 0 && known < cost.cols - 1 ? Math.min(right, v.xOf(cost.time(known), pw)) : right;
     const closes = this.#closes(pw, ph); if (closes.length < 2 || right <= 0) return;
     for (const [image, edge] of [[this.#map.images.loss, -20], [this.#map.images.profit, ph + 20]] as const) {
       const cut = new Path2D(); cut.moveTo(closes[0]![0], edge); for (const [x, at] of closes) cut.lineTo(x, at); const last = closes[closes.length - 1]!; cut.lineTo(Math.max(last[0], right), last[1]); cut.lineTo(Math.max(last[0], right), edge); cut.closePath();
-      ctx.save(); ctx.globalAlpha = this.tint * this.#hush; ctx.clip(cut); ctx.beginPath(); ctx.rect(-10, -20, right + 10, ph + 40); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      this.#layMap(ctx, image, x0, x1, y, pw, ph); ctx.restore();
+      ctx.save(); ctx.globalAlpha = this.tint * this.#hush; ctx.clip(cut); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      for (const last of seam < right ? [false, true] : [false]) {
+        ctx.save(); ctx.beginPath(); ctx.rect(last ? seam : -10, -20, last ? right - seam : seam + 10, ph + 40); ctx.clip();
+        if (last) this.#layMap(ctx, image, seam, right, y, pw, ph, known, 1); else this.#layMap(ctx, image, x0, x1, y, pw, ph); ctx.restore();
+      }
+      ctx.restore();
     }
   }
   /** The days' closes in view, as drawn, at most one a pixel. */
@@ -876,15 +886,16 @@ export class MacroChart {
     for (let i = a; i < b; i += step) { const q = d.c[i]!; if (q > 0) out.push([v.xOf(d.from + (i + 0.5) * DAY, pw), clamp(v.yOf(q, ph), -1e5, 1e5)]); }
     return out;
   }
-  #layMap(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, x0: number, x1: number, y: (q: number) => number, pw: number, ph: number): void {
+  /** The map's columns, all of them or `cols` from `first` on, between two places across. */
+  #layMap(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, x0: number, x1: number, y: (q: number) => number, pw: number, ph: number, first = 0, cols = this.cost!.cols): void {
     const cost = this.cost!, top = 10 ** (cost.low + (cost.rows - 0.5) / cost.per), foot = 10 ** (cost.low - 0.5 / cost.per);
-    if (this.flat === 0 && this.view.scale === 'log') ctx.drawImage(image, x0, y(top), x1 - x0, y(foot) - y(top));
+    if (this.flat === 0 && this.view.scale === 'log') ctx.drawImage(image, first, 0, cols, cost.rows, x0, y(top), x1 - x0, y(foot) - y(top));
     else if (this.flat === 0) {
       // Dollars evenly spaced: each price step as tall as it is there.
-      const step = 2; for (let r = 0; r < cost.rows; r += step) { const a = y(10 ** (cost.low + (r - 0.5) / cost.per)), b = y(10 ** (cost.low + (r + step - 0.5) / cost.per)); if (a < -2 || b > ph + 2) continue; ctx.drawImage(image, 0, Math.max(0, cost.rows - r - step), cost.cols, step, x0, b, x1 - x0, a - b + 0.5); }
+      const step = 2; for (let r = 0; r < cost.rows; r += step) { const a = y(10 ** (cost.low + (r - 0.5) / cost.per)), b = y(10 ** (cost.low + (r + step - 0.5) / cost.per)); if (a < -2 || b > ph + 2) continue; ctx.drawImage(image, first, Math.max(0, cost.rows - r - step), cols, step, x0, b, x1 - x0, a - b + 0.5); }
     } else {
       // Turned to multiples: each week moves up or down as its measure stood then.
-      const wide = (x1 - x0) / cost.cols; for (let c = 0; c < cost.cols; c++) { const x = x0 + c * wide; if (x > pw || x + wide < 0) continue; const k = this.factor(dayAt(this.days, cost.time(c) - DAY)); if (!Number.isFinite(k)) continue; const a = y(top * k), b = y(foot * k); ctx.drawImage(image, c, 0, 1, cost.rows, x, a, wide + 0.6, b - a); }
+      const wide = (x1 - x0) / cols; for (let c = first; c < first + cols; c++) { const x = x0 + (c - first) * wide; if (x > pw || x + wide < 0) continue; const k = this.factor(dayAt(this.days, cost.time(c) - DAY)); if (!Number.isFinite(k)) continue; const a = y(top * k), b = y(foot * k); ctx.drawImage(image, c, 0, 1, cost.rows, x, a, wide + 0.6, b - a); }
     }
   }
 
@@ -1154,8 +1165,9 @@ export class MacroChart {
   /** The pointer held in the strip at a height and right of today, however far the hand strays. */
   #within(y: number): void { const q = this.pointer, i = this.strips.findIndex(s => s === this.stripAt(y)); if (!q || i < 0) return; const top = this.stripTop(i), first = this.view.xOf(this.days.from + (this.days.n + 0.5) * DAY, this.plotW); this.pointer = { ...q, region: 'strip', x: Math.min(Math.max(q.x, first), this.plotW - 1), y: clamp(q.y, top + 1, top + this.stripTall(i) - 1) }; }
   #at(e: { clientX: number; clientY: number }): { x: number; y: number } { const b = this.over.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; }
-  #priced = false;
-  #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && !this.#priced) return; this.#priced = at !== null; this.onPrice(at === null ? null : this.view.pOf(at, this.plotH), at ?? 0); }
+  /** The price told of while the mouse is on its scale. */
+  #priced: number | null = null;
+  #tellPrice(on: boolean): void { const q = this.pointer, at = on && q && this.flat === 0 && this.days.n > 0 && (q.region === 'ladder' || q.region === 'axis') && q.y > 0 && q.y < this.plotH ? q.y : null; if (at === null && this.#priced === null) return; this.#priced = at === null ? null : this.view.pOf(at, this.plotH); this.onPrice(this.#priced, at ?? 0); }
   #point(e: PointerEvent): void { const { x, y } = this.#at(e), touch = e.pointerType === 'touch'; this.pointer = { x, y, region: this.regionAt(x, y, touch && !this.tools?.cursor()), touch, alt: e.altKey, more: e.ctrlKey || e.metaKey || e.shiftKey }; }
 
   #listen(): void {
@@ -1176,7 +1188,7 @@ export class MacroChart {
       this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
       over.focus({ preventScroll: true });
       if (held.size === 2) {
-        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') { this.guest?.drop(); this.#leads = null; }
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') { this.guest?.drop(); this.#leads = null; } else if (hand?.mode === 'pull' && hand.moved) this.onPull(hand.line!.id, hand.by!, true);
         hand = null; unaim(); this.#dragging = true; this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
       // Right of today a strip is as low as a finger is wide, and what a finger does there is point: its edges are taken by what is right on them.
@@ -1188,7 +1200,7 @@ export class MacroChart {
       // A finger on the coins' column is told of the price there, as a mouse is; one that goes along it pulls out a band.
       if (q.touch && mode === 'band') this.#tellPrice(true);
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
-      if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair') { const h = hand; unaim(); aimsIn = q.region === 'strip' ? this.stripAt(q.y)?.id ?? '' : ''; aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y, aimsIn); } }, 240); }
+      if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair' && this.#drawable(q)) { const h = hand; unaim(); aimsIn = q.region === 'strip' ? this.stripAt(q.y)?.id ?? '' : ''; aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y, aimsIn); } }, 240); }
       // Without a tool a finger held still takes hold of the days: it leads through them, as a mouse does, where one that moves at once moves the chart.
       else if (q.touch && mode === 'pan') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'read'; h.moved = true; this.invalidateOver(); } }, 240); }
       // What the guest has under a finger shows as soon as it rests there: a second one may still be on its way, to zoom.
@@ -1263,7 +1275,7 @@ export class MacroChart {
       this.invalidate();
     };
     // What a finger was told of goes when it touches anything else: a menu that opens has nothing lying over it.
-    document.addEventListener('pointerdown', e => { if (e.target === over) return; if (kept) { kept = null; this.letGo(); } this.#guest?.untap?.(); }, { capture: true, passive: true });
+    document.addEventListener('pointerdown', e => { if (e.target === over) return; if (kept) { kept = null; this.letGo(); } this.#guest?.untap?.(); }, { capture: true, passive: true, signal: this.#off.signal });
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
     over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; const q = this.pointer; this.#gone(); if (q && e.pointerType !== 'touch' && e.relatedTarget && this.#legend?.contains(e.relatedTarget as Node)) { this.#unask(); this.pointer = { ...q, aside: true }; } });

@@ -15,9 +15,9 @@ const kept = new WeakMap<Drawing, { key: string; env: KitEnv; shapes: Shape[] }>
 export function shapesOf(d: Drawing, pr: Projection, draft = false, env: KitEnv = kit.env): Shape[] {
   const tool = toolOf(d.tool); if (!tool) return [];
   const key = `${pr.w}|${pr.h}|${pr.t(0)}|${pr.t(pr.w)}|${pr.p(0)}|${pr.p(pr.h)}|${draft}`, held = kept.get(d); if (held && held.key === key && held.env.days === env.days && held.env.cost === env.cost && held.env.say === env.say) return held.shapes;
-  const c = new Ctx(d, pr, env, draft); if (d.points.length >= Math.min(2, least(tool))) speaking(env.say, () => tool.build(c)); if (!draft) kept.set(d, { key, env, shapes: c.shapes }); return c.shapes;
+  const c = new Ctx(d, pr, env, draft, tool.opts); if (d.points.length >= Math.min(2, least(tool))) speaking(env.say, () => tool.build(c)); if (!draft) kept.set(d, { key, env, shapes: c.shapes }); return c.shapes;
 }
-export function figuresOf(d: Drawing, pr: Projection, env: KitEnv = kit.env): Figure[] { const tool = toolOf(d.tool); return tool?.figures && d.points.length >= least(tool) ? tool.figures(new Ctx(d, pr, env)) : []; }
+export function figuresOf(d: Drawing, pr: Projection, env: KitEnv = kit.env): Figure[] { const tool = toolOf(d.tool); return tool?.figures && d.points.length >= least(tool) ? tool.figures(new Ctx(d, pr, env, false, tool.opts)) : []; }
 
 export const book: KitBook = {
   known: id => toolOf(id) !== null,
@@ -34,6 +34,6 @@ export const book: KitBook = {
   step(id, n) { const x = toolOf(id), all = x ? stepsOf(x) : []; return all[Math.min(n, all.length - 1)] ?? t('The next point'); },
   strokes: (d, pr) => strokesOfShapes(shapesOf(d, pr), pr.w, pr.h),
   inside: (d, q, pr) => insideShapes(q, shapesOf(d, pr)),
-  handles(d, pr): Handle[] { const x = toolOf(d.tool); if (!x) return []; if (x.handles) return x.handles(new Ctx(d, pr, kit.env)); return d.points.map((q, i) => ({ x: pr.x(q.t), y: pr.y(q.p), t: [i], p: [i] })); },
+  handles(d, pr): Handle[] { const x = toolOf(d.tool); if (!x) return []; if (x.handles) return x.handles(new Ctx(d, pr, kit.env, false, x.opts)); return d.points.map((q, i) => ({ x: pr.x(q.t), y: pr.y(q.p), t: [i], p: [i] })); },
   paint(ctx, d, pr, p, alpha, draft) { paintShapes(ctx, shapesOf(d, pr, draft), p, colorOf(d.style.color, p), d.style.width, d.style.dashed, alpha, pr.w, pr.h, pr.taken); },
 };

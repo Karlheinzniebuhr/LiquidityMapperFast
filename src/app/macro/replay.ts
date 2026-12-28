@@ -18,6 +18,8 @@ export class Replay {
   #speed = el('select', { ariaLabel: t('Speed') });
   #words = el('span', { class: 'replay-time' });
   #frame = 0; #last = 0; #at = 0;
+  /** Where the chart stood before it went along with the day, and where that has brought it. */
+  #back: { readonly t0: number; readonly t1: number; readonly at: number } | null = null;
 
   constructor(private page: MacroPage) {
     SPEEDS.forEach(([, label], i) => this.#speed.append(new Option(label(), String(i)))); this.#speed.value = '1';
@@ -34,11 +36,18 @@ export class Replay {
     if (!this.page.allDays.n) return;
     this.on = true; setHidden(this.root, false); this.#slide.max = String(this.page.allDays.n - 1); this.to(day); this.page.bar.sync();
   }
-  stop(): void { this.#pause(); if (!this.on) return; this.on = false; setHidden(this.root, true); this.page.setAsOf(null); this.page.bar.sync(); }
+  stop(): void { this.#pause(); if (!this.on) return; this.on = false; setHidden(this.root, true); this.page.setAsOf(null); this.page.bar.sync();
+    // It goes back to where it was, unless a hand has moved it since.
+    const { chart } = this.page, back = this.#back; this.#back = null; if (back && chart.view.t0 === back.at) chart.go(back.t0, back.t1);
+  }
   /** Cut the view at a day. */
   to(day: number): void {
     const n = this.page.allDays.n, d = Math.max(60, Math.min(n - 1, Math.round(day))); this.#at = d; if (this.#slide.value !== String(d)) this.#slide.value = String(d);
-    this.page.setAsOf(d >= n - 1 ? null : d); this.#words.textContent = dayWords(this.page.allDays.from + d * DAY);
+    this.page.setAsOf(d >= n - 1 ? null : d); this.#words.textContent = dayWords(this.page.allDays.from + d * DAY); this.#along();
+  }
+  /** The day the view ends on stays on the chart, however close that is drawn. */
+  #along(): void {
+    const { chart } = this.page, { t0, t1 } = chart.view, had = this.#back; if (this.page.folded || !chart.keepEnd()) return; const at = chart.view.t0; this.#back = had && had.at === t0 ? { ...had, at } : { t0, t1, at };
   }
   #step(by: number): void { this.#pause(); this.to(this.#at + by); }
   move(by: number): void { this.#step(by); }

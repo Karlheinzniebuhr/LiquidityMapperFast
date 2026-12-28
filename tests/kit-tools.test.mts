@@ -37,6 +37,11 @@ for (const [name, pr] of [['growth', log], ['dollars', lin]] as const) test(`eve
   }
 });
 
+test('a number out of a tool\'s range, as a damaged file may hold it, counts as not set', () => {
+  for (const x of TOOLS) for (const [k, o] of Object.entries(x.opts ?? {})) if (o.kind === 'number') {
+    const own = make(x.id, points(Math.max(least(x), Math.min(most(x), 5)))), drawn = (v: number): string => JSON.stringify(shapesOf({ ...own, opts: { ...own.opts, [k]: v } }, log, false, env)); for (const v of [1e9, -4, NaN]) assert.equal(drawn(v), drawn(o.start), `${x.id}: ${k} ${v}`);
+  }
+});
 test('points at one place, in the wrong order, past the end or before the first day are drawn or left, never a failure', () => {
   const q = points(6), odd: Anchor[][] = [q.map(() => q[0]!), [...q].reverse(), q.map((a, i) => ({ t: when(1700 + i * 40), p: a.p })), q.map((a, i) => ({ t: when(-400 + i * 30), p: a.p })), q.map(a => ({ t: q[0]!.t, p: a.p })), q.map(a => ({ t: a.t, p: q[0]!.p }))];
   for (const x of TOOLS) for (const all of odd) for (const pr of [log, lin]) {

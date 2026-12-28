@@ -1,6 +1,6 @@
 import { t, tc, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
-import { compactBar } from '../device.ts';
+import { compactBar, isCoarse } from '../device.ts';
 import { copyText } from '../clipboard.ts';
 import { toast } from '../toast.ts';
 import { colorName, iconButton, pictureOf, type GlyphName } from '../draw/bar.ts';
@@ -93,7 +93,10 @@ export class DrawCard {
 
     const words = first.kind === 'note' || (tool?.family === 'notes' && !['arrow', 'price'].includes(tool.id)), text = words ? el('textarea', { class: 'draw-text mc-words', rows: 2, maxLength: MAX_TEXT, placeholder: t('Add text'), ariaLabel: t('Add text') }) : el('input', { type: 'text', class: 'draw-text', maxLength: MAX_TEXT, placeholder: t('Label'), ariaLabel: t('Label') });
     const keep = (): void => { const x = now(); if (x && x.text !== text.value) set({ text: text.value }); }; text.onchange = keep; text.oninput = () => { if (words) keep(); };
-    text.onkeydown = (k: KeyboardEvent) => { if (k.key === 'Enter' && !(words && k.shiftKey)) { k.preventDefault(); keep(); text.blur(); } else if (k.key === 'Escape') { text.value = now()?.text ?? ''; text.blur(); } k.stopPropagation(); };
+    // A note just placed waits for its words. While it has none, its keys are the drawing's: taken back, or deleted.
+    if (words && !first.text && Date.now() - first.created < 3000 && !isCoarse()) window.setTimeout(() => { if (now() && text.isConnected) text.focus({ preventScroll: true }); }, 0);
+    text.onkeydown = (k: KeyboardEvent) => { if (words && !text.value && (k.key === 'Delete' || ((k.ctrlKey || k.metaKey) && !k.shiftKey && k.key.toLowerCase() === 'z'))) { k.preventDefault(); k.stopPropagation(); text.blur(); if (k.key === 'Delete') draw.remove(id); else draw.undo(); return; }
+      if (k.key === 'Enter' && !(words && k.shiftKey)) { k.preventDefault(); keep(); text.blur(); } else if (k.key === 'Escape') { text.value = now()?.text ?? ''; text.blur(); } k.stopPropagation(); };
     this.#sync.push(x => { if (document.activeElement !== text) text.value = x.text; text.disabled = off(x); });
 
     const keys: HTMLElement[] = [];

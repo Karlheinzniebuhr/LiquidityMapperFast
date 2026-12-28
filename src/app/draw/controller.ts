@@ -662,6 +662,8 @@ export class DrawController {
     // While a drawing is placed: Enter ends one of as many points as one likes, Backspace (and Undo) takes the last point back.
     if (this.draft && ((e.key === 'Enter' && !mod) || (e.key === 'Backspace' && !mod) || (mod && !e.shiftKey && key === 'z'))) return e.key === 'Enter' ? this.finish() : this.unplace();
     if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) { const d = this.visible().find(x => x.id === this.selected); if (!d || d.locked || this.readOnly) return false; this.remove(d.id); return true; }
+    // A drawing held by the mouse goes back to where it was taken: that is the step under way, and the ones before it stay as they are.
+    if (this.#drag && mod && !e.altKey && (key === 'z' || key === 'y')) { if (key === 'z' && !e.shiftKey) this.#abortDrag(); return true; }
     if (mod && !e.altKey && key === 'z') return e.shiftKey ? this.redo() : this.undo();
     if (mod && !e.altKey && !e.shiftKey && key === 'y') return this.redo();
     return false;

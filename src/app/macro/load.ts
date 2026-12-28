@@ -56,15 +56,16 @@ export const loadLeft = once<'left', LeftTable>(async () => readLeft(await (awai
 /** The newest days as last asked for: until they are in, the last day the view knows of is its file's. */
 let newest: Promise<Days> | null = null;
 /** The days since a chart's files were made, with the one under way, from the exchange. The same days where it cannot be reached, and where nothing has moved. */
-export const newerDays = (coin: MacroCoin, days: Days): Promise<Days> => isCoin(coin) ? newest = daysSince(coin, days) : newerMade(coin, days);
-/** What is made of coins grows with the coins' own days, each held until the next asking. With the whole market in it, it ends as that file does, so a coin is asked for only where its own file ends before. */
+export const newerDays = (coin: MacroCoin, days: Days): Promise<Days> => isCoin(coin) ? newest = daysSince(coin, days).then(got => got ?? days) : newerMade(coin, days);
+/** What is made of coins grows with the coins' own days, each held until the next asking, and only while all of them come: one from now is never divided by one from before. With the whole market in it, it ends as that file does, so a coin is asked for only where its own file ends before. */
 const grown = new Map<Coin, Days>();
 async function newerMade(coin: MacroCoin, days: Days): Promise<Days> {
   const market = partsOf(coin).some(x => x !== null && isMarket(x)) ? await loadMarket() : null, until = market ? market.from + market.n * DAY : Infinity;
-  const made = (await madeOf(coin, async x => { const file = await loadCoin(x); if (!file) return null; let own = grown.get(x) ?? file.days; if (own.from + own.n * DAY < until) grown.set(x, own = await daysSince(x, own)); return { ...file, days: own }; }))?.days;
+  const made = (await madeOf(coin, async x => { const file = await loadCoin(x); if (!file) return null; let own = grown.get(x) ?? file.days; if (own.from + own.n * DAY < until) { const got = await daysSince(x, own); if (!got) return null; grown.set(x, own = got); } return { ...file, days: own }; }))?.days;
   const last = days.n - 1; return !made || made.n < days.n || made.n === days.n && (['h', 'l', 'c'] as const).every(k => made[k][last] === days[k][last]) ? days : made;
 }
-async function daysSince(coin: Coin, days: Days): Promise<Days> {
+/** Null where the exchange does not answer. */
+async function daysSince(coin: Coin, days: Days): Promise<Days | null> {
   if (!days.n) return days;
   try {
     const since = days.from + (days.n - 1) * DAY, rows: number[][] = [];
@@ -77,7 +78,7 @@ async function daysSince(coin: Coin, days: Days): Promise<Days> {
       from = rows[rows.length - 1]![0]! + DAY;
     }
     return withNewer(days, rows);
-  } catch { return days; }
+  } catch { return null; }
 }
 
 /** How long an answer about the day under way is gone by (a block comes every ten minutes or so), and where a browser session keeps it. */

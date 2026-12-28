@@ -182,7 +182,7 @@ export class CompassView implements StripArt {
     return best;
   }
   #rowSays(c: Compass, s: Signal): InfoLine[] {
-    const k = SIGNALS.indexOf(s), doors = doorsToday(c), low = isLow(s), { by, given } = standingsOn(c, c.asOf), day = given[k]!, gives = doors.gives[k] ?? null, again = doors.again[k] ?? null;
+    const k = SIGNALS.indexOf(s), past = this.page.asOf !== null, doors = doorsToday(c), low = isLow(s), { by, given } = standingsOn(c, past ? Math.max(0, toldDay(c, this.page.day)) : c.asOf), day = given[k]!, gives = past ? null : doors.gives[k] ?? null, again = past ? null : doors.again[k] ?? null;
     return [{ text: t('Signal: {name}', { name: signalName(s) }), bold: true }, ...(day >= 0 ? [{ label: t('Last appeared'), text: `${dayWords(c.days.from + day * DAY)}, ${macroPrice(c.days.c[day]!)}` }] : []),
       ...(gives !== null ? [{ text: low ? t('It appears if today closes below {price}.', { price: macroPrice(gives) }) : t('It appears if today closes above {price}.', { price: macroPrice(gives) }), rule: true, wrap: true }] : again !== null ? [{ text: low ? t('It can appear again once a day has closed above {price}.', { price: macroPrice(again) }) : t('It can appear again once a day has closed below {price}.', { price: macroPrice(again) }), rule: true, wrap: true }] : by[k] === 'inside' ? [{ text: t('The reading is in its zone, but the signal has not reset yet.'), rule: true, wrap: true }] : []),
       { text: t('It marks the day the reading enters the zone, not the lowest or highest day.'), color: 'muted', wrap: true }];

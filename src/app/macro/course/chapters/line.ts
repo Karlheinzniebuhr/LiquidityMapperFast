@@ -27,7 +27,7 @@ const under = (c: Ctx, end: number): number[] => c.T.below(c.T.floor(end).at, at
 const pulled = (c: Ctx, end: number): Scene => sceneOf(c, FROM, TODAY, FIRST, [line(c, end, { tone: 'accent' }), ...c.T.floor(end).on.map((d): Mark => ({ k: 'flag', day: d, tone: 'accent' }))], { reach: [1, 5e6] });
 const opened = (c: Ctx, end: number, marks: readonly Mark[] = []): Scene => sceneOf(c, FROM, TODAY, COUNTED, [line(c, end, { tone: 'accent' }), broken(c, c.T.floor(end).at), ...marks], { reach: [1, Math.max(3e5, end)] });
 /** Drawn with every low in sight, nearer by: the first day under the line has a ring. */
-function fitted(c: Ctx, end: number): Scene { const [first] = under(c, end); return sceneOf(c, '2014-06-01', TODAY, COUNTED, [line(c, end, { tone: 'accent' }), broken(c, c.T.floor(end).at), ...(first === undefined ? [] : [flag(c, first, short(c.T, first), 'loss')])], { reach: [150, 1e6] }); }
+function fitted(c: Ctx, end: number): Scene { const [first] = under(c, end); return sceneOf(c, '2014-06-01', TODAY, COUNTED, [line(c, end, { tone: 'accent' }), broken(c, c.T.floor(end).at), ...(first === undefined ? [] : [flag(c, first, short(c.T, first), 'loss')])], { reach: [150, Math.max(1e6, c.m.line1 ?? 0)] }); }
 /** Their own line: the second one they drew, or the highest there is. */
 const own = (c: Ctx): number => c.m.line2 ?? c.T.tight;
 const crowd = (c: Ctx, to: string = TODAY, o: { readonly words?: string } = {}): Mark[] => OTHERS.map((end, i) => line(c, end, { to, ...(i || !o.words ? {} : { words: o.words }) }));
@@ -75,7 +75,7 @@ export const chapter: Chapter = {
     again: {
       lead: c => c.tries ? '' : c.m.line1 !== undefined && !under(c, c.m.line1).length ? t('Your line held. Could it have gone any higher?') : t('Now every low of those years is right in front of you.'),
       ask: () => t('Pull the line once more, as high as it can go without a single close below it up to the end of 2023.'),
-      control: c => ({ do: 'price', lo: 500, hi: 1e6, start: start(c), on: c.T.x, snap: p => { const by = Math.log(p / c.T.tight); return by > -0.03 && by < 0.09 ? c.T.tight : p; }, says: p => { const n = under(c, p).length; return `${about(p)} · ${n ? tn(n, '{n} day below', '{n} days below') : t('no day below')}`; }, live: p => fitted(c, p) }),
+      control: c => ({ do: 'price', lo: 500, hi: Math.max(1e6, c.m.line1 ?? 0), start: start(c), on: c.T.x, snap: p => { const by = Math.log(p / c.T.tight); return by > -0.03 && by < 0.09 ? c.T.tight : p; }, says: p => { const n = under(c, p).length; return `${about(p)} · ${n ? tn(n, '{n} day below', '{n} days below') : t('no day below')}`; }, live: p => fitted(c, p) }),
       scene: c => fitted(c, start(c)),
       judge(a, c) {
         const { T } = c, top = T.tight, w = { price: about(top) }, next = 'others'; if (a.kind !== 'price') return { tag: 'dk', next, keep: { line2: top }, say: t('The highest one ends at {price}. It touches the price in late 2022 and lies under every other close. Let’s take that one as yours.', w) };
@@ -200,4 +200,4 @@ export const chapter: Chapter = {
   on: () => t('A floor is a single line. Others look at two, and say that wherever these two cross, a great high is near.'),
 };
 /** Where the second line starts from: their last try, or their first line, as far as the chart reaches. */
-function start(c: Ctx): number { return Math.min(1e6, c.m.line2 ?? c.m.line1 ?? GIVEN); }
+function start(c: Ctx): number { return c.m.line2 ?? c.m.line1 ?? GIVEN; }

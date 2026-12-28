@@ -3,6 +3,7 @@ import { countsGrowth, type Projection, type Pt } from '../geometry.ts';
 import type { Anchor, Drawing } from '../model.ts';
 import type { KitEnv } from './hook.ts';
 import type { Look, Shape } from './shapes.ts';
+import type { Tool } from './tool.ts';
 
 /** A price for every moment: a straight line on the drawing's own ruler, a level, a curve. */
 export type PriceAt = (t: number) => number;
@@ -31,13 +32,13 @@ export class Ctx {
   readonly log: boolean; readonly growth: boolean;
   /** The first and last moment in view, a little past the edges. */
   readonly t0: number; readonly t1: number;
-  constructor(readonly d: Drawing, readonly pr: Projection, readonly env: KitEnv, readonly draft = false) {
+  constructor(readonly d: Drawing, readonly pr: Projection, readonly env: KitEnv, readonly draft = false, /** What may be set for its tool: a number out of its range counts as not set. */ private readonly choices: Tool['opts'] = undefined) {
     this.a = d.points; this.log = countsGrowth(pr); this.growth = d.ruler === 'growth'; this.q = d.points.map(q => this.at(q.t, q.p)); this.t0 = pr.t(-60); this.t1 = pr.t(pr.w + 60);
   }
   get days(): Days | null { return this.env.days; }
   get n(): number { return this.a.length; }
   opt(key: string, fallback: string): string; opt(key: string, fallback: number): number; opt(key: string, fallback: boolean): boolean;
-  opt(key: string, fallback: string | number | boolean): string | number | boolean { const v = this.d.opts?.[key]; return typeof v === typeof fallback ? v! : fallback; }
+  opt(key: string, fallback: string | number | boolean): string | number | boolean { const v = this.d.opts?.[key], o = this.choices?.[key]; return typeof v !== typeof fallback || (typeof v === 'number' && o?.kind === 'number' && !(v >= o.min && v <= o.max)) ? fallback : v!; }
   /** Work done once for a drawing and a history, however often it is painted. */
   memo<T>(key: string, make: () => T): T {
     let m = memos.get(this.d); if (!m) memos.set(this.d, m = new Map()); const held = m.get(key); if (held && held.days === this.env.days) return held.value as T;

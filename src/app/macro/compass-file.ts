@@ -92,7 +92,7 @@ function readTonight(raw: unknown): Tonight | null {
 }
 function readAhead(raw: unknown): Ahead | null {
   const j = raw as Record<string, unknown> | null, price = j?.price, days = numbers(j?.days), across = numbers(j?.prices), rows = Array.isArray(j?.reading) ? j.reading : null;
-  if (typeof price !== 'number' || !(price > 0) || !days?.length || !rising(days) || !across || across.length < 2 || !rising(across) || rows?.length !== days.length) return null;
+  if (typeof price !== 'number' || !(price > 0) || !days || days.length < 2 || !rising(days) || !across || across.length < 2 || !rising(across) || rows?.length !== days.length) return null;
   const reading = rows.map(r => numbers(r, across.length)); return reading.every(r => r !== null && rising(r)) ? { price, days, prices: across, reading: reading as number[][] } : null;
 }
 

@@ -75,7 +75,7 @@ export function placeMarks(marks: readonly Mark[], room: { readonly today: numbe
 export function paintRecord(ctx: CanvasRenderingContext2D, r: GuestRoom, f: HorizonFile, say: (n: number, aim: number) => { readonly whole: readonly [string, string]; readonly short: readonly [string, string] }, room: { readonly today: number; readonly right: number }, free: readonly Box[]): Box[] {
   const { p, view: v, w, h } = r; if (!f.lines.p50) return []; const { hi, of } = widest(f); ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
   const long = (s: readonly [string, string]): number => { ctx.font = BOLD; const a = ctx.measureText(s[0]).width; ctx.font = SMALL; return Math.ceil(Math.max(a, ctx.measureText(s[1]).width)); };
-  const marks = f.record.rows.map((q): Mark => { const s = say(q[of], f.record[of]); return { days: q.days, x: xOn(f, v, q.days, w), y: v.yOf(pricesOn(f, q.days)![hi]!, h), ...s, wide: long(s.whole), narrow: long(s.short) }; });
+  const marks = f.record.rows.flatMap((q): Mark[] => { const at = pricesOn(f, q.days)?.[hi]; if (at === undefined) return []; const s = say(q[of], f.record[of]); return [{ days: q.days, x: xOn(f, v, q.days, w), y: v.yOf(at, h), ...s, wide: long(s.whole), narrow: long(s.short) }]; });
   const tags = placeMarks(marks, { ...room, end: w, h }, free); for (const t of tags) {
     const x = Math.round(t.x) + 0.5, end = t.box.x + t.box.w; ctx.strokeStyle = p.text; ctx.globalAlpha = 0.8; ctx.lineWidth = 1; line(ctx, x, t.y, x, t.y - STANDS + 2); ctx.globalAlpha = 1;
     ctx.font = BOLD; words(ctx, t.said[0], end, t.box.y + 6, p.text, p.bg); ctx.font = SMALL; words(ctx, t.said[1], end, t.box.y + 18, p.muted, p.bg);

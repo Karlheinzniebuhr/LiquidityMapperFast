@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { channelPaths, countsGrowth, deltaOf, strokesOf, type Pt } from '../src/app/draw/geometry.ts';
 import { linePrice } from '../src/app/draw/alerts.ts';
-import { exportText, moved, newDrawing, readDoc, versionOf, type Anchor, type Drawing } from '../src/app/draw/model.ts';
+import { exportText, moved, newDrawing, readDoc, versionOf, type Anchor, type DrawDoc, type Drawing } from '../src/app/draw/model.ts';
 import { DrawController, type DrawHost } from '../src/app/draw/controller.ts';
 import { browserStore } from '../src/app/draw/storage.ts';
 import { DRAW_DEFAULTS } from '../src/app/draw/settings.ts';
@@ -80,4 +80,10 @@ test('the two views hold the same drawings: what one draws the other shows at on
   const storage = new Kept(), live = board(storage), macro = board(storage); live.arm('level'); click(live, 300, 200); assert.equal(macro.list().length, 1);
   macro.arm('kit', { tool: 'fibo' }); click(macro, 200, 500); click(macro, 600, 100); assert.equal(live.list().length, 2); assert.equal(live.list()[1]!.tool, 'fibo'); assert.equal(live.canUndo, false, 'its steps no longer fit what is kept'); assert.ok(macro.undo()); assert.equal(live.list().length, 1);
   assert.equal(JSON.parse(storage.getItem('hlm-drawings-v1')!).version, 1, 'back to a form every page reads'); void DAY;
+});
+
+test('a full storage loses no drawing: both views go on from what it would not take, and it is written once there is room', () => {
+  let text: string | null = null, full = false; const storage = { getItem: () => text, setItem: (_: string, v: string) => { if (full) throw new Error('full'); text = v; } } as unknown as Storage, macro = browserStore(storage), live = browserStore(storage), doc = (n: number): DrawDoc => ({ version: 1, coins: { BTC: Array.from({ length: n }, (_, i) => newDrawing('level', [{ t: 1.7e12 + i * 864e5, p: 100 + i }], 1.7e12 + i)) } }), count = (s: typeof live): number => s.load()!.coins.BTC?.length ?? 0;
+  let heard = 0; live.onOtherTab(() => { heard++; }); assert.equal(macro.save(doc(1)), true); full = true; assert.equal(macro.save(doc(2)), false); assert.equal(heard, 2, 'the other view hears of both'); assert.equal(count(live), 2); assert.equal(count(macro), 2);
+  full = false; assert.equal(live.save(doc(3)), true); assert.equal(count(macro), 3); assert.equal((JSON.parse(text!) as DrawDoc).coins.BTC!.length, 3); assert.equal(browserStore(null).save(doc(1)), false);
 });

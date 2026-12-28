@@ -92,7 +92,7 @@ import { DrawController } from './draw/controller.ts';
 import type { PriceLook } from './draw/alerts.ts';
 import { Notify } from './notify/notify.ts';
 import { DrawBar } from './draw/bar.ts';
-import { browserStore } from './draw/storage.ts';
+import { browserStore, safeStorage } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
 import { closePanel } from './ui.ts';
 import { dismissToast, toast } from './toast.ts';
@@ -285,7 +285,7 @@ async function main(): Promise<void> {
   // The flow column (taker flow, active liquidity) sits left of the map, the order book (passive liquidity) right of it.
   const flowCol = document.createElement('div'); flowCol.className = 'flow-col';
   main.append(flowCol, chart, side);
-  if (keepOldTab(window.localStorage, returning, isPhone())) store.set({ phoneTapeTab: true });
+  if (keepOldTab(safeStorage(), returning, isPhone())) store.set({ phoneTapeTab: true });
   const dock = new Dock(main);
   // The bar along the bottom (desktop only): connection, venues live, price age, recording, data source, language and theme.
   const statusbar = new StatusBar(source.kind);

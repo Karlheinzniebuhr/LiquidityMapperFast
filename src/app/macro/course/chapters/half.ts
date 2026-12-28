@@ -2,7 +2,7 @@ import { t, tn } from '../../../i18n.ts';
 import { history, rings } from './worst.ts';
 import { place } from '../order.ts';
 import { FALL_OF, about, day, daysWords, fallName, fallOf, join, list, lowDay, month, near, pct, short, usd } from '../say.ts';
-import type { Bell, FallId } from '../truth.ts';
+import type { Bell, FallId, Low } from '../truth.ts';
 import { END, type Chapter, type Ctx, type Mark, type Pick, type Scene, type Verdict } from '../types.ts';
 
 /** "When half of all coins are at a loss, the low is in." A sign is tested by a limit set beforehand, then a number of one's own, then without knowing the end. */
@@ -21,7 +21,7 @@ const price = (c: Ctx, i: number): string => usd(c.T.close(i));
 const name = (id: FallId): string => fallName(id);
 
 /** The fall this person meets first: the one they called the worst, where the sign came early in it and its end is known. */
-const own = (c: Ctx): FallId => { const w = c.m.worst; return w && w !== '2020' && w !== '2026' ? FALL_OF[w] : '2014'; };
+const picked = (c: Ctx): Low | undefined => c.m.worst2 ?? c.m.worst, own = (c: Ctx): FallId => { const w = picked(c); return w && w !== '2020' && w !== '2026' ? FALL_OF[w] : '2014'; };
 /** Bells as they may be tapped. */
 const tapped = (c: Ctx, n: number): Pick[] => SIX.flatMap(id => { const b = rang(c, id, n); return b ? [{ id, day: b.day, words: `${name(id)} ${fell(b)}` }] : []; });
 const within = (c: Ctx): FallId[] => SIX.filter(id => good(c, rang(c, id, HALF)));
@@ -84,7 +84,7 @@ export const chapter: Chapter = {
       judge: a => a.kind === 'count' ? { tag: 'any', next: 'bell', keep: { limit: 100 - a.n }, say: t('At ${x}, you’d call the sign wrong. That makes {n} % further down your limit.', { x: a.n, n: 100 - a.n }) } : { tag: 'dk', next: 'bell', keep: { limit: 20, lent: true }, say: t('Let’s start with a 20 % limit for now. You’ll see whether that suits you.') },
     },
     bell: {
-      lead: c => c.m.worst === '2020' ? t('You picked March 2020 as the worst. There, the sign came on the very day of the lowest close, so let’s try a harder fall.') : c.m.worst === '2026' ? t('You picked December 2026 as the worst. Nobody knew yet how it would end, so let’s try a fall that’s over.') : c.m.worst ? t('You picked {month} as the worst. Let’s look at that fall.', { month: month(c.T, lowDay(c.T, c.m.worst)) }) : '',
+      lead: c => picked(c) === '2020' ? t('You picked March 2020 as the worst. There, the sign came on the very day of the lowest close, so let’s try a harder fall.') : picked(c) === '2026' ? t('You picked December 2026 as the worst. Nobody knew yet how it would end, so let’s try a fall that’s over.') : picked(c) ? t('You picked {month} as the worst. Let’s look at that fall.', { month: month(c.T, lowDay(c.T, picked(c)!)) }) : '',
       ask: c => { const b = rang(c, own(c), HALF)!; return t('On {day}, at {price}, half of all coins are at a loss for the first time in this fall. What follows is hidden. Drag the line to the lowest close still ahead.', { day: day(c.T, b.day), price: price(c, b.day) }); },
       control: c => { const p = c.T.close(rang(c, own(c), HALF)!.day); return { do: 'price', lo: p * 0.15, hi: p * 1.05 }; },
       scene: c => { const f = fallOf(c.T, own(c)), b = rang(c, own(c), HALF)!; return { from: f.top - 120, to: b.low + 60, cut: b.day, reach: [c.T.close(b.day) * 0.3], marks: [{ k: 'flag', day: b.day, words: `${short(c.T, b.day)} · ${price(c, b.day)}` }] }; },

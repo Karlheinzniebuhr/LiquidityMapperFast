@@ -284,18 +284,28 @@ export class MacroPage {
 
   /** What a hand has chosen: it comes back when the view is opened again (state.ts, `opensOnCoin`). */
   choose(coin: MacroCoin): Promise<void> { this.#picked = true; this.settings.set({ market: { shown: coin, live: this.deps.coin() } }); return this.setCoin(coin); }
+  /** What was asked of one coin ends with it: a day gone back to, a price supposed, and a measure the next one does not have. */
+  #part(next: MacroCoin): void {
+    this.#replay.stop(); this.ahead.leave(); const { measure } = this.settings.state, i = measure ? indicator(measure) : undefined;
+    if (measure && !(i ? hasFor(i, next) : next === 'BTC')) { this.settings.set({ measure: '' }); this.chart.turnTo(null, 0); }
+  }
+  /** How often in a row a history did not come. */
+  #lost = 0;
+  /** Which of the coins shown one after another this is: what was asked for an earlier one, be it the same coin, is late. */
+  #visit = 0;
   /** `quiet`: where it cannot be shown, whoever asks sees to it. */
   async setCoin(coin: MacroCoin, quiet = false): Promise<void> {
-    const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) { this.tour.stop(); this.course.stop(false); } this.#coin = coin; if (this.#shown) address(true, coin);
+    const same = coin === this.#coin && this.#days.n > 0; if (coin !== this.#coin) this.#part(coin); if (!same && this.#days.n) { this.tour.stop(); this.course.stop(false); } this.#coin = coin; if (this.#shown) address(true, coin);
     if (same) { this.#count(); this.refresh(); this.#want(); return; } countIn(countedIn(coin));
-    this.#file = null; this.#ready.clear(); this.#before.clear(); this.#votes = null; this.#aligned.clear(); this.#asOf = null; this.#pointed = -1; this.#days = this.#cut = emptyDays(); this.#turns = []; this.#sizes = null; this.#finer.clear(); this.#bubbles = []; this.chart.arcs = null; this.#survived.clear();
+    const visit = ++this.#visit; this.#file = null; this.#ready.clear(); this.#before.clear(); this.#votes = null; this.#aligned.clear(); this.#asOf = null; this.#pointed = -1; this.#days = this.#cut = emptyDays(); this.#turns = []; this.#sizes = null; this.#finer.clear(); this.#bubbles = []; this.chart.arcs = null; this.#survived.clear();
     this.bar.sync(); this.refresh();
-    const file = await loadPrices(coin); if (this.#coin !== coin) return;
-    if (!file) { if (!quiet) toast(t('The price history of {coin} could not be loaded.', { coin: nameOf(coin) })); return; }
-    this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#count(file.days); this.#setDays(file.days);
+    const file = await loadPrices(coin); if (this.#visit !== visit) return;
+    // Asked for again until it comes, further and further apart; a file of the whole market is not on every site.
+    if (!file) { if (partsOf(coin).every(x => x === null || isCoin(x))) window.setTimeout(() => { if (this.#shown && this.#visit === visit && !this.#days.n) void this.setCoin(coin, true); }, Math.min(60_000, 4000 * 2 ** this.#lost++)); if (!quiet) toast(t('The price history of {coin} could not be loaded.', { coin: nameOf(coin) })); return; }
+    this.#lost = 0; this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#count(file.days); this.#setDays(file.days);
     this.begin(0);
     this.#want(); this.#restLater(1800);
-    void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
+    void newerDays(coin, file.days).then(newer => { if (this.#visit === visit) { this.#fresh = true; this.#setDays(newer); } });
   }
   /** The prices are written in what the coin is divided by. */
   #count({ c, n } = this.#days): void { countIn(countedIn(this.#coin), c[n - 1]); }
@@ -311,8 +321,12 @@ export class MacroPage {
   /** The newest days once a minute, and the on-chain figures of the day under way once an hour. */
   async #freshen(): Promise<void> {
     this.compass.want(); this.horizon.want(); const coin = this.#coin, held = this.#days; if (!held.n) return;
-    const newer = await newerDays(coin, held); if (this.#coin === coin && newer !== held) this.#setDays(newer);
+    const newer = await newerDays(coin, held); if (this.#days === held && newer !== held) this.#setDays(newer);
+    if (coin !== 'BTC' || !this.#chain.size || Date.now() - this.#chained < 3_600_000) return; this.#chained = Date.now(); this.#todayAsked = '';
+    const ids = new Set(this.#chain.keys()); for (const q of await newerChain([...this.#chain.values()])) this.#chain.set(q.id, q); this.#grown++; this.#forget(ids); this.#makeBubbles(); this.refresh(); void this.#today();
   }
+  /** When the chain was last asked for its newest days. */
+  #chained = 0;
 
   #setDays(days: Days): void {
     const grown = this.#days.n && days.n !== this.#days.n; this.#days = days; this.#forget();
@@ -340,7 +354,7 @@ export class MacroPage {
       // What did not come is asked for again, a few times.
       if (fresh.some(c => !this.#chain.has(c)) && this.#again-- > 0) window.setTimeout(() => { if (this.#shown) this.#want(more, quiet); }, 6000);
       const held = fresh.flatMap(c => { const q = this.#chain.get(c); return q ? [q] : []; }); if (quiet) this.#restLater(0);
-      for (const q of await newerChain(held)) this.#chain.set(q.id, q); this.#grown++;
+      this.#chained = Date.now(); for (const q of await newerChain(held)) this.#chain.set(q.id, q); this.#grown++;
       this.#forget(new Set(fresh)); if (quiet) return;
       this.#makeBubbles(); this.refresh();
     });
@@ -375,7 +389,8 @@ export class MacroPage {
     const cost = this.#cost, days = this.#days; if (!cost || !days.n || !this.#fresh || this.#coin !== 'BTC') return;
     const day = isoDay(days.from + (days.n - 1) * DAY); if (this.#todayAsked === day) return; this.#todayAsked = day;
     const got = await costOf(day, cost); if (!got || this.#cost !== cost) return;
-    this.#cost = cost.with(got.all, got.old, got.close, days.from + (days.n - 1) * DAY, got.free); this.#grown++; this.refresh();
+    // Its column takes the place of the one from before, not a place after it.
+    this.#cost = (await loadCost('cost') ?? cost).with(got.all, got.old, got.close, days.from + (days.n - 1) * DAY, got.free); this.#grown++; this.refresh();
   }
 
   #input(): Input {

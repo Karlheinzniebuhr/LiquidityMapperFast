@@ -12,6 +12,11 @@ const btc = readPrices(file('prices/BTC.json'))!.days, eth = readPrices(file('pr
 const raw = new Map<string, ReturnType<typeof readChain>>();
 const input = (days: Days): Input => ({ days, chain(id) { if (!raw.has(id)) raw.set(id, readChain(file(`chain/${id}.json`))); return onDays(raw.get(id)!, days); } });
 
+test('a sum of thirty days waits for its last figure: a day whose losses are in and whose gains are not has none', () => {
+  const n = 60, days = firstDays(btc, n), all = (v: number, upTo = n): Float64Array => Float64Array.from({ length: n }, (_, i) => i < upTo ? v : NaN), taken = INDICATORS.find(i => i.id === 'taken')!, woke = INDICATORS.find(i => i.id === 'woke')!;
+  const read = (gains: number, losses: number): Float64Array => taken.make({ days, chain: id => all(5, id === 'realized_profit_sum_24h' ? gains : losses) }).read; assert.ok(Math.abs(read(n, n)[n - 1]! - 0.5) < 1e-12); for (const [g, l] of [[n - 1, n], [n, n - 1]] as const) { const q = read(g, l); assert.ok(Number.isNaN(q[n - 1]!)); assert.ok(Math.abs(q[n - 2]! - 0.5) < 1e-12); }
+  const old = woke.make({ days, chain: () => all(2, n - 1) }).read; assert.ok(Number.isNaN(old[n - 1]!)); assert.ok(old[n - 2]! > 0);
+});
 test('every indicator has a name, a question, a recipe and a group of its own kind, and no two share an id', () => {
   assert.equal(new Set(INDICATORS.map(i => i.id)).size, INDICATORS.length);
   assert.equal(new Set(INDICATORS.map(i => i.name())).size, INDICATORS.length);

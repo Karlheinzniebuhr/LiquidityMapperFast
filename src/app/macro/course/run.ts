@@ -26,6 +26,9 @@ export interface CourseHow { /** `restore`: the page is to be as it was before; 
 const PLAIN: Partial<MacroSettings> = { on: [], dyed: false, times: false, holders: 'off', ladder: false, turns: false, halvings: false, woke: false, stay: false, fold: '', measure: '', scale: 'log', grain: 'auto', tray: false, compass: { on: false, line: false, rails: false, stripes: false } };
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The answers this browser's storage would not take: the course goes on from them for as long as the page is open. */
+let unwritten: Kept | null = null;
+
 export class MacroCourse {
   readonly panel: Panel; board: Board | null = null; play: Play | null = null; readonly #off = new AbortController();
   #over = false; #at: 'cover' | 'chapter' | 'last' = 'cover'; #you = ''; #put: Put | null = null;
@@ -89,8 +92,8 @@ export class MacroCourse {
   #all(): Scene { const last = this.play!.T.days.n - 1; return { from: 0, to: last, cut: last }; }
   #bars(): void { const play = this.play!; window.setTimeout(() => { if (!this.#over) this.panel.progress(play.done, this.#at === 'chapter' && play.chapter ? play.chapter.id : null, play.share); }, 60); }
 
-  #read(): Kept { const days = this.page.allDays.n; try { const { localStorage } = window; return readKept(localStorage.getItem(COURSE_KEY), days, localStorage.getItem(OLD_KEY)); } catch { return NEW; } }
-  #save(): void { try { window.localStorage.setItem(COURSE_KEY, JSON.stringify(this.play!.kept)); } catch { /* storage unavailable: it lasts as long as the page */ } }
+  #read(): Kept { if (unwritten) return unwritten; const days = this.page.allDays.n; try { const { localStorage } = window; return readKept(localStorage.getItem(COURSE_KEY), days, localStorage.getItem(OLD_KEY)); } catch { return NEW; } }
+  #save(): void { const { kept } = this.play!; try { window.localStorage.setItem(COURSE_KEY, JSON.stringify(kept)); unwritten = null; } catch { unwritten = kept; } }
 
   // ---- the keyboard ----------------------------------------------------------------------------------------------------------------
 

@@ -1,0 +1,19 @@
+{
+  "id": "2026-12-28-macro-replay-stays",
+  "date": "2026-12-28",
+  "kind": "fixed",
+  "text": {
+    "en": "Macro: in Replay, the day you’ve gone back to always stays on the chart, however far you zoom in. Dates along the bottom always show the year. When you switch coins, nothing from the previous one is left on the chart.",
+    "de": "Macro: In „Wiedergabe“ bleibt der Tag, zu dem du zurückgesprungen bist, immer im Chart, egal wie weit du reinzoomst. Die Datumsangaben am unteren Rand zeigen immer das Jahr an. Wenn du den Coin wechselst, bleibt nichts vom vorherigen im Chart zurück.",
+    "es": "Macro: En «Repetición», el día al que volviste siempre se mantiene en el gráfico, por mucho zoom que hagas. Las fechas de la parte inferior siempre muestran el año. Cuando cambias de moneda, no queda nada de la anterior en el gráfico.",
+    "fr": "Macro : dans « Relecture », le jour auquel vous remontez reste toujours sur le graphique, quel que soit votre niveau de zoom. Les dates en bas affichent toujours l’année. Quand vous changez de crypto, rien de la précédente ne reste affiché.",
+    "it": "Macro: In \"Replay\" il giorno a cui sei tornato resta sempre sul grafico, per quanto tu ingrandisca. Le date in basso mostrano sempre l’anno. Quando cambi cripto, non rimane nulla della precedente sul grafico.",
+    "ja": "マクロ：「リプレイ」では、どれだけ拡大しても、さかのぼった日が常にチャート内に表示されたままになります。下部の日付には必ず年が入ります。コインを切り替えても、前のコインの表示はチャートに一切残りません。",
+    "ko": "매크로: ‘리플레이’에서 아무리 확대해도 되돌아간 날짜가 항상 차트 안에 유지됩니다. 하단 날짜에는 항상 연도가 표시됩니다. 코인을 바꿔도 이전 코인의 흔적은 차트에 남지 않습니다.",
+    "pt": "Macro: Em \"Repetição\", o dia para o qual você voltou sempre fica no gráfico, por mais que você dê zoom. As datas na parte de baixo sempre mostram o ano. Quando você troca de moeda, não sobra nada da anterior no gráfico.",
+    "ru": "Макро: В режиме «Повтор» день, к которому вы вернулись, всегда остаётся на графике, как бы сильно вы ни приближали. В датах внизу всегда указан год. Когда вы меняете монету, от предыдущей на графике ничего не остаётся.",
+    "tr": "Macro: \"Tekrar oynat\" modunda ne kadar yakınlaştırırsanız yakınlaştırın, geri döndüğünüz gün her zaman grafikte kalır. Alttaki tarihler her zaman yılı gösterir. Coin değiştirdiğinizde grafikte bir öncekinden hiçbir şey kalmaz.",
+    "uk": "Макро: У режимі «Повтор» день, до якого ви повернулися, завжди залишається на графіку, як би сильно ви не наближали. У датах унизу завжди вказано рік. Коли ви змінюєте монету, від попередньої на графіку нічого не залишається.",
+    "zh": "宏观：在“回放”中，无论放大多少，回退到的那一天都会一直留在图表上。底部日期始终显示年份。切换币种后，图表上不会残留上一个币种的任何内容。"
+  }
+}

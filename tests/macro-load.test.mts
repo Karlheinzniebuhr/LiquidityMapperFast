@@ -91,16 +91,17 @@ test('the column of the files\' last day is not asked for while the day under wa
 });
 test('a pair is made of its two coins\' files, each asked for once, and of both coins\' newest days; where one stays away the pair ends with it', async () => {
   const real = globalThis.fetch, asked: string[] = []; let down = '';
-  const file = (coin: string): string => readFileSync(`src/app/public/macro/prices/${coin}.json`, 'utf8'); let end = 0, last = { ETH: 0, BTC: 0 };
+  const file = (coin: string): string => readFileSync(`src/app/public/macro/prices/${coin}.json`, 'utf8'); let end = 0, eth = 3000, last = { ETH: 0, BTC: 0 };
   globalThis.fetch = async (url: unknown) => {
     const u = String(url); asked.push(u); const own = /prices\/(\w+)\.json$/.exec(u); if (own) return new Response(file(own[1]!));
     const q = new URL(u).searchParams, coin = q.get('symbol')!.slice(0, -4) as 'ETH' | 'BTC'; if (coin === down) throw new Error('down');
-    const c = coin === 'ETH' ? 3000 : 60_000, k = (t: number): unknown[] => [t, `${c}`, `${c * 1.1}`, `${c * 0.9}`, `${c}`, '5', t + DAY - 1, '9']; last[coin]++; return new Response(JSON.stringify([k(end), k(end + DAY)]));
+    const c = coin === 'ETH' ? eth : 60_000, k = (t: number): unknown[] => [t, `${c}`, `${c * 1.1}`, `${c * 0.9}`, `${c}`, '5', t + DAY - 1, '9']; last[coin]++; return new Response(JSON.stringify([k(end), k(end + DAY)]));
   };
   try {
     const pair = (await loadPrices('ETH/BTC'))!, days = pair.days; assert.ok(days.n > 3000); assert.equal((await loadPrices('ETH/BTC'))!.days.n, days.n); assert.deepEqual(asked.map(u => u.split('/').at(-1)).sort(), ['BTC.json', 'ETH.json']);
     end = days.from + (days.n - 1) * DAY; const more = await newerDays('ETH/BTC', days); assert.equal(more.n, days.n + 1); assert.ok(Math.abs(more.c[days.n]! - 0.05) < 1e-12); assert.deepEqual(last, { ETH: 1, BTC: 1 });
-    end += DAY; down = 'BTC'; const held = await newerDays('ETH/BTC', more); assert.equal(held.n, days.n + 1, 'no day without the other coin\'s price'); down = ''; assert.equal((await newerDays('ETH/BTC', held)).n, days.n + 2);
+    down = 'BTC'; eth = 4500; assert.equal(await newerDays('ETH/BTC', more), more, 'a price from now is not divided by one from before'); eth = 3000;
+    end += DAY; const held = await newerDays('ETH/BTC', more); assert.equal(held.n, days.n + 1, 'no day without the other coin\'s price'); down = ''; assert.equal((await newerDays('ETH/BTC', held)).n, days.n + 2);
   } finally { globalThis.fetch = real; }
 });
 

@@ -45,7 +45,9 @@ export class ViewSwitch {
   #deck: HTMLElement | null = null; readonly #knobs = new Set<Knob<ViewName>>(); #busy = false; #loading: Promise<MacroPage | null> | null = null;
   /** Where every knob stands, and whether that view is still on its way: one made meanwhile (the Macro bar's, the first time) joins the others there. */
   #at: ViewName = 'live'; #coming = false; #wish: { to: ViewName; coin: string | undefined; plain: boolean } | null = null;
-  constructor(private host: SwitchHost) { window.addEventListener('resize', () => { if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); }); }
+  constructor(private host: SwitchHost) { window.addEventListener('resize', () => { if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); });
+    // The live bar goes on filling in while the history shows: what stood taller for a moment is not kept.
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (this.now === 'macro') this.#lineUp(); }).observe(host.bar); }
 
   /** The switch in a deck of its own, for a full bar, and by itself for a phone's. */
   deck(): HTMLElement { return this.#deck = viewDeck(this.knob()); }
@@ -90,7 +92,8 @@ export class ViewSwitch {
     page.root.style.setProperty('--mc-foot', `${this.host.foot()}px`);
     this.now = 'macro'; this.host.covered(true); if (moves) main.classList.add('mc-shrinking');
     this.#put(true); this.#say(); const ready = page.show(); this.#lineUp(); if (moves) turnOver(page.bar.root, true);
-    if (!moves) { await ready; void page.tour.landed(); return; }
+    // The knob can be turned back while the history is still on its way.
+    if (!moves) { await Promise.race([ready, new Promise(done => window.setTimeout(done, 1200))]); void page.tour.landed(); return; }
     // The live view stays on top while the history loads (a moment, the first time), then shrinks into it.
     await Promise.race([ready, new Promise(done => window.setTimeout(done, 2500))]); if (page.chart.days.n && !this.#wish) this.#turn('macro');
     if (page.chart.days.n && !page.folded) { const start = over(page, from); page.chart.view.t0 = start.t0; page.chart.view.t1 = start.t1; page.begin(MS); await this.#move(page, from); }

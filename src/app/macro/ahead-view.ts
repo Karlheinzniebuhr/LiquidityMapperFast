@@ -1,6 +1,6 @@
 import { HoverCard } from '../hovercard.ts';
 import { t } from '../i18n.ts';
-import { RUNS_ON, SignalsAhead, moveOf } from './ahead.ts';
+import { REACH, RUNS_ON, SignalsAhead, moveOf } from './ahead.ts';
 import { Fan, MOST_DAYS, NEAR_DAYS, type Way } from './ahead-fan.ts';
 import { passSays, passesOf, type Pass } from './ahead-marks.ts';
 import { paintDoors, paintRing, paintWay, type Doors, type Ring, type WayStep } from './ahead-paint.ts';
@@ -134,6 +134,8 @@ export class AheadView implements ChartGuest {
   owns(): boolean { return this.followed?.owns() ?? false; }
   /** Escape: the price supposed goes, with the time of the ring it was asked by; or the time of another ring, or what followed the earlier times. */
   letGo(): boolean { const { times } = this.map; if (times.kept !== (this.#kept?.ring ?? '') && times.letGo()) return true; if (!this.#kept) return this.followed?.escape() ?? false; this.#drop(); return true; }
+  /** With another coin on the chart: nothing supposed of the one before is said of it. */
+  leave(): void { this.map.times.letGo(); this.#aim = this.#grip = null; this.#led = false; this.#drop(); }
   #drop(): void { this.#keep(null); this.#offers = null; this.#dim(); this.#say(); this.page.chart.invalidateOver(); }
 
   heed(q: Pointer | null, moving = false): void {
@@ -150,6 +152,8 @@ export class AheadView implements ChartGuest {
   #say(): void { const s = this.supposed, key = s ? `${s.at}|${s.price}` : ''; if (key === this.#told) return; this.#told = key; for (const f of this.#listeners) f(); }
   /** The day under a point right of today, as far as anything can be told; null on the days there are. */
   #dayAt(x: number): number | null { const { chart, days } = this.page, most = x < chart.plotW ? this.#reaches : null, at = days.from + Math.floor((chart.view.tOf(x, chart.plotW) - days.from) / DAY) * DAY; return most !== null && at >= days.from + days.n * DAY ? Math.min(at, most) : null; }
+  /** The nearest price that anything can be told of: the ways end at so many times today's, and so many parts of it. */
+  #within(price: number): number { const start = this.fan?.start; return start === undefined ? price : start * Math.exp(Math.max(-REACH, Math.min(REACH, Math.log(price / start)))); }
   /** A price within the reach of the chart. */
   #near(price: number): number { const start = this.fan?.start ?? price; return Math.max(start / FARTHEST, Math.min(start * FARTHEST, price)); }
   /** The price by which all signals would read that much so many days on; short of the most and the least they can read by then (`SHORT`). */
@@ -171,7 +175,7 @@ export class AheadView implements ChartGuest {
   #meant({ x, y, region }: Pick<Pointer, 'x' | 'y' | 'region'>): Place | null {
     // A ring in time means its own day; one of the past, and the word for those out of sight, nothing yet.
     if (region === 'strip' && this.map.times.has(x, y, false)) { const d = this.map.times.at(x, y, false); return d?.again ? this.#ringAt(d.m, d.v) : null; }
-    const { chart } = this.page, on = this.#dayAt(x), v = chart.view, ph = chart.plotH; if (on === null) return null; const at = region === 'plot' ? this.#onDay(x, on) : on; const put = (price: number, by: string): Place => ({ at, price: round(Math.max(v.pOf(ph - 4, ph), Math.min(v.pOf(4, ph), price))), by }), far = (price: number, by: string): Place => ({ at, price: round(price), by, far: true });
+    const { chart } = this.page, on = this.#dayAt(x), v = chart.view, ph = chart.plotH; if (on === null) return null; const at = region === 'plot' ? this.#onDay(x, on) : on; const put = (price: number, by: string): Place => ({ at, price: round(this.#within(Math.max(v.pOf(ph - 4, ph), Math.min(v.pOf(4, ph), price)))), by }), far = (price: number, by: string): Place => ({ at, price: round(price), by, far: true });
     if (region === 'plot') return this.followed?.on ? null : put(v.pOf(y, ph), at <= (this.compass.reaches ?? -Infinity) ? COMPASS : TOGETHER);
     const id = region === 'strip' ? chart.stripAt(y)?.id : undefined, r = id ? chart.roomOf(id) : null; if (!r) return null;
     if (id === COMPASS) { const day = Math.min(at, this.compass.reaches ?? at), p = this.compass.priceFor(r, x, y, day); return p === null ? null : { ...far(p, COMPASS), at: day }; }
@@ -279,7 +283,7 @@ export class AheadView implements ChartGuest {
     const on = this.#rests; if (on) { if (Math.hypot(x - on.x, y - on.y) < 8) { if (!on.told) { on.told = true; if (!this.#toRing(on.x, on.y, true)) this.map.times.press(on.x, on.y, true); } return; } this.#rests = null; if (on.told) this.map.times.letGo(); }
     this.#dim(); const { chart, days } = this.page, end = chart.plotW - chart.endRoom; if (this.#led) { const to = this.#meant({ x: Math.min(x, end), y, region: 'strip' }); if (to) { this.#keep(to); this.#aim = null; this.#say(); } return; }
     const g = this.#grip, k = this.#kept, most = this.#reaches; if (!g || !k || most === null) return; const v = chart.view, first = days.from + days.n * DAY, led = Math.min(x + g.x, end), at = this.#onDay(led, days.from + Math.floor((v.tOf(led, chart.plotW) - days.from) / DAY) * DAY);
-    const { ring: _, ...free } = k; this.#keep({ ...free, at: Math.max(first, Math.min(at, most)), price: round(v.pOf(Math.max(1, Math.min(chart.plotH - 1, y + g.y)), chart.plotH)) }); this.#say();
+    const { ring: _, ...free } = k; this.#keep({ ...free, at: Math.max(first, Math.min(at, most)), price: round(this.#within(v.pOf(Math.max(1, Math.min(chart.plotH - 1, y + g.y)), chart.plotH))) }); this.#say();
   }
   /** Keep the place a ring in time at a point leads to, one of the past as well as its day to come; or let go of it where it is kept. False where there is none. */
   #toRing(x: number, y: number, touch: boolean, held = true): boolean {

@@ -90,7 +90,8 @@ const MAP_FIRST = 'hlm-dock-map-first';
  * `returning`: the browser holds this page's settings from before; `phone`: it is laid out as a phone's. A phone that never tapped a tab opened
  * on Liq each time, and goes on doing so; one left on the Tape keeps the Tape on its bar (true). Else the Tape is off.
  */
-export function keepOldTab(storage: Pick<Storage, 'getItem' | 'setItem'>, returning: boolean, phone: boolean): boolean {
+export function keepOldTab(storage: Pick<Storage, 'getItem' | 'setItem'> | null, returning: boolean, phone: boolean): boolean {
+  if (!storage) return false;
   try {
     if (storage.getItem(MAP_FIRST) !== null) return false;
     storage.setItem(MAP_FIRST, '1');

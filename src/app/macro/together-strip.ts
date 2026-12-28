@@ -101,9 +101,11 @@ export class AllStrip implements StripArt {
     for (const at of scaleAt(r, room, top, foot)) ctx.fillText(hundred(at.v), r.axisX + 6, at.y);
     if (r.axisX - r.plotW >= BAY) { ctx.textAlign = 'right'; ctx.fillText(t('as high as ever'), x - 5, top + 4); ctx.fillText(t('as low as ever'), x - 5, foot - 3); ctx.textAlign = 'left'; }
   }
+  /** The letters of the rows' names and numbers: no higher than a row, so that they never touch in a low window. */
+  #rowFont(room: MapRoom, bold = false): string { return `${bold ? '600 ' : ''}${Math.max(8, Math.min(10, Math.floor(2 * Math.min(...room.rows.map(q => q.h))) / 2))}px ui-sans-serif, system-ui, sans-serif`; }
   /** Where the names stand: in the column beside the plot, or over its left end where that column is closed. */
   #paintNames(ctx: CanvasRenderingContext2D, r: StripRoom, room: MapRoom): void {
-    const { p, top } = r, rows = this.#rowsOn(r.days), bay = r.axisX - r.plotW >= BAY; ctx.font = SMALL; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    const { p, top } = r, rows = this.#rowsOn(r.days), bay = r.axisX - r.plotW >= BAY; ctx.font = this.#rowFont(room); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     if (!bay) { const wide = Math.max(...rows.map(q => ctx.measureText(q.i.short()).width)) + 14, first = room.rows[0]!, end = room.rows[room.rows.length - 1]!; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(0, top + first.y, wide, end.y + end.h - first.y); ctx.globalAlpha = 1; }
     ctx.fillStyle = p.muted; rows.forEach((q, i) => { const l = room.rows[i]!; ctx.fillText(q.i.short(), bay ? r.plotW + 8 : 6, top + l.y + l.h / 2, bay ? r.axisX - r.plotW - 12 : 200); });
   }
@@ -175,7 +177,7 @@ export class AllStrip implements StripArt {
     // The day's number of each row where rows are tall enough, and of the one pointed at in any case.
     rows.forEach((q, i) => {
       if (!room.named && i !== row) return; const place = this.page.placeOf(q.i.id), l = room.rows[i]!; if (!place) return; const v = place[knownDay(place, page.day)] ?? NaN, turned = on ? on.way.place(q.i.id, far) : leansOf(q.i.id) < 0 ? 1 - v : v, end = turned >= HIGH || turned <= LOW;
-      ctx.font = end || i === row ? SMALL_BOLD : SMALL; ctx.fillStyle = end || i === row ? p.text : p.muted; ctx.fillText(hundred(turned), r.axisX + 6, top + l.y + l.h / 2);
+      ctx.font = i === row ? SMALL_BOLD : this.#rowFont(room, end); ctx.fillStyle = end || i === row ? p.text : p.muted; ctx.fillText(hundred(turned), r.axisX + 6, top + l.y + l.h / 2);
     });
   }
   /** What a height of the strip asks for of a day to come: the reading at that height, or a signal by its row. */

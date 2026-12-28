@@ -1,7 +1,7 @@
 import { t, tc, tn } from '../i18n.ts';
 import { el } from '../dom.ts';
 import { isCoarse } from '../device.ts';
-import { heading, note, openPanel } from '../ui.ts';
+import { closePanel, heading, note, openPanel } from '../ui.ts';
 import { OFF_BY, RUNS_ON, TOO_ROUGH, UNTOLD, moveOf } from './ahead.ts';
 import { DAY } from './candles.ts';
 import { cycleTimes, type CycleTime } from './cycle-times.ts';
@@ -85,6 +85,8 @@ export function openAll(page: MacroPage, at: HTMLElement): void {
     const marks = toggle(t('Earlier tops and lows'), page.settings.state.times, on => page.settings.set({ times: on })), draw = toggle(t('Draw it'), drawn(), on => { page.setOn(TOGETHER, on); marks.hidden = !on; }); marks.hidden = !drawn();
     said.append(el('span', { class: 'mc-said-dial' }, dial.root as unknown as Node), words); const votes = { neither: 0, curve: 0, twice: 0, votes: 0 }; for (const i of mine) votes[voteOf(i)]++;
     const fill = (): boolean => {
+      // Made for the signals of its coin: another one, with others, is asked about anew.
+      if (juryOf(page.coin) !== jury) { closePanel(); return true; }
       const r = page.make(TOGETHER), now = page.allOn(), { look } = page, key = `${r ? page.days.n : 0}|${now?.day}|${now?.read}|${look.face}|${look.light}|${look.back}|${page.palette.label}`; if (key === seen) return !!r; const first = !seen.startsWith(String(page.days.n)); seen = key;
       recipe.turn(); dial.turn(look, now, look.back ? page.allOn(look.back) : null); if (!r) { words.textContent = t('Loading its past…'); return false; }
       if (!now) { words.textContent = alone ? t('On this day, fewer than five signals had a year of readings.') : t('On this day, not all four had a year of readings.'); agree.textContent = ''; return true; }

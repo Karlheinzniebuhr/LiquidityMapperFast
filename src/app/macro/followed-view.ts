@@ -155,7 +155,7 @@ export class FollowedView {
   }
   /** A signal's days are the Compass's own. */
   #signed(k: Key, last: number): Start { const signs = this.page.compass.signs(k.mark!), at = momentOn(signs, Math.min(k.day, last), k.to!); return { at, own: null, way: null, least: STAYS[0], times: at ? signs.filter(m => m.to === at.to && m !== at).map(({ day }) => ({ day, stay: 0 })) : [] }; }
-  #editsOf({ id, at, mark }: Key, way: Way | null, make = false): Edits | null { const name = [id, at, mark, way?.kind, way?.side, way?.days].join('|'), had = this.#edits.get(name) ?? null; if (had || !make) return had; const e: Edits = { out: new Set(), add: new Set() }; this.#edits.set(name, e); return e; }
+  #editsOf({ id, at, mark }: Key, way: Way | null, make = false): Edits | null { const name = [this.page.coin, id, at, mark, way?.kind, way?.side, way?.days].join('|'), had = this.#edits.get(name) ?? null; if (had || !make) return had; const e: Edits = { out: new Set(), add: new Set() }; this.#edits.set(name, e); return e; }
   #made(k: Key): Shown | null {
     const asked = this.#asks(k), { days, settings } = this.page, { from, n, c } = days; if (!asked || !n) return null; const last = n - 1, q = !k.mark && k.day <= last && this.#moved(k, asked) || asked;
     const { months, calm, starts } = settings.state.followed, start = k.mark ? this.#signed(k, last) : this.#started(k, q, last), { at, way, times } = start; if (!at) return { ...q, ...start, rule: [], picked: [], paths: [], periods: [], leads: new Set(), clear: [], counted: [], names: [], price: NaN, days: 0, sofar: false, live: false };

@@ -133,21 +133,24 @@ function day(k: Of<'day'>, h: Host): Asked {
 
 /** A price: a line pulled up or down. Where the chart answers to every pull, the line has to be taken hold of; where it only stands for a guess, a mouse carries it along. */
 function price(k: Of<'price'>, h: Host): Asked {
-  const b = h.board, own = k.live !== undefined; let at: number | null = k.start ?? null, near: number | null = null; const says = k.says ?? ((p: number): string => usd(p)), tidy = (p: number): number => k.snap ? k.snap(p) : own ? p : Number(clamp(p, k.lo, k.hi).toPrecision(3)), ends = clamp;
-  const set = (p: number): void => { at = ends(tidy(p), k.lo, k.hi); if (k.live) b.live(k.live(at, h.c)); tell(); if (k.until?.(at) && !b.glass.dataset.done) { b.glass.dataset.done = '1'; const a: Answer = { kind: 'price', price: at }, said = usd(Math.round(at)); window.setTimeout(() => { delete b.glass.dataset.done; h.take(a, said); }, own ? 420 : 0); } };
+  const b = h.board, own = k.live !== undefined; let at: number | null = k.start ?? null, near: number | null = null, taken = 0; const says = k.says ?? ((p: number): string => usd(p)), tidy = (p: number): number => k.snap ? k.snap(p) : own ? p : Number(clamp(p, k.lo, k.hi).toPrecision(3)), ends = clamp;
+  const set = (p: number): void => { at = ends(tidy(p), k.lo, k.hi); if (k.live) b.live(k.live(at, h.c)); tell(); if (k.until?.(at) && !b.glass.dataset.done) { b.glass.dataset.done = '1'; const a: Answer = { kind: 'price', price: at }, said = usd(Math.round(at)); taken = window.setTimeout(() => { delete b.glass.dataset.done; h.take(a, said); }, own ? 420 : 0); } };
   // Where the line has caught on something, a step leaves it again.
   const move = (by: number): void => { const p = at ?? near ?? Math.sqrt(k.lo * k.hi); let to = p * by; if (k.snap) for (let i = 0; i < 40 && k.snap(to) === p; i++) to *= by; set(to); }, { root, value } = stepper(t('A lower price'), t('A higher price'), by => move(1 + 0.01 * by)), free = slider(b, t('A price on the chart'));
-  const tell = (): void => { const p = at ?? near, idle = p === null || (at === k.start && !k.until); value.classList.toggle('asks', idle); value.textContent = idle ? k.start !== undefined ? t('Drag the line') : isCoarse() ? t('Drag to a price on the chart') : t('Click a price on the chart') : says(p); b.glass.ariaValueText = value.textContent; h.draft(idle || at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
+  const tell = (): void => { const p = at ?? near, idle = p === null || (at === k.start && !k.until); value.classList.toggle('asks', idle); value.textContent = idle ? t('Drag the line') : says(p); b.glass.ariaValueText = value.textContent; h.draft(idle || at === null || k.until ? null : taking({ kind: 'price', price: at }, says(at))); b.repaint(); };
   const hand: Hand = {
     cursor: own ? 'ns-resize' : 'crosshair', ...(own ? {} : { over: (q: Point | null): void => { near = q ? tidy(q.price) : null; if (q) at = null; tell(); } }), down: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } }, pull: q => { if (own || q.touch) set(q.price); else { near = tidy(q.price); tell(); } },
     up: q => { if (own) return; const p = ends(tidy(q.price), k.lo, k.hi); if (q.touch) set(q.price); else h.take({ kind: 'price', price: p }, says(p)); },
     key: e => { const by = { ArrowUp: 1.01, ArrowRight: 1.01, ArrowDown: 1 / 1.01, ArrowLeft: 1 / 1.01, PageUp: 1.1, PageDown: 1 / 1.1 }[e.key]; if (by === undefined) return false; move(by); return true; },
     draw: r => {
-      const p = at ?? near; if (p === null) return; const y = r.y(p); if (!own) { r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.8; r.g.beginPath(); r.g.moveTo(0, y); r.g.lineTo(r.w, y); r.g.stroke(); plate(r, says(p), 8, y, { tone: 'accent', off: 5, sides: ['up', 'down'], key: 'asked' }); }
+      // Before it is touched the line lies at the foot of the plot, where it can be taken hold of and hints at nothing.
+      const p = at ?? near; if (p === null) { const y = clamp(r.y(k.lo), 16, r.foot - 16); r.g.save(); r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.8; r.g.setLineDash([6, 5]); r.g.beginPath(); r.g.moveTo(0, y); r.g.lineTo(r.w, y); r.g.stroke(); r.g.restore(); grip(r, k.on === undefined ? r.w * 0.62 : clamp(r.x(k.on), 20, r.w - 20), y); return; }
+      const y = r.y(p); if (!own) { r.g.strokeStyle = ink(r.p, 'accent'); r.g.lineWidth = 1.8; r.g.beginPath(); r.g.moveTo(0, y); r.g.lineTo(r.w, y); r.g.stroke(); plate(r, says(p), 8, y, { tone: 'accent', off: 5, sides: ['up', 'down'], key: 'asked' }); }
       const x = k.on === undefined ? r.w * 0.62 : Math.max(20, Math.min(r.w - 20, r.x(k.on))); if (own && k.on !== undefined && at !== k.start) plate(r, says(p), x, y, { tone: 'accent', off: 18, sides: ['up', 'down', 'left'], key: 'asked' }); if (own || at !== null) grip(r, x, y);
     },
   };
-  b.hand = hand; tell(); return { root, first: b.glass, end: free };
+  // Left before the answer was taken, it is not taken any more.
+  b.hand = hand; tell(); return { root, first: b.glass, end: () => { window.clearTimeout(taken); delete b.glass.dataset.done; free(); } };
 }
 /** Something on a line to take hold of. */
 function grip(r: Room, x: number, y: number): void { const { g, p } = r; g.save(); g.fillStyle = p.panel; g.strokeStyle = p.ui; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 17, y - 11, 34, 22, 11); g.fill(); g.stroke(); g.fillStyle = p.ui; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x - 4.5, y + 2 * s); g.lineTo(x + 4.5, y + 2 * s); g.lineTo(x, y + 7 * s); g.closePath(); g.fill(); } g.restore(); }

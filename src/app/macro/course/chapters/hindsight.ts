@@ -216,7 +216,7 @@ export const chapter: Chapter = {
           pair: () => { // The person's own pair, where it did mark all three; whoever was shown the famous one, or left halfway, hears of all pairs.
             const { short: a, long: b } = c.m; return a !== undefined && b !== undefined && (a !== FAMOUS[0] || b !== FAMOUS[1]) && c.T.fits(a, b) ? t('The signal you built, {a} and {b} days, marked three highs out of three. So did more than a thousand others.', { a, b }) : t('More than a thousand pairs of moving averages mark the three great highs of the past. You only hear about the pair somebody picked.');
           },
-          worst: () => c.m.worst ? t('Just like the six lows. You picked {month} as the worst, then had to say by what measure.', { month: lowMonth(c.T, c.m.worst) }) : t('Just like the six lows. Which of them looked worst depended on what you measured.'),
+          worst: () => c.m.worst ? t('Just like the six lows. You picked {month} as the worst, then had to say by what measure.', { month: lowMonth(c.T, c.m.worst2 ?? c.m.worst) }) : t('Just like the six lows. Which of them looked worst depended on what you measured.'),
           half: () => c.m.bell === undefined ? t('Think of the bell at half. It rang six times, and five times the price still dropped by more than a quarter.') : t('Think of your bell set at {n}. Every number rang too early, too late, or not at all.', { n: c.m.bell }),
           fewer: () => t('Take December 17, 2026. More losses were taken than on any day before, yet nobody can say who gave up.'),
           lamps: () => t('Remember the 28 lamps. When nothing but the price changed, 25 went out.'),

@@ -20,21 +20,25 @@ export interface DrawStore {
 /** The listeners of each store on this page, by the storage it writes to. */
 const views = new WeakMap<Storage, Set<(() => void)[]>>();
 
+/** What a storage would not take (it is full): both views of the page go on from it, until it is written after all. */
+const unwritten = new WeakMap<Storage, string>();
+
 /** The browser's own storage (an empty document where it has none or will not say). */
 export function browserStore(storage: Storage | null = safeStorage()): DrawStore {
   const mine: (() => void)[] = [], all = storage ? views.get(storage) ?? new Set<(() => void)[]>() : new Set<(() => void)[]>(); all.add(mine); if (storage) views.set(storage, all);
   return {
     load() {
-      try { const raw = storage?.getItem(DRAW_KEY); return raw ? readDoc(JSON.parse(raw)) : { version: 1, coins: {} }; }
+      try { const raw = (storage && unwritten.get(storage)) ?? storage?.getItem(DRAW_KEY); return raw ? readDoc(JSON.parse(raw)) : { version: 1, coins: {} }; }
       catch { return { version: 1, coins: {} }; }
     },
     save(doc) {
-      try { storage?.setItem(DRAW_KEY, JSON.stringify(doc)); } catch { return false; }
+      const text = JSON.stringify(doc); let kept = storage !== null; try { storage?.setItem(DRAW_KEY, text); if (storage) unwritten.delete(storage); } catch { kept = false; if (storage) unwritten.set(storage, text); }
       for (const other of all) if (other !== mine) for (const heard of other) heard();
-      return storage !== null;
+      return kept;
     },
     onOtherTab(listener) { mine.push(listener); window.addEventListener('storage', e => { if (e.key === DRAW_KEY) listener(); }); },
   };
 }
 
-function safeStorage(): Storage | null { try { return window.localStorage; } catch { return null; } }
+/** This browser's storage; null where it lets the page have none. */
+export function safeStorage(): Storage | null { try { return window.localStorage; } catch { return null; } }

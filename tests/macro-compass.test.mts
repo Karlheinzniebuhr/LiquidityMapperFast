@@ -36,7 +36,7 @@ test('the file is read whole or not at all', () => {
   assert.deepEqual(f.standings[4]!.by, ['resetting', 'ready', 'ready', 'ready']); assert.equal(f.railsFrom, START + 30 * DAY); assert.equal(f.rail.length, 5);
   const broken: [string, unknown][] = [['version', 2], ['coin', 'ETH'], ['from', '2020-1-1'], ['asOf', day(N)], ['levels', [1, 2, 3]], ['levels', [6, 5, 4, 3, 2, 1]], ['reading', reads.slice(1)], ['reading', reads.map(() => 0)], ['balance', null],
     ['direction', 'u'], ['direction', 'x'.repeat(N)], ['marks', [[N, 'value']]], ['marks', [[1, 'buy']]], ['marks', [[1.5, 'value']]], ['standings', [[0, 'rrr']]], ['standings', [[0, 'rrrz']]], ['rail', [[1]]], ['railsFrom', 2.5], ['known', {}], ['known', null], ['tonight', null],
-    ['tonight', { ...raw().tonight as object, day: day(N + 1) }], ['tonight', { ...raw().tonight as object, step: 0 }], ['tonight', { ...raw().tonight as object, gives: [1] }], ['ahead', null], ['ahead', { ...raw().ahead as object, days: [2, 1] }], ['ahead', { ...raw().ahead as object, reading: [] }]];
+    ['tonight', { ...raw().tonight as object, day: day(N + 1) }], ['tonight', { ...raw().tonight as object, step: 0 }], ['tonight', { ...raw().tonight as object, gives: [1] }], ['ahead', null], ['ahead', { ...raw().ahead as object, days: [2, 1] }], ['ahead', { ...raw().ahead as object, reading: [] }], ['ahead', { ...raw().ahead as object, days: later.slice(0, 1), reading: (raw().ahead as { reading: unknown[] }).reading.slice(0, 1) }]];
   for (const [key, value] of broken) assert.equal(readCompass({ ...raw(), [key]: value }), null, `${key} ${JSON.stringify(value)?.slice(0, 40)}`);
   for (const bad of [null, 1, 'text', [], {}]) assert.equal(readCompass(bad), null);
 });

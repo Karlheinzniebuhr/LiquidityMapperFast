@@ -283,7 +283,7 @@ function columns(r: Room, m: Of<'columns'>, k: number): void {
 }
 /** Their scale takes the place of the price's, which has nothing to say of them. */
 function besideColumns(r: Room, m: Of<'columns'>): void {
-  const { g, p } = r, { y, ticks } = frame(r, m); g.save(); g.fillStyle = p.panel; g.fillRect(r.axisX + 1, 0, r.axisW - 1, r.h); g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const v of ticks) g.fillText(m.says(v), r.axisX + 6, y(v)); g.restore();
+  const { g, p } = r, { y, ticks } = frame(r, m); g.save(); g.fillStyle = p.panel; g.fillRect(r.axisX + 1, 0, r.axisW - 1, r.h); /* The columns have no days: the dates under them go. */ g.fillRect(r.x(m.from), r.h + 1, r.axisX + r.axisW - r.x(m.from), 60); g.font = '11px ui-sans-serif, system-ui, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = p.muted; for (const v of ticks) g.fillText(m.says(v), r.axisX + 6, y(v)); g.restore();
 }
 
 // ---- days to be told apart ---------------------------------------------------------------------------------------------------------

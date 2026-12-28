@@ -34,7 +34,7 @@ export class TourDoor {
     const { page } = this, since = performance.now(); if (this.#coming) { await this.#coming; if (this.#late) { if (page.shown && !this.#tour) this.host.hint(); return; } }
     const tour = this.#tour, from = performance.now(); if (!tour || tour.running) return;
     while (this.#tour === tour) {
-      const free = page.shown && page.allDays.n > 0 && !page.chart.moving && !document.querySelector('dialog[open], .panel, .menu'), now = performance.now();
+      const free = page.shown && page.allDays.n > 0 && !page.chart.moving && !page.replaying && !document.querySelector('dialog[open], .panel, .menu'), now = performance.now();
       if (free && now - since > LOOK_AROUND) { record('seen', Date.now(), MACRO_TOUR_KEY); tour.begin(); return; } if (now - from > 20_000) { tour.end('left'); return; }
       await new Promise(done => window.setTimeout(done, 120));
     }

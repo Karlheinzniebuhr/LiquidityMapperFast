@@ -39,7 +39,7 @@ export function traceOf(days: Days, left: LeftTable, cost: CostMap, until = days
   const shift = Math.round((days.from - left.from) / DAY), rows = cost.rows, first: number[] = [], row: number[] = [], n: number[] = [], of: number[] = [], own: number[] = [];
   for (let i = 0; i < until; i++) {
     const d = i + shift, total = d >= 0 && d < left.days ? left.left(d, m) : 0; if (!total) continue;
-    const from = Math.max(0, cost.row(days.l[i]!)), to = Math.min(rows - 1, cost.row(days.h[i]!)), col = Math.min(cost.cols - 1, cost.columnAt(days.from + (i + 1) * DAY - 1) + 1); if (!(to >= from)) continue;
+    const from = Math.max(0, cost.row(days.l[i]!)), to = Math.min(rows - 1, cost.row(days.h[i]!)), col = Math.min(now, cost.columnAt(days.from + (i + 1) * DAY - 1) + 1); if (!(to >= from)) continue;
     let all = 0; const came: number[] = []; for (let r = from; r <= to; r++) { const v = Math.max(0, cost.coins(col, r) - (col > 0 ? cost.coins(col - 1, r) : 0)); came.push(v); all += v; }
     of.push(i); own.push(total); first.push(row.length); const least = all > 0 ? all * 0.02 / came.length : 1; for (let r = from; r <= to; r++) { row.push(r); n.push(total * (came[r - from]! + least) / (all + least * came.length)); }
   }

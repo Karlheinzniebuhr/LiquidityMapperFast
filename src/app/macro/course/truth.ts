@@ -113,7 +113,7 @@ export class Truth {
   /** Which came first after a day, a close so many per cent lower or one as many higher; null where neither had come by the end of what is counted. */
   came(day: number, by: number): 'fall' | 'rise' | null { const p = this.close(day); for (let i = day + 1; i <= this.at(COUNTED); i++) { if (this.close(i) <= p * (1 - by / 100)) return 'fall'; if (this.close(i) >= p * (1 + by / 100)) return 'rise'; } return null; }
   /** Of a hundred days since June 2011, on how many the fall came first; and after how many the price was so much lower at any later time. */
-  fallFirst(by: number): number { return this.#keep(`first ${by}`, () => { let n = 0, all = 0; for (let i = this.at('2011-06-08'); i <= this.at(COUNTED); i++) { const came = this.came(i, by); if (came) { all++; if (came === 'fall') n++; } } return Math.round(100 * n / all); }); }
+  fallFirst(by: number): number { return this.#keep(`first ${by}`, () => { let n = 0, all = 0; for (let i = this.at('2011-06-08'); i <= this.at(COUNTED); i++, all++) if (this.came(i, by) === 'fall') n++; return Math.round(100 * n / all); }); }
   lower(by: number): number { return this.#keep(`lower ${by}`, () => { const from = this.at('2011-06-08'), to = this.at(COUNTED); let n = 0, least = Infinity; for (let i = to; i >= from; i--) { if (least <= this.close(i) * (1 - by / 100)) n++; least = Math.min(least, this.close(i)); } return Math.round(100 * n / (to - from + 1)); }); }
   /** The first day after one that the gauge was back at a reading. */
   cooled(day: number, to = 50): number { let i = day; while (i <= this.x && !(this.heat[i]! <= to)) i++; return i; }

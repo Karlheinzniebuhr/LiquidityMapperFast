@@ -45,6 +45,13 @@ const stands = (c: MacroChart): string => [c.view.p0, c.view.p1, c.view.t0, c.vi
 /** The middle of a strip, and a day of the past or to come on the chart. */
 const mid = (c: MacroChart, i: number): number => c.stripTop(i) + c.stripTall(i) / 2, on = (c: MacroChart, day: number): number => c.view.xOf(FROM + (day + 0.5) * DAY, c.plotW);
 
+test('with the days cut, as in a replay, the last of them stays in view with days before it, and the chart goes no further than it has to', () => chart(c => {
+  const all = c.days, cut = (n: number): void => { c.days = { ...all, n }; }, last = (): number => (c.days.from + c.days.n * DAY - c.view.t0) / (c.view.t1 - c.view.t0), look = (from: number, wide: number): void => { c.view.t0 = FROM + from * DAY; c.view.t1 = c.view.t0 + wide * DAY; };
+  look(N - 60, 80); cut(N - 5); assert.equal(c.keepEnd(), false, 'it is in view: nothing moves'); assert.equal(c.view.t0, FROM + (N - 60) * DAY);
+  cut(N - 100); assert.equal(c.keepEnd(), true, 'a day before the window'); assert.ok(last() > 0.35 && last() < 0.45, String(last())); assert.ok(Math.abs(c.view.t1 - c.view.t0 - 80 * DAY) < 1, 'as close as it was'); assert.equal(c.keepEnd(), false);
+  cut(N - 10); assert.equal(c.keepEnd(), true, 'a day after it'); assert.ok(last() > 0.6 && last() <= 1, String(last())); look(0, 80); cut(20); assert.equal(c.keepEnd(), true); assert.ok(c.view.t0 <= FROM && FROM - c.view.t0 < 2 * DAY, 'no further back than the first day');
+}));
+
 test('a mouse that goes from the plot onto a key of the legend leaves the day as it was, so that nothing there moves; gone from both, today is told of again', () => chart((c, hand) => {
   const root = new FakeElement('div'), key = new FakeElement('button'), other = new FakeElement('button'); root.append(key); c.legend = root as unknown as HTMLElement;
   const goes = (from: FakeElement, to: FakeElement | null): void => { from.dispatchEvent(Object.assign(new FakeEvent('pointerleave'), { clientX: 0, clientY: 0, pointerId: 1, pointerType: 'mouse', relatedTarget: to })); }, over = c.over as unknown as FakeElement;

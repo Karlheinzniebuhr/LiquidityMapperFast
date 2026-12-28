@@ -71,7 +71,8 @@ export const chapter: Chapter = {
     deep: {
       lead: c => c.tries ? '' : c.m.called === undefined ? t('Suppose someone calls a fall on {day}, at {price}.', { day: day(c.T, called(c)), price: price(c, called(c)) }) : t('You made your call on {day}, at {price}.', { day: day(c.T, called(c)), price: price(c, called(c)) }),
       ask: () => t('How far must the price fall for that call to come true? Drag the line down.'),
-      control: c => { const p = c.T.close(called(c)); return { do: 'price', lo: p / 5, hi: p, start: p, says: q => `${usd(q)} · ${change(q / p - 1)}`, live: q => drawn(c, q) }; },
+      // In whole per cents, as the answer is counted: what is said before it and after it is one price.
+      control: c => { const p = c.T.close(called(c)), whole = (q: number): number => p * Math.round(100 * q / p) / 100; return { do: 'price', lo: p / 5, hi: p, start: p, says: q => `${usd(whole(q))} · ${change(whole(q) / p - 1)}`, live: q => drawn(c, whole(q)) }; },
       scene: c => drawn(c, c.T.close(called(c))),
       judge(a, c) {
         const { T } = c, i = called(c), p = T.close(i), fall = a.kind === 'price' ? Math.max(1, Math.round(100 * (1 - a.price / p))) : 25, f = fate(c, fall), low = T.lowest(i, T.x), first = a.kind === 'price' ? '' : t('Few who make such a call name a price. Let’s try {n} % lower.', { n: fall });

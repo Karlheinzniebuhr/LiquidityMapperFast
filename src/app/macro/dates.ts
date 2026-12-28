@@ -42,6 +42,20 @@ export function dateTicks(t0: number, t1: number, width: number, minPx = 74): Da
   for (let y = Math.ceil(first / years) * years; ; y += years) { const t = Date.UTC(y, 0, 1); if (t > t1) return out; if (t >= t0) out.push({ t, text: String(y), strong: true }); }
 }
 
+/** Where the axis writes its dates, those left out that would run over one another or over its ends. `wide`: how many pixels some words take. */
+export function placeDates(ticks: readonly DateTick[], xOf: (t: number) => number, wide: (text: string, strong: boolean) => number, width: number): { readonly x: number; readonly text: string; readonly strong: boolean }[] {
+  const fits = (k: DateTick, text: string, strong = k.strong): boolean => { const x = xOf(k.t), half = wide(text, strong) / 2; return x - half >= 4 && x + half <= width - 4; };
+  // Where no year is named, one date names it, and its month: the first of a month if one is there. Bare days could be of any month.
+  const year = (k: DateTick): boolean => k.text === String(new Date(k.t).getUTCFullYear()), whole = (k: DateTick): string => new Date(k.t).getUTCDate() === 1 ? monthWords(k.t) : dayWords(k.t), able = (k: DateTick): boolean => fits(k, whole(k), true);
+  const named = ticks.some(k => year(k) && fits(k, k.text)) ? undefined : ticks.find(k => k.strong && able(k)) ?? ticks.find(able), out: { x: number; text: string; strong: boolean }[] = []; let right = -Infinity;
+  const from = named ? xOf(named.t) - wide(whole(named), true) / 2 : Infinity;
+  for (const k of ticks) {
+    const text = k === named ? whole(k) : k.text, strong = k.strong || k === named, x = xOf(k.t), half = wide(text, strong) / 2; if (!fits(k, text, strong) || x - half < right + 10 || (named && k.t < named.t && x + half > from - 10)) continue;
+    out.push({ x, text, strong }); right = x + half;
+  }
+  return out;
+}
+
 /** A day in words: "Nov 10, 2021", as the language writes it. */
 export const dayWords = (t: number): string => written(t, { year: 'numeric', month: 'short', day: 'numeric' });
 /** A day short, as seen from `from`: "Nov 20" within eleven months of it, "Mar 2021" further away. */
@@ -116,7 +130,7 @@ export function changeText(share: number): string {
   if (!Number.isFinite(share)) return '–';
   if (Math.abs(share) < 0.0005) return '0\u00a0%';
   // A fall never reads as the whole of it: down 99.93 % is not down 100 %.
-  const a = share < 0 && share > -1 && share < -0.995 ? 100 - Math.max(0.05, (1 + share) * 100) : Math.abs(share) * 100; if (a >= 99.5 && a < 100) return `−${numbers(1).format(Math.min(99.9, a))}\u00a0%`; return `${share >= 0 ? '+' : '−'}${numbers(a >= 100 ? 0 : a >= 10 ? 0 : 1).format(a)}\u00a0%`;
+  const a = share < 0 && share > -1 && share < -0.995 ? 100 - Math.max(0.05, (1 + share) * 100) : Math.abs(share) * 100; if (share < 0 && a >= 99.5 && a < 100) return `−${numbers(1).format(Math.min(99.9, a))}\u00a0%`; return `${share >= 0 ? '+' : '−'}${numbers(a >= 100 ? 0 : a >= 10 ? 0 : 1).format(a)}\u00a0%`;
 }
 /** A share in per cent, with one decimal where it is `fine`. */
 export const shareAs = (share: number, fine: boolean): string => !Number.isFinite(share) ? '–' : `${numbers(fine ? 1 : 0).format(share * 100)}\u00a0%`;

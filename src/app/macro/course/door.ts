@@ -24,11 +24,11 @@ export class CourseDoor {
 
   /** Open it: where it was left, or at one of its chapters. It is about Bitcoin; a view that shows another coin comes back to that coin afterwards. */
   async take(chapter?: ChapterId): Promise<void> {
-    if (this.run) { if (chapter) this.run.open(chapter); return; } const { page } = this, coin = page.coin; page.tour.stop(); if (coin !== 'BTC') await page.setCoin('BTC'); const asked = ++this.#asked, since = performance.now(), back = (): void => { if (coin !== 'BTC') void page.setCoin(coin); };
+    if (this.run) { if (chapter) this.run.open(chapter); return; } const { page } = this, coin = page.coin; page.tour.stop(); const there = coin === 'BTC' ? null : page.setCoin('BTC'), asked = ++this.#asked; await there; const since = performance.now(), back = (): void => { if (coin !== 'BTC') void page.setCoin(coin); };
     // On a slow line the press is answered before the course is there.
     let said = false; const late = window.setTimeout(() => { said = true; toast(t('One moment while the course loads.'), { ms: 30_000 }); }, 700);
     const file = lazy(() => import('./run.ts')); for (let waited = 0; (!page.allDays.n && waited < 20_000) || (!page.fresh && waited < 2500); waited = performance.now() - since) await new Promise(done => window.setTimeout(done, 80));
-    const m = await file; window.clearTimeout(late); if (said) dismissToast(); if (asked !== this.#asked) return; if (!m || !page.allDays.n || !page.shown) { if (page.shown) back(); return; }
+    const m = await file; window.clearTimeout(late); if (said) dismissToast(); if (asked !== this.#asked || page.coin !== 'BTC') return; if (!m || !page.allDays.n || !page.shown) { if (page.shown) back(); return; }
     this.run = new m.MacroCourse(page, { ended: restore => { this.run = null; if (restore) back(); } }, chapter); this.run.begin();
   }
   /** `restore`: false where the page has gone on to something else, another coin or the other view. */

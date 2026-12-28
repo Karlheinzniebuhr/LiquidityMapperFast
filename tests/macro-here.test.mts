@@ -36,6 +36,10 @@ test('coins are given back to the days that left them, and a row adds up to what
   // Asked about an earlier day it knows nothing of what came after.
   const then = traceOf(days, left, cost, 35)!; assert.equal(then.until, 35); assert.ok(then.days(0, cost.rows - 1).every(q => q.day < 35)); assert.equal(traceOf(days, left, cost, 20), null, 'before the first date of the table');
 });
+test('a trace of a past day is the same whatever came after it, in the middle of the map\'s week too', () => {
+  const low = (d: number): number => 24 + (d % 5), high = (d: number): number => low(d) + 7, plain = (d: number, r: number): number => r >= low(d) && r <= high(d) ? 2 + (r % 3) : 0, was = planted(plain, low, high), later = planted((d, r) => plain(d, r) + (d >= 32 && r === 26 ? 400 : 0), low, high);
+  for (const until of [30, 32]) { const [a, b] = [was, later].map(q => traceOf(q.days, q.left, q.cost, until)!); assert.deepEqual(b!.days(0, 59), a!.days(0, 59), `${until}`); }
+});
 
 test('where most of them moved: one day if it holds a third, else the stretch with the most', () => {
   assert.deepEqual(mostOf([{ day: 3, coins: 10 }, { day: 90, coins: 50 }, { day: 91, coins: 40 }]), { from: 90, to: 90, share: 0.5 });

@@ -112,6 +112,13 @@ test('the keys: Delete removes the selection, Ctrl+Z undoes, nothing is taken wh
   assert.equal(key('y', { metaKey: true }), false, 'nothing left to redo: the browser keeps the key');
 });
 
+test('Ctrl+Z while a drawing is held takes that drag back, and what can be done again stays', () => {
+  const s = setup({ settings: { magnet: 'off' } }), key = (k: string): boolean => s.draw.key({ key: k, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, defaultPrevented: false }, false), prices = (): number[] => s.draw.list().map(d => d.points[0]!.p);
+  s.draw.arm('level'); s.draw.click({ x: 500, y: 250 }, false, false); const [a] = prices(), id = s.draw.selected!; s.draw.arm('level'); s.draw.click({ x: 500, y: 100 }, false, false); const both = prices(); assert.equal(both.length, 2);
+  assert.ok(key('z')); assert.deepEqual(prices(), [a]); s.draw.selected = id; s.draw.down({ x: 500, y: 250 }, false); s.draw.move({ x: 500, y: 180 }, false, false); assert.notEqual(prices()[0], a);
+  assert.ok(key('z')); assert.deepEqual(prices(), [a], 'back where it was taken'); s.draw.up(); assert.ok(key('y')); assert.deepEqual(prices(), both, 'the second one can still be brought back');
+});
+
 test('a locked drawing cannot move or go; Lock all, a replay and a newer page\'s drawings stop every change', () => {
   const s = setup({ settings: { magnet: 'off' } });
   s.draw.arm('level'); s.draw.click({ x: 500, y: 250 }, false, false);

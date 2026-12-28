@@ -76,9 +76,10 @@ const x2 = (v: number): string => multipleText(v), num = (d: number) => (v: numb
 const hashes = (v: number): string => { const k = Math.max(0, Math.min(6, Math.floor(Math.log10(v) / 3 + 1e-9))); return `${Number((v / 1000 ** k).toPrecision(3))} ${['', 'k', 'M', 'G', 'T', 'P', 'E'][k]!}H/s`; };
 /** Which of the rainbow's nine bands a multiple of its lowest line is in. */
 const BAND = 1.35, bandText = (v: number): string => v < 1 ? t('below band 1') : v >= BAND ** 9 ? t('above band 9') : t('band {n}', { n: Math.floor(Math.log(v) / Math.log(BAND) + 1e-9) + 1 });
-const monthly = (a: Float64Array): Float64Array => times(sma(a.map(v => Number.isFinite(v) ? v : 0), 30), 30);
+/** The sum of thirty days, a day without a figure counted as none; after the last figure there is no sum. */
+const monthly = (a: Float64Array): Float64Array => { let n = a.length; while (n > 0 && !Number.isFinite(a[n - 1]!)) n--; return times(sma(a.map(v => Number.isFinite(v) ? v : 0), 30), 30).fill(NaN, n); };
 const zip = (a: Float64Array, b: Float64Array, f: (a: number, b: number) => number): Float64Array => Float64Array.from({ length: a.length }, (_, i) => { const v = f(a[i]!, b[i]!); return Number.isFinite(v) ? v : NaN; });
-const sum = (all: readonly Float64Array[]): Float64Array => Float64Array.from({ length: all[0]!.length }, (_, i) => all.reduce((s, a) => s + (Number.isFinite(a[i]!) ? a[i]! : 0), 0));
+const sum = (all: readonly Float64Array[]): Float64Array => Float64Array.from({ length: all[0]!.length }, (_, i) => all.some(a => Number.isFinite(a[i]!)) ? all.reduce((s, a) => s + (Number.isFinite(a[i]!) ? a[i]! : 0), 0) : NaN);
 /** A line over the price, and how many times it the price closed at. */
 const lineOf = (key: string, name: string, data: Float64Array, x: Input, more: readonly LineOut[] = []): Made => ({ lines: [{ key, name, data }, ...more], read: ratio(x.days.c, data) });
 const stripOf = (read: Float64Array): Made => ({ lines: [], read });

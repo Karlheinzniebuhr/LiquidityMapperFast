@@ -352,6 +352,8 @@ test('a call that it has to fall is judged by what the price did after it, for e
   const { deep, counts } = CHAPTERS[place('heat') - 1]!.questions, met = new Set<string>();
   for (let called = at(heat.BEGAN); called < COOLER; called += 28) for (let f = 1; f <= 80; f++) {
     const p = T.close(called), v = deep!.judge({ kind: 'price', price: p * (1 - f / 100) }, { T, m: { dk: 0, called }, tries: 1 }); assert.equal(v.keep!.fall, f); met.add(v.tag);
+    // Wherever between two whole per cents the line is let go, it says the price that it is judged by.
+    const k = deep!.control!({ T, m: { dk: 0, called }, tries: 1 }); if (k.do === 'price' && f % 9 === 0) assert.equal(k.says!(p * (1 - (f + 0.4) / 100)), k.says!(p * (1 - f / 100)));
     reads('heat.deep', v.say, 300); stands('heat.deep', v.look!); if (v.next === 'counts') { const c = { T, m: { dk: 0, called, fall: f }, tries: 0 }; stands('heat.counts', counts!.scene(c)); for (const a of [DK, ...['yes', 'no'].map((key): Answer => ({ kind: 'key', key }))]) { const w = counts!.judge(a, c); reads('heat.counts', w.say, 300); if (w.tag === 'no, it took too long') assert.ok(T.reached(called, p * (1 - f / 100))! - called > 365, w.say); } }
     let on = called + 1; while (on <= x && T.close(on) > p * (1 - f / 100)) on++; const top = T.close(T.most(called, Math.min(on, x))) / p, where = `${iso(called)}, ${f} %: ${v.say}`;
     if (v.tag === 'never') { assert.ok(on > x, where); continue; } assert.ok(on <= x && v.say.includes(day(T, on)), where);

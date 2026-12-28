@@ -8285,8 +8285,6 @@
  "A lower price": "Цена ниже",
  "A higher price": "Цена выше",
  "A price on the chart": "Цена на графике",
- "Drag to a price on the chart": "Тяните до цены на графике",
- "Click a price on the chart": "Щёлкните по цене на графике",
  "Go with these {n}": {
   "one": "Выбрать этот ({n})",
   "few": "Выбрать эти {n}",
