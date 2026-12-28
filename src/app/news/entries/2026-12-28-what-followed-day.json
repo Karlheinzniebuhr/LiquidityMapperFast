@@ -1,6 +1,6 @@
 {
- "id": "2026-12-27-what-followed-day",
- "date": "2026-12-27",
+ "id": "2026-12-28-what-followed-day",
+ "date": "2026-12-28",
  "kind": "new",
  "text": {
   "en": "Macro: in What followed, the lines now start on the day you press, today included. The page finds earlier days of the same kind: falls below a line, rises above it, or days the price reached it again. You can also choose the days by hand.",

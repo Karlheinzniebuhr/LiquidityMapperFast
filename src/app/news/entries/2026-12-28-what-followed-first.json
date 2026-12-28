@@ -1,6 +1,6 @@
 {
- "id": "2026-12-26-what-followed-first",
- "date": "2026-12-26",
+ "id": "2026-12-28-what-followed-first",
+ "date": "2026-12-28",
  "kind": "fixed",
  "text": {
   "en": "Macro: in What followed, pressing a level that an indicator had never reached before used to do nothing. Now the page says it is the first time and shows the lowest or highest reading up to that day.",

@@ -1,6 +1,6 @@
 {
- "id": "2026-12-26-macro-draw-strips",
- "date": "2026-12-26",
+ "id": "2026-12-28-macro-draw-strips",
+ "date": "2026-12-28",
  "kind": "new",
  "text": {
   "en": "Macro: you can now draw in the strips below the price chart too, for example on the monthly RSI. The magnet snaps to the highs and lows of the strip’s own line, and a right-click adds a level. Tools that need candles say so.",

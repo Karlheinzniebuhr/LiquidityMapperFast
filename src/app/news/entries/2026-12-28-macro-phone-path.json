@@ -1,6 +1,6 @@
 {
- "id": "2026-12-27-macro-phone-path",
- "date": "2026-12-27",
+ "id": "2026-12-28-macro-phone-path",
+ "date": "2026-12-28",
  "kind": "fixed",
  "text": {
   "en": "Macro: on a phone, the path to the right of today no longer stops at the edge of the chart. Keep dragging to the right and the chart moves along, up to two years ahead.",

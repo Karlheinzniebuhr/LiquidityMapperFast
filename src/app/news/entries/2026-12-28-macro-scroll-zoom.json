@@ -1,6 +1,6 @@
 {
- "id": "2026-12-26-macro-scroll-zoom",
- "date": "2026-12-26",
+ "id": "2026-12-28-macro-scroll-zoom",
+ "date": "2026-12-28",
  "kind": "better",
  "text": {
   "en": "Macro: scrolling on the chart now smoothly zooms time and price together, as in the Live view, so the picture keeps its shape. Scroll with Shift for time only, or on the price scale for price only. Double-click the chart to show everything again.",
