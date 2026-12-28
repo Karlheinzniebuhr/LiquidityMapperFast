@@ -109,8 +109,8 @@ export function paintLevel(ctx: CanvasRenderingContext2D, p: Palette, l: Level, 
   l.after?.(ctx); ctx.restore(); paintFigure(ctx, p, l.say(l.v), l.y, pane);
 }
 /** The figure of a height, on the scale beside it. On a phone's narrow axis it is wider than that, and reaches over the plot's end. */
-export function paintFigure(ctx: CanvasRenderingContext2D, p: Palette, text: string, y: number, pane: { readonly top: number; readonly h: number; readonly axisX: number; readonly w: number }): void {
-  ctx.font = BOLD; const x = Math.min(pane.axisX, pane.w - Math.ceil(ctx.measureText(text).width) - 9), at = clamp(y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = p.text; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = p.bg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 6, at + 0.5, pane.w - x - 9);
+export function paintFigure(ctx: CanvasRenderingContext2D, p: Palette, text: string, y: number, pane: { readonly top: number; readonly h: number; readonly axisX: number; readonly w: number }, face = p.text, pen = p.bg): void {
+  ctx.font = BOLD; const x = Math.min(pane.axisX, pane.w - Math.ceil(ctx.measureText(text).width) - 9), at = clamp(y, pane.top + 9, pane.top + pane.h - 9); ctx.fillStyle = face; ctx.fillRect(x + 1, at - 8, pane.w - x - 1, 16); ctx.fillStyle = pen; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 6, at + 0.5, pane.w - x - 9);
 }
 /** The open ring at what is read on a day to come. */
 export function paintReadingRing(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, ink: string): void { ctx.fillStyle = p.panel; ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 3.6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }

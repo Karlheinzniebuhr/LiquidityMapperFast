@@ -95,7 +95,7 @@ export class FollowedView {
    * What the card of a place asks about (streak-card.ts), as a press there means it: near the last day that one, and where several days lie on one pixel the
    * nearest of them on which it crossed or came back. It is said before the press, and shown (`hint`).
    */
-  aim({ id, at, day, color, touch }: Asked): Key { const q: Key = { id, at, day, color }; return { ...q, day: this.#dayAt(q, day, touch) }; }
+  aim({ id, at, day, color, touch }: Pick<Asked, 'id' | 'at' | 'day' | 'color' | 'touch'>): Key { const q: Key = { id, at, day, color }; return { ...q, day: this.#dayAt(q, day, touch) }; }
   #dayAt(k: Key, day: number, touch: boolean): number {
     const { chart, days: { n } } = this.page, perPx = (chart.view.t1 - chart.view.t0) / DAY / chart.plotW, by = touch ? 1 : 0; if (n - 1 - day <= TO_LAST[by] * perPx) return n - 1;
     const q = perPx > 0.5 ? this.#asks(k) : null; return q ? this.#waysOf(k, q).near(day, TO_TIME[by] * perPx) : day;

@@ -248,6 +248,13 @@ export function chimeNotes(volume: number): Note[] {
   return [{ freq: 880, gain: 0.1 * volume, decay: 0.35, delay: 0, wave: 'sine' }, { freq: 1174.66, gain: 0.08 * volume, decay: 0.5, delay: 0.12, wave: 'sine' }];
 }
 
+/** The parts of a bell's sound: how high over its strike note, how loud and how long, the high ones gone first (Risset's bell of 1969). */
+const BELL: readonly (readonly [number, number, number])[] = [[0.56, 1, 1], [0.563, 0.67, 0.9], [0.92, 1, 0.65], [0.923, 1.8, 0.55], [1.19, 2.67, 0.325], [1.7, 1.67, 0.35], [2, 1.46, 0.25], [2.74, 1.33, 0.2], [3, 1.33, 0.15], [3.76, 1, 0.1], [4.07, 1.33, 0.075]];
+/** A bell of the Macro view: struck twice, the second time a little softer. */
+export function bellNotes(volume: number): Note[] {
+  const all = BELL.reduce((s, [, loud]) => s + loud, 0); return [[0, 0.42], [0.62, 0.3]].flatMap(([delay, gain]) => BELL.map(([high, loud, long]): Note => ({ freq: 740 * high, gain: gain! * volume * loud / all, decay: 2.6 * long, delay: delay!, wave: 'sine' })));
+}
+
 /** What an alert sounds like. Each panel has its own register and wave, so the ear can tell the panel before the eye finds it. */
 export type AlertKind = 'flow-burst' | 'bar-delta' | 'wall-appeared' | 'wall-pulled' | 'imbalance' | 'depth-extreme' | 'oi-jump' | 'script' | 'argus';
 

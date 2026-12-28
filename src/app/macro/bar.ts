@@ -51,6 +51,8 @@ export interface BarHost {
   valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
+  /** The list of the bells. */
+  bells(at: HTMLElement): void;
   myData(at: HTMLElement): void; guide(): void; course(): void;
   /** Open the page's screenshot tool, and the page's Plus key as this bar has it: the same one each time, null where Plus is not offered. */
   shoot(): void; plus(): HTMLElement | null;
@@ -245,7 +247,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Highs')], ['low', t('Lows')], ...(h.valueFold() ? [['value', tc('Value', 'a zone of the Compass')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(tc('Yours', 'what you make here')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Screenshot'), '', () => { closePanel(); requestAnimationFrame(() => requestAnimationFrame(() => h.shoot())); }), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
+        heading(tc('Yours', 'what you make here')), row(...(chain ? [this.#key(t('Bells'), '', b => h.bells(b))] : []), this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Screenshot'), '', () => { closePanel(); requestAnimationFrame(() => requestAnimationFrame(() => h.shoot())); }), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 

@@ -7,6 +7,7 @@ import { MACRO_TOUR_KEY, loadRecord, shouldInvite } from '../tour/record.ts';
 import { closePanel } from '../ui.ts';
 import { VIEW_PARAM, address } from './address.ts';
 import { viewKnob, type Knob, type KnobFeel } from './knob.ts';
+import type { BellHost } from './bell-watch.ts';
 import type { MacroDeps, MacroPage } from './page.ts';
 
 /**
@@ -17,7 +18,9 @@ import type { MacroDeps, MacroPage } from './page.ts';
 export type ViewName = 'live' | 'macro';
 /** The live chart's stretch of time, its newest price, and where its plot and that price stand in the window. */
 export interface LiveWindow { t0: number; t1: number; mark: number; box: DOMRect; y: number }
-export interface SwitchHost extends Omit<MacroDeps, 'leave' | 'knob'> {
+export interface SwitchHost extends Omit<MacroDeps, 'leave' | 'knob' | 'ringing'> {
+  /** Sound a bell of the Macro view. */
+  chime(): void;
   /** The live view stops drawing while it is covered, and wakes again; its last picture stays on it. */
   covered(on: boolean): void;
   window(): LiveWindow;
@@ -32,6 +35,9 @@ export interface SwitchHost extends Omit<MacroDeps, 'leave' | 'knob'> {
 /** `CLICK_MS`: what the knob takes to its next stop. The page goes once it has clicked there, so the one is seen to do the other. */
 const MS = 950, TURN_MS = 700, CLICK_MS = 190;
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const kept = (key: string): string | null => { try { return window.localStorage.getItem(key); } catch { return null; } };
+/** Whether a bell is on in what the Macro view kept (state.ts), read without it. */
+export function bellOn(raw: string | null): boolean { try { const on: unknown = (JSON.parse(raw ?? 'null') as { bells?: { on?: unknown } } | null)?.bells?.on; return !!on && typeof on === 'object' && Object.keys(on).length > 0; } catch { return false; } }
 /** Whether the page's address asks for the Macro view. */
 export const asksForMacro = (search: string): boolean => new URLSearchParams(search).get(VIEW_PARAM) === 'macro';
 
@@ -45,9 +51,12 @@ export class ViewSwitch {
   #deck: HTMLElement | null = null; readonly #knobs = new Set<Knob<ViewName>>(); #busy = false; #loading: Promise<MacroPage | null> | null = null;
   /** Where every knob stands, and whether that view is still on its way: one made meanwhile (the Macro bar's, the first time) joins the others there. */
   #at: ViewName = 'live'; #coming = false; #wish: { to: ViewName; coin: string | undefined; plain: boolean } | null = null;
-  constructor(private host: SwitchHost) { window.addEventListener('resize', () => { if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); });
+  constructor(private host: SwitchHost) {
+    this.#ringing = { bells: () => this.page?.settings.state.bells ?? null, chime: () => host.chime(), show: () => { void this.go('macro', undefined, false, true).then(() => { this.page?.bells.open(); }); } };
+    window.addEventListener('resize', () => { if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); });
     // The live bar goes on filling in while the history shows: what stood taller for a moment is not kept.
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (this.now === 'macro') this.#lineUp(); }).observe(host.bar); }
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (this.now === 'macro') this.#lineUp(); }).observe(host.bar);
+  }
 
   /** The switch in a deck of its own, for a full bar, and by itself for a phone's. */
   deck(): HTMLElement { return this.#deck = viewDeck(this.knob()); }
@@ -55,6 +64,9 @@ export class ViewSwitch {
     const l = viewKnob<ViewName>([{ id: 'live', word: t('Live'), tip: t('The Live view: the order books, trades and liquidations of the last hours and days') }, { id: 'macro', word: t('Macro'), tip: MACRO_TIP() }], this.#at, to => { if (to === 'live' && this.page) this.page.toLive(); else void this.go(to); }, () => this.feel());
     l.root.addEventListener('pointerenter', () => { void this.#load(); }, { once: true }); l.set(this.#at, this.#coming); this.#knobs.add(l); if (this.now === 'macro') requestAnimationFrame(() => this.#lineUp()); return l.root;
   }
+  /** Its bells ring on either view. What judges them (bell-watch.ts) comes with the page only where one is on. */
+  ring(): void { if (bellOn(kept('hlm-macro-v1'))) void import('./bell-watch.ts').then(m => { m.bellWatch(this.#ringing); }).catch(() => { /* the Macro view brings it, once it is opened */ }); }
+  readonly #ringing: BellHost;
   /** Fetch what the Macro view needs ahead of time (macro.ts). */
   warm(): void { this.#tourToo(true); void import('./macro.ts').then(m => m.warm(this.host.coin())).catch(() => { /* said when it is asked for */ }); }
 
@@ -64,7 +76,7 @@ export class ViewSwitch {
     if (!this.#loading) this.#tourToo();
     return this.#loading ??= lazy(() => import('./macro.ts')).then(m => {
       if (!m) { this.#loading = null; return null; }
-      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), daily: this.host.daily, members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); } });
+      const page = this.page = new m.MacroPage({ store: this.host.store, coin: () => this.host.coin(), leave: coin => { void this.go('live', coin); }, guide: section => this.host.guide(section), appearance: () => this.host.appearance(), daily: this.host.daily, members: this.host.members, tours: this.host.tours, knob: () => this.knob(), barsMoved: () => { this.host.barsMoved(); }, ringing: this.#ringing });
       document.body.append(page.root); for (const then of this.#told.splice(0)) then(page); return page;
     });
   }

@@ -41,10 +41,11 @@ export const RESTORED_KEY = 'hlm-restored-at';
 /**
  * Keys that belong to this browser and never travel: when this browser opened each coin's recordings, by which it deletes the old ones
  * (coin.ts `keepCoinRecordings`; another browser's dates would delete recordings made here), whether the person's AI
- * may use the membership of this one (ai-connect/member.ts), which entries of What's new were seen in it (news/seen.ts), when all of it was last
- * copied from here (my-data.ts), and the restore's own mark.
+ * may use the membership of this one (ai-connect/member.ts), which entries of What's new were seen in it (news/seen.ts), up to which day the Macro
+ * view's bells were judged here (macro/bell-watch.ts; the bells themselves travel), when all of it was last copied from here (my-data.ts), and the
+ * restore's own mark.
  */
-const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', 'hlm-boot-surface', BAR_USAGE_KEY, SEEN_KEY, RESTORED_KEY, LAST_COPY_KEY];
+const LOCAL_ONLY: readonly string[] = ['lmf.coins.opened', 'lmf.ai.member', 'lmf.heal', 'hlm-boot-surface', 'hlm-bells-seen-v1', BAR_USAGE_KEY, SEEN_KEY, RESTORED_KEY, LAST_COPY_KEY];
 /** A key a backup holds and a restore replaces: one of the page's own (`ownKey`) that is not this browser's alone. */
 export const backedKey = (key: string): boolean => ownKey(key) && !LOCAL_ONLY.includes(key);
 

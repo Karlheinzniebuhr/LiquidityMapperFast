@@ -25,7 +25,7 @@ const reads = new Map(VOTERS.map(i => [i.id, i.make(x).read])), grounds: Grounds
 /** A chart whose right half is the 500 days to come, over a strip of all signals 200 px tall: its line in the upper hundred, one row (`asks`) in the lower. */
 function stand(row = 'mvrv', followed: unknown = null) {
   const view = new MacroView({ t0: end - 500 * DAY, t1: end + 500 * DAY, p0: last / 20, p1: last * 20 }); let drawn = 0;
-  const chart = { view, plotW: W, plotH: H, endRoom: 0, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
+  const chart = { view, plotW: W, plotH: H, leadRoom: 0, flat: 0, pointer: null, stripAt: (y: number) => y >= H ? { id: TOGETHER } : null, roomOf: () => ({}), regionAt: (_: number, y: number) => y < H ? 'plot' : 'strip', invalidateOver: () => { drawn++; } };
   const page = { coin: 'BTC', days, asOf: null as number | null, day: days.n - 1, maps: true, mapped: true, chart, grounds: () => ({ ...grounds, of: 'one' }), spanNow: () => 'all', span() { /* where it stood */ }, course: { running: false } };
   const compass = { on: false, edge: 0, reaches: null, rowed: false, ahead: () => null, reads: () => NaN, high: () => null, press: () => false }, times = { far: 0, lit: null, kept: '', marks: [] as unknown[], has: () => false, at: () => null, press: () => false, keep() { /* nothing is drawn here */ }, untap() { /* nor told */ }, show: (_: unknown): void => { /* it is in sight */ }, letGo: () => false }, map = { row, times, high: (_: unknown, v: number) => H + 100 * (1 - v), rowAt: () => H + 150, asks: (y: number) => y < H + 100 ? { id: TOGETHER, level: 1 - (y - H) / 100 } : { id: map.row, level: null } };
   const view_ = new AheadView(page as never, compass as never, map as never, null, followed as never); return { page, chart, map, compass, ahead: view_, drawn: () => drawn };
@@ -177,6 +177,6 @@ test('the marks of a way that is kept: pointed at or tapped, one says which rang
 test('led to the plot’s right end the ring stays in sight, the last day it can be led to is told of while a hand has it, and it goes no further than that', () => {
   const { ahead, chart } = stand(); ahead.refresh(); assert.equal(ahead.last, null, 'nobody leads it');
   assert.ok(ahead.click(700, 100, false)); assert.equal(ahead.last, null, 'kept, but in no hand'); const y = H + 30; assert.ok(ahead.grab(700, y, true)); ahead.pull(720, y); const most = ahead.last; assert.ok(most !== null && most > end + 1450 * DAY && most < end + 1462 * DAY);
-  chart.endRoom = 60; ahead.pull(W + 80, y); const { at } = ahead.kept!; assert.ok(at <= chart.view.tOf(W - 60, W) && at > chart.view.tOf(W - 64, W), 'its ring clear of what stands at the end');
+  chart.leadRoom = 60; ahead.pull(W + 80, y); const { at } = ahead.kept!; assert.ok(at <= chart.view.tOf(W - 60, W) && at > chart.view.tOf(W - 64, W), 'its ring clear of what stands at the end');
   chart.view.t1 += 1200 * DAY; chart.view.t0 += 1200 * DAY; ahead.pull(W + 80, y); assert.equal(ahead.kept!.at, most, 'and no further than that day'); ahead.drop(); assert.equal(ahead.last, null);
 });

@@ -2,7 +2,7 @@ import type { AppState } from '../store.ts';
 import type { FlowBook } from '../flow-book.ts';
 import type { FlowSeries } from '../../shared/flow.ts';
 import type { Note } from './rules.ts';
-import { alertNotes, scriptNotes, type AlertKind } from './rules.ts';
+import { alertNotes, bellNotes, scriptNotes, type AlertKind } from './rules.ts';
 import { Cooldowns, RateCap, WallWatch, ImbalanceWatch, bookBins, imbalanceOf } from './alert-rules.ts';
 import { burst } from '../cvd/burst.ts';
 import { flowIds } from '../cvd/ids.ts';
@@ -424,6 +424,8 @@ export class Alerts {
     return (fired.heard || fired.sent !== null) && !(this.out?.wants('argus') && !this.out.sends('argus'));
   }
 
+  /** A bell of the Macro view (macro/bell-watch.ts). It was turned on by itself, so it is heard whatever the switch of all sounds says; not at all where the browser lets no sound out until somebody has pressed something on the page. */
+  bell(): void { const at = Date.now(); void this.player.unlock().then(() => { if (Date.now() - at < 3000) this.player.play(bellNotes(this.#s.sounds.volume), true); }); }
   /** An alert's words as the Recent list writes them now (`alertText`: the sizes it kept when it fired, in the page's units). */
   text(e: AlertEntry): string { return alertText(e); }
 
