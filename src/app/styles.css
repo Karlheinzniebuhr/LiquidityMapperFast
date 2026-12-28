@@ -195,8 +195,9 @@ html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
    sits on the right-hand deck's bottom edge (the compact bar: after Settings): its top edge holds the page's name, as wide as the deck, and
    room kept for the arrow at the bar's end wrapped that deck onto a second row at 1,600 px. A tab floating over the screen to bring the bar
    back covered one of the map's buttons or another, whatever the layout. */
+/* !important: a group folded into one key for want of room (`deck-collapsed`), and whatever else sets a `display` of its own, goes too. */
 .toolbar.collapsed { min-height: 0; padding-top: 0; padding-bottom: 0; }
-.toolbar.collapsed > :not(.notice, .bar-expand) { display: none; }
+.toolbar.collapsed > :not(.notice, .bar-expand) { display: none !important; }
 .toolbar:not(.collapsed) > .bar-expand { display: none; }
 .toolbar .bar-collapse, .toolbar .bar-expand { display: inline-grid; place-items: center; padding: 0; color: var(--muted); cursor: pointer; }
 .toolbar .bar-collapse { --lone: var(--lone-fold-14); }

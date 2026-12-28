@@ -39,3 +39,10 @@ test('the phone Plus sheet under the tiers: pictures and words that scroll, the 
   assert.match(sheet, /close\), body, \.\.\.\(foot \? \[access\] : \[\]\)\);/, 'the access card is a foot of the sheet, outside what scrolls');
   assert.match(sheetCss, /\.px-foot/);
 });
+
+test('the bar folded away takes the groups with it that are one key for want of room', () => {
+  // `.deck-collapsed` names a `display` with more classes than the rule that hides the bar has: in a window of 1,440 px three groups and an empty strip stayed.
+  const styles = read('src/app/styles.css');
+  assert.match(styles, /\.toolbar\.cockpit:not\(\.fitting\) \.deck\.deck-collapsed,/);
+  assert.match(styles, /\.toolbar\.collapsed > :not\(\.notice, \.bar-expand\) \{ display: none !important; \}/);
+});
