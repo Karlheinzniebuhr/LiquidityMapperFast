@@ -8,7 +8,7 @@ import { ALL_SIGNALS, FAMILIES, hundred, votesSaid, type AllOn } from './togethe
 
 /**
  * The gauge of all signals (together.ts), beside the panel of lamps whose sum it is: a window like the other gauges', with a bead over its scale for
- * each of the four families and the needle at their average. Beads close together are families that agree. The thick ends of the scale are where
+ * each of the four families and the needle at their average. Beads close together are families that agree; one alone would be the needle's own place, and has none. The thick ends of the scale are where
  * the reading has been among its own lowest and highest twentieth so far; there the window lights, as every gauge does.
  */
 const M = meter(52, 24, 6.6, 4.8, 38), BEAD = 3.1;
@@ -27,7 +27,7 @@ export class AllDial {
     put(g, 'face', look.face); put(g, 'state', shown.state); put(g, 'end', shown.end); put(g, 'was', was ? 'yes' : 'no'); put(g, 'lit', litOf(shown, look.light, 1) || null);
     draw(this.#scale, 'd', arcOf(M, low, high)); draw(this.#ends, 'd', now?.ends ? `${arcOf(M, 0, low)}${arcOf(M, high, 1)}` : '');
     const turn = (name: string, q: AllOn | null): void => { if (!q) return; const v = `${turnOf(M, q.read).toFixed(1)}deg`; if (g.style.getPropertyValue(name) !== v) g.style.setProperty(name, v); }; turn('--now', now); turn('--was', was);
-    this.#beads.forEach((b, i) => { const v = now?.votes[i]; if (v === undefined || !Number.isFinite(v)) return; const at = spotOf(M, v, M.r + BEAD); draw(b, 'cx', at.x.toFixed(2)); draw(b, 'cy', at.y.toFixed(2)); });
+    this.#beads.forEach((b, i) => { const v = now?.votes[i]; if (now) draw(b, 'visibility', now.votes.length > 1 ? 'visible' : 'hidden'); if (v === undefined || !Number.isFinite(v)) return; const at = spotOf(M, v, M.r + BEAD); draw(b, 'cx', at.x.toFixed(2)); draw(b, 'cy', at.y.toFixed(2)); });
   }
 }
 
@@ -64,7 +64,7 @@ export class AllKey {
   #say(): void {
     const { host } = this, box = this.button.getBoundingClientRect(), now = host.on(), { back } = host.look(), was = back ? host.on(back) : null, lines: InfoLine[] = [{ text: ALL_SIGNALS.name(), bold: true }, { text: ALL_SIGNALS.asks(), color: 'muted', wrap: true }];
     if (now) {
-      lines.push({ label: host.dayWords(now.day), text: tc('{n} of 100', 'a reading from 0 to 100', { n: hundred(now.read) }), rule: true }, { text: votesSaid(now.votes), wrap: true }); if (Number.isFinite(now.place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(now.place) }) });
+      lines.push({ label: host.dayWords(now.day), text: tc('{n} of 100', 'a reading from 0 to 100', { n: hundred(now.read) }), rule: true }, { text: now.votes.length > 1 ? votesSaid(now.votes) : t('Made from the ten price signals. On-chain signals are available for Bitcoin only.'), wrap: true }); if (Number.isFinite(now.place)) lines.push({ label: t('Higher than'), text: t('{share} of the days before', { share: shareText(now.place) }) });
       if (was) lines.push({ label: earlierName(back), text: hundred(was.read) }); const { state, end } = shownOf({ place: now.place, early: now.early, ready: true });
       if (state === 'known' && end) lines.push({ text: end === 'high' ? t('Lit: it is in its highest 5 % so far.') : t('Lit: it is in its lowest 5 % so far.'), wrap: true }); if (now.early) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
     } else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });

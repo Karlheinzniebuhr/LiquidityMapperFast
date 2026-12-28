@@ -69,21 +69,30 @@ export function lengthWords(days: number): string {
   const { n, unit } = lengthOf(days); return unit === 'day' ? tn(n, '{n} day', '{n} days') : unit === 'month' ? tn(n, '{n} month', '{n} months') : tn(n, '{n} year', '{n} years');
 }
 
-/** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789. */
-export function macroPrice(p: number): string {
-  if (!Number.isFinite(p) || !(p > 0)) return '–';
-  const decimals = p >= 1000 ? 0 : p >= 100 ? 1 : p >= 1 ? 2 : Math.min(10, Math.ceil(-Math.log10(p)) + 2);
-  return `$${numbers(decimals).format(p)}`;
+/** What the chart's prices are counted in: dollars, or another coin they are divided by (pair.ts); prices far under a bitcoin in its hundred-millionths, as traders count them. */
+interface Unit { readonly before: string; readonly after: string; readonly times: number }
+const DOLLARS: Unit = { before: '$', after: '', times: 1 }; let unit = DOLLARS;
+/** From here on prices are written in this: `by` a coin, null dollars; `close`: about how much one costs. There is one chart at a time, so one for the page. */
+export function countIn(by: string | null, close = 1): void { unit = by === null ? DOLLARS : by === 'BTC' && close < 1e-4 ? { before: '', after: '\u00a0sats', times: 1e8 } : { before: '', after: `\u00a0${by}`, times: 1 }; }
+/** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789; in another coin 0.0352 BTC. */
+export function macroPrice(p: number): string { return Number.isFinite(p) && p > 0 ? `${unit.before}${barePrice(p)}${unit.after}` : '–'; }
+/** The same without what it is counted in, for the axis. */
+export function barePrice(price: number): string {
+  const p = price * unit.times; if (!Number.isFinite(p) || !(p > 0)) return '–';
+  return numbers(p >= 1000 ? 0 : p >= 100 ? 1 : p >= 1 ? 2 : Math.min(10, Math.ceil(-Math.log10(p)) + 2)).format(p);
 }
+/** A price of the axis standing alone, without a coin's name: $20K. */
+export const levelPrice = (p: number): string => `${unit.before}${axisPrice(p)}`;
 const fixed: Intl.NumberFormat[] = [];
 const numbers = (decimals: number): Intl.NumberFormat => fixed[decimals] ??= new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 /** An axis price: no more decimals than the step between its lines needs; `slim`: for a phone's narrow axis, in thousands from the first on, to three figures. */
-export function axisPrice(p: number, slim = false): string {
+export function axisPrice(price: number, slim = false): string {
+  const p = price * unit.times;
   if (p >= 1e6) return `${Number((p / 1e6).toPrecision(3))}M`;
   if (slim && p >= 1000) return `${Number((p / 1e3).toPrecision(3))}K`;
   if (p >= 10_000) return `${Number((p / 1e3).toPrecision(4))}K`;
   if (p >= 1) return numbers(Number.isInteger(Number(p.toFixed(6))) ? 0 : p < 10 ? 2 : p < 100 ? 1 : 0).format(p);
-  return String(Number(p.toPrecision(3)));
+  return p < 1e-6 ? numbers(10).format(p) : String(Number(p.toPrecision(3)));
 }
 /** A multiple: ×0.82, ×4, ×23.4, ×180. */
 export const multipleText = (k: number): string => !Number.isFinite(k) ? '–' : `×${k >= 100 ? numbers(0).format(k) : String(Number(k.toPrecision(3)))}`;

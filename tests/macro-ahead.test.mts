@@ -7,7 +7,7 @@ import { firstDays } from '../src/app/macro/candles.ts';
 import { indicator, leansOf, type Input } from '../src/app/macro/catalog.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { standing } from '../src/app/macro/math.ts';
-import { VOTERS } from '../src/app/macro/together.ts';
+import { VOTERS, juryOf } from '../src/app/macro/together.ts';
 
 const json = (path: string): unknown => JSON.parse(readFileSync(`src/app/public/macro/${path}`, 'utf8'));
 const days = readPrices(json('prices/BTC.json'))!.days, held = new Map<string, Float64Array>();
@@ -31,6 +31,11 @@ test('all together on a way: every told signal has a place on every day, and a h
   const s = new SignalsAhead(grounds, days.n - 1), at = (p: number): number => { const q = allAhead(s, evenWay(days.c[days.n - 1]!, p, 300)); assert.equal(q.read.length, 300); for (const [id, a] of q.places) assert.ok(a.every(v => v >= 0 && v <= 1), id); return q.read[299]!; };
   let was = -1; for (const p of [5_000, 15_000, 40_000, 90_000, 250_000, 900_000]) { const v = at(p); assert.ok(v >= was, `${p}: ${v} after ${was}`); was = v; } assert.ok(was > 0.9);
   assert.deepEqual(firstDays(days, days.n), days);
+});
+test('another coin’s days to come are read by the ten signals of its price, all of them', () => {
+  const eth = readPrices(json('prices/ETH.json'))!.days, mine = juryOf('ETH'), y: Input = { days: eth, chain: () => { throw new Error('no chain of its own'); } }, own = new Map(mine.voters.map(i => [i.id, i.make(y).read])), s = new SignalsAhead({ days: eth, chain: y.chain, read: id => own.get(id) ?? null, cost: null, jury: mine }, eth.n - 1), p = eth.c[eth.n - 1]!; assert.ok(s.whole);
+  let was = -1; for (const k of [0.3, 0.7, 1.2, 3, 9]) { const q = allAhead(s, evenWay(p, p * k, 200)); assert.equal(q.places.size, 10); assert.equal(q.votes.length, 1); const v = q.read[199]!; assert.ok(v >= was && v >= 0 && v <= 1, `${k}: ${v} after ${was}`); was = v; } assert.ok(was > 0.8);
+  const f = new Fan(s), way = f.to(120, p * 1.6), real = allAhead(s, evenWay(p, p * 1.6, 120)); assert.ok(Math.abs(way.read(120) - real.read[119]!) < 0.02, `${way.read(120)} and ${real.read[119]}`);
 });
 test('the fan reads a way between two it has followed as the arithmetic would say it, and finds the price for a reading', () => {
   const s = new SignalsAhead(grounds, days.n - 1), f = new Fan(s), p = days.c[days.n - 1]!; assert.ok(s.whole); let worst = 0, far = 0; const off: number[] = [];

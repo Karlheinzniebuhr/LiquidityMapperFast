@@ -13,7 +13,7 @@ import type { FollowedView } from './followed-view.ts';
 import type { HorizonView } from './horizon-view.ts';
 import { HIGH, LOW } from './meter.ts';
 import type { MacroPage } from './page.ts';
-import { TOGETHER, hundred } from './together.ts';
+import { TOGETHER, hundred, juryOf } from './together.ts';
 import { heatInks, inkOf } from './together-map.ts';
 import type { AllStrip } from './together-strip.ts';
 
@@ -94,8 +94,8 @@ export class AheadView implements ChartGuest {
   even(to: Place | null): Place | null { return to && !(to.over && this.#daysTo(to.at) > to.over) ? to : null; }
   /** The way the heat map's rows run on by: to that place, or where there is none as if the price stood still. */
   get rows(): { readonly way: Way; readonly to: Place | null } | null { const { fan, to } = this; if (!fan) return null; const n = to ? this.#daysTo(to.at) : ROOM_DAYS; return n >= 1 ? { way: to?.over ? fan.late(n, to.price, to.over) : fan.to(n, to ? to.price : fan.start), to } : null; }
-  /** What all signals would say at the place supposed: the reading and the four votes. */
-  get all(): { readonly read: number; readonly votes: readonly number[] } | null { const s = this.supposed, r = s ? this.rows : null; return r ? { read: r.way.read(r.way.days), votes: [0, 1, 2, 3].map(k => r.way.vote(k, r.way.days)) } : null; }
+  /** What all signals would say at the place supposed: the reading and the families' votes. */
+  get all(): { readonly read: number; readonly votes: readonly number[] } | null { const s = this.supposed, r = s ? this.rows : null; return r ? { read: r.way.read(r.way.days), votes: juryOf(this.page.coin).families.map((_, k) => r.way.vote(k, r.way.days)) } : null; }
 
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {

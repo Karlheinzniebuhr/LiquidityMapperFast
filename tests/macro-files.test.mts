@@ -94,10 +94,10 @@ test('there is a file of every series the view reads, and of no others than the 
   assert.equal(new Set(seriesOn(LAST)).size, seriesOn(LAST).length);
 });
 
-test('a usual day: every file one day longer, the days before untouched, a dozen questions and never more than a few at once', async () => {
+test('a usual day: every file one day longer, the days before untouched, one question a coin and never more than a few at once', async () => {
   const r = await run(after(), ['prices', 'chain', 'cost', 'left']), today = LAST + DAY;
-  assert.equal(r.behind.size, 0, r.lines.join('\n')); assert.equal(r.renewed.filter(n => n.startsWith('chain')).length, seriesOn(today).length); assert.equal(r.renewed.filter(n => n.startsWith('prices')).length, 10);
-  assert.ok(r.asks.filter(u => u.includes('/bulk')).length <= 4 && r.asks.filter(u => u.includes('/klines')).length === 10); assert.ok(r.atOnce <= 6, 'two of Bitview, four of Binance');
+  assert.equal(r.behind.size, 0, r.lines.join('\n')); assert.equal(r.renewed.filter(n => n.startsWith('chain')).length, seriesOn(today).length); assert.equal(r.renewed.filter(n => n.startsWith('prices')).length, MACRO_COINS.length);
+  assert.ok(r.asks.filter(u => u.includes('/bulk')).length <= 4 && r.asks.filter(u => u.includes('/klines')).length === MACRO_COINS.length); assert.ok(r.atOnce <= 6, 'two of Bitview, four of Binance');
   for (const id of idsHeld) {
     const a = chains.get(id)!, b = chainIn(r, id); assert.equal(chainFile.end(b), today, id); assert.deepEqual(b.data.subarray(0, a.data.length), a.data, id);
     assert.equal(b.data.at(-1), Number(said(id, today - DAY).toPrecision(5)), 'the last finished day, and not the one under way');
@@ -114,11 +114,11 @@ test('a day is over once its source has a later one: until then the files stay, 
 
 test('a source that is down: its files stay as they were, it is soon left in peace, and the others go on', async () => {
   const r = await run(after(), ['prices', 'chain'], { twist: (url, a) => url.host === 'bitview.space' ? new Error('connect ECONNREFUSED') : a });
-  assert.ok(r.asked.Bitview! <= 4, `${r.asked.Bitview} questions`); assert.equal(r.renewed.length, 10); for (const id of idsHeld) assert.ok(asItWas(r, `chain/${id}.json`), id);
+  assert.ok(r.asked.Bitview! <= 4, `${r.asked.Bitview} questions`); assert.equal(r.renewed.length, MACRO_COINS.length); for (const id of idsHeld) assert.ok(asItWas(r, `chain/${id}.json`), id);
   const told = r.lines.filter(l => l.startsWith('!')); assert.equal(told.length, 1, 'one line for all of them'); assert.match(told[0]!, /^! behind: .* and \d+ more: Bitview: connect ECONNREFUSED$/);
   for (const status of [429, 451, 503]) { const s = await run(after(), ['prices'], { twist: () => new Response('no', { status }) }); assert.equal(s.renewed.length, 0); assert.ok(s.asks.length <= 6, 'the four under way, and two of them once more'); assert.ok(asItWas(s, 'prices/BTC.json')); }
   // One question unanswered is asked again.
-  let first = true; const t = await run(after(), ['prices'], { twist: (_, a) => { if (!first) return a; first = false; return new Response('busy', { status: 503 }); } }); assert.equal(t.renewed.length, 10);
+  let first = true; const t = await run(after(), ['prices'], { twist: (_, a) => { if (!first) return a; first = false; return new Response('busy', { status: 503 }); } }); assert.equal(t.renewed.length, MACRO_COINS.length);
 });
 
 test('rubbish for an answer leaves the files as they were', async () => {

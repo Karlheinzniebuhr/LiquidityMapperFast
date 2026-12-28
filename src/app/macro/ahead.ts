@@ -2,7 +2,7 @@ import { DAY, type Days } from './candles.ts';
 import type { CostMap } from './data.ts';
 import { HALVINGS } from './fold.ts';
 import { indicator, leansOf } from './catalog.ts';
-import { FAMILIES, VOTERS, votersOf } from './together.ts';
+import { VOTERS, juryOf, votersOf, type Jury } from './together.ts';
 
 /**
  * What the signals would say if the price went evenly to a close on a day to come. This is arithmetic and no forecast: the price is the hand's, and the
@@ -25,7 +25,7 @@ export const RUNS_ON: ReadonlySet<string> = new Set(TOLD.filter(id => !TOO_ROUGH
 export const OFF_BY = { days: [90, 365], half: [3, 8], most: [6, 20] } as const;
 
 /** What is known up to a day: the coin's days, the on-chain series laid on them, each signal's reading by day, and what the coins last cost. */
-export interface Grounds { readonly days: Days; chain(id: string): ArrayLike<number>; read(id: string): ArrayLike<number> | null; readonly cost: CostMap | null }
+export interface Grounds { readonly days: Days; chain(id: string): ArrayLike<number>; read(id: string): ArrayLike<number> | null; readonly cost: CostMap | null; /** Who votes on the coin; Bitcoin's four families where nothing is said. */ readonly jury?: Jury }
 /** How the days to come are thought of: whether coins go on changing hands, and whether the price wobbles on its way. Both are as the page does it; the check on past days tried them without. */
 export interface Manner { readonly moves: boolean; readonly wobble: boolean }
 const USUAL: Manner = { moves: true, wobble: true };
@@ -90,12 +90,14 @@ export class SignalsAhead {
   readonly last: number;
   readonly #c: Float64Array; readonly #past = new Map<string, Float64Array>(); readonly #from: number;
   readonly #chain: Base | null;
+  readonly jury: Jury; readonly #told: readonly string[];
   constructor(private g: Grounds, last = g.days.n - 1, private manner: Manner = USUAL) {
-    this.last = last; this.#c = g.days.c.subarray(0, last + 1) as Float64Array; this.#from = g.days.from; this.#chain = this.#chainNow();
-    for (const { id } of VOTERS) { const r = g.read(id); if (!r) continue; const seen: number[] = []; for (let d = 0; d <= last; d++) if (Number.isFinite(r[d]!)) seen.push(r[d]!); this.#past.set(id, Float64Array.from(seen).sort()); }
+    this.jury = g.jury ?? juryOf('BTC'); this.#told = this.jury.voters.map(i => i.id).filter(id => !UNTOLD.has(id));
+    this.last = last; this.#c = g.days.c.subarray(0, last + 1) as Float64Array; this.#from = g.days.from; this.#chain = this.jury.families.length > 1 ? this.#chainNow() : null;
+    for (const { id } of this.jury.voters) { const r = g.read(id); if (!r) continue; const seen: number[] = []; for (let d = 0; d <= last; d++) if (Number.isFinite(r[d]!)) seen.push(r[d]!); this.#past.set(id, Float64Array.from(seen).sort()); }
   }
-  /** Whether all four families can be told: the chain's figures are here, and none of them is long out of date. */
-  get whole(): boolean { return this.#chain !== null && TOLD.every(id => this.#past.has(id) || id === 'lossshare'); }
+  /** Whether all of its families can be told: where the chain has votes its figures are here, and none of them is long out of date. */
+  get whole(): boolean { return (this.#chain !== null || this.jury.families.length < 2) && this.#told.every(id => this.#past.has(id) || id === 'lossshare'); }
   /** The last close known: where every way begins. */
   get start(): number { return this.#c[this.last]!; }
 
@@ -169,7 +171,7 @@ export class SignalsAhead {
 
   /** Each signal's reading on the days of a way: `closes` are those of the days after the last one known. Without `only`, of all that can be told. */
   reads(closes: ArrayLike<number>, only?: string): Map<string, Float64Array> {
-    const mere = only ? indicator(only)?.group === 'price' : null, steps = new Map([...(mere === false ? [] : this.#ofPrice(only)), ...(mere ? [] : this.#ofChain(!only || only === 'lossshare'))]), out = new Map<string, Float64Array>(), ids = only ? [only] : TOLD, n = closes.length;
+    const mere = only ? indicator(only)?.group === 'price' : null, steps = new Map([...(mere === false ? [] : this.#ofPrice(only)), ...(mere ? [] : this.#ofChain(!only || only === 'lossshare'))]), out = new Map<string, Float64Array>(), ids = only ? [only] : this.#told, n = closes.length;
     const mine = ids.flatMap(id => { const f = steps.get(id); if (!f || !this.#past.has(id)) return []; const a = new Float64Array(n); out.set(id, a); return [[f, a] as const]; });
     for (let j = 0; j < n; j++) for (const [f, a] of mine) { const v = f(closes[j]!, this.last + 1 + j); a[j] = Number.isFinite(v) ? v : NaN; } return out;
   }
@@ -195,10 +197,10 @@ export class SignalsAhead {
 function below(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! < v) lo = m + 1; else hi = m; } return lo; }
 function upTo(a: Float64Array, n: number, v: number): number { let lo = 0, hi = n; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m]! <= v) lo = m + 1; else hi = m; } return lo; }
 
-/** All the signals on the days of a way, or on those from `from` on: each one's places, the four votes, and the reading, as `together` makes them; the signals that cannot be told have no vote in it. */
+/** All the signals on the days of a way, or on those from `from` on: each one's places, the families' votes, and the reading, as `together` makes them; the signals that cannot be told have no vote in it. */
 export interface AllAhead { readonly n: number; readonly places: ReadonlyMap<string, Float64Array>; readonly votes: readonly Float64Array[]; readonly read: Float64Array }
 export function allAhead(s: SignalsAhead, closes: ArrayLike<number>, from = 0): AllAhead {
   const n = closes.length, places = new Map([...s.reads(closes)].map(([id, r]) => [id, s.places(id, r, from)]));
-  const votes = FAMILIES.map(f => { const mine = votersOf(f).flatMap(i => { const p = places.get(i.id); return p ? [[p, leansOf(i.id) < 0] as const] : []; }), out = new Float64Array(n).fill(NaN); for (let j = from; j < n; j++) { let sum = 0, of = 0; for (const [p, turned] of mine) { const v = p[j]!; if (v === v) { sum += turned ? 1 - v : v; of++; } } if (of) out[j] = sum / of; } return out; });
+  const votes = s.jury.families.map(f => { const mine = votersOf(f).flatMap(i => { const p = places.get(i.id); return p ? [[p, leansOf(i.id) < 0] as const] : []; }), out = new Float64Array(n).fill(NaN); for (let j = from; j < n; j++) { let sum = 0, of = 0; for (const [p, turned] of mine) { const v = p[j]!; if (v === v) { sum += turned ? 1 - v : v; of++; } } if (of) out[j] = sum / of; } return out; });
   return { n, places, votes, read: Float64Array.from({ length: n }, (_, j) => { const v = votes.map(q => q[j]!).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; }) };
 }

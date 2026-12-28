@@ -1,7 +1,7 @@
 import { t } from '../i18n.ts';
 import type { Palette } from '../theme.ts';
 import { DAY, type Days } from './candles.ts';
-import { axisPrice, macroPrice } from './dates.ts';
+import { levelPrice, macroPrice } from './dates.ts';
 import type { Tag } from './tags.ts';
 import { heatInks } from './together-map.ts';
 import type { Turn } from './turns.ts';
@@ -91,7 +91,7 @@ export function pastOf(q: PastOf, w: number, wide: (text: string, bold?: boolean
   const topY = PRICE[0] + YEARS, tall = PRICE[1] - YEARS - topY, priceY = (p: number): number => topY + (1 - Math.log(p / p0) / span) * tall, readTall = READ[1] - READ[0] - 2 * HALF, readY = (v: number): number => READ[0] + HALF + (1 - (f(v) - lo) / (hi - lo)) * readTall;
 
   // The numbers at the left: round prices, the author's lines, and round readings only where those leave the scale open.
-  const prices = roundsOf(p0, p1, tall, true, 26).map((v): Level => ({ v, y: priceY(v), text: `$${axisPrice(v)}` })), marks = q.marks.filter(on).map((v): Level => ({ v, y: readY(v), text: plain(say(v)) })), levels: Level[] = [];
+  const prices = roundsOf(p0, p1, tall, true, 26).map((v): Level => ({ v, y: priceY(v), text: levelPrice(v) })), marks = q.marks.filter(on).map((v): Level => ({ v, y: readY(v), text: plain(say(v)) })), levels: Level[] = [];
   const back = scale === 'multiple' ? Math.exp : scale === 'change' ? Math.expm1 : scale === 'near' ? (v: number): number => mid + Math.sign(v) * v * v : (v: number): number => v, nought = scale === 'multiple' ? plain(say(0)) : '';
   for (const v of q.steps?.filter(on) ?? roundsOf(back(lo), back(hi), readTall, scale === 'multiple', 32)) { const y = readY(v), text = plain(say(v)); if (y > READ[0] && y < READ[1] && text !== nought && ![...marks, ...levels].some(m => Math.abs(m.y - y) < 28 || m.text === text)) levels.push({ v, y, text }); }
   // Of two lines of its author's too near each other, the first keeps its number.

@@ -337,7 +337,7 @@ const LINE = 'sma200w';
  * time has behind it alone, and the same for the day it is now.
  */
 const followed: Scene = {
-  id: 'followed', ms: 30_000, can: page => page.coin === 'BTC', set: { on: [LINE], holders: 'off', ladder: false, horizon: { on: false }, followed: { months: 12, calm: false } },
+  id: 'followed', ms: 30_000, can: page => page.coin === 'BTC', set: { on: [LINE], holders: 'off', ladder: false, horizon: { on: false }, followed: { months: 12, calm: false, starts: 'first' } },
   captions: () => [
     { id: 'followed', title: t('Press a line'), body: t('Point at a line to see how long the price has been above or below it. Press the day it crossed to draw what followed each earlier crossing, from that day and price.') },
     { id: 'followed-ahead', title: t('What followed'), body: t('Point at a day to see how far each earlier line had moved. The row at the top left counts how many were higher, alongside what is usual from any day.') },

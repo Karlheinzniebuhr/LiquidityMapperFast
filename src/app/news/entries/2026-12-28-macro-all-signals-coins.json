@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-macro-all-signals-coins",
+ "date": "2026-12-28",
+ "kind": "new",
+ "text": {
+  "en": "Macro: All signals now works for every coin: one reading from ten price signals, with a row for each under the chart.",
+  "de": "Macro: „Alle Signale“ gibt es jetzt für jeden Coin: ein Wert aus zehn Preissignalen, mit je einer Zeile unter dem Chart.",
+  "es": "Macro: «Todas las señales» funciona ahora para cada moneda: un valor a partir de diez señales de precio, con una fila para cada una bajo el gráfico.",
+  "fr": "Macro : « Tous les signaux » fonctionne désormais pour chaque crypto : une valeur issue de dix signaux de prix, avec une ligne pour chacun sous le graphique.",
+  "it": "Macro: Tutti i segnali ora funziona per ogni moneta: un valore da dieci segnali di prezzo, con una riga per ciascuno sotto il grafico.",
+  "ja": "マクロ：「総合シグナル」がすべての通貨で使えるようになりました。10の価格シグナルから1つの数値を算出し、チャートの下に各シグナルの行を表示します。",
+  "ko": "매크로: 이제 모든 코인에서 “전체 신호”를 볼 수 있습니다. 가격 신호 10개로 하나의 수치를 계산하며, 차트 아래에 각 신호의 줄이 표시됩니다.",
+  "pt": "Macro: Todos os sinais agora funciona para todas as moedas: um valor a partir de dez sinais de preço, com uma linha para cada um abaixo do gráfico.",
+  "ru": "Макро: «Все сигналы» теперь работают для каждой монеты: одно значение по десяти ценовым сигналам и своя строка для каждого под графиком.",
+  "tr": "Macro: Tüm sinyaller artık her coin için çalışıyor: on fiyat sinyalinden tek bir değer, grafiğin altında da her biri için bir satır.",
+  "uk": "Макро: «Усі сигнали» тепер працюють для кожної монети: один показник за десятьма ціновими сигналами й окремий рядок для кожного під графіком.",
+  "zh": "宏观：“综合信号”现已支持所有币种，由十个价格信号得出一个读数，并在图表下方为每个信号显示一行。"
+ }
+}

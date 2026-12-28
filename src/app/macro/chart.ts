@@ -24,7 +24,7 @@ import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { countsOf, isBeyond, rareSide, rarerSide, streakOn, type Streak } from './streaks.ts';
 import type { Asked } from './streak-card.ts';
 import { paintCrossed } from './followed-paint.ts';
-import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
+import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, multipleText, shareText } from './dates.ts';
 
 /**
  * The Macro chart: every day of a coin on one canvas, whole or a month at a time, on a scale where equal steps are equal growth. What it draws is
@@ -230,13 +230,15 @@ export class MacroChart {
   onMark: (q: ChartMark) => void = () => {};
   /** Days lit up while a price is rested on: what is left there of each day's coins, all of it at a loss or in profit now. */
   glow: { readonly on: readonly OnDay[]; readonly loss: boolean } | null = null;
+  /** The price rested on beside the scale: the column of the coins parts there, as if it were the price now. Null: at the close of the day shown. */
+  split: number | null = null;
   /** Lines lit up from outside the chart (the legend's row under the pointer), by id, and the one under the pointer itself. */
   lit: readonly string[] = []; #line: string | null = null;
   /**
    * A level that stays drawn across a strip without a pointer on it, with a ring on the day it was crossed (-1: the strip has a mark of its own there) and a dot on
    * each other day it was crossed that way, fainter where no line stands for it (followed-view.ts); `lit`: the day of the one pointed at. And where the dots and the ring are, and the level itself (px).
    */
-  held: { readonly id: string; readonly at: number; readonly day: number; readonly color: string; readonly others: readonly { readonly day: number; readonly on: boolean }[]; lit: number } | null = null;
+  held: { readonly id: string; readonly at: number; /** The reading of the day itself, where that is another. */ readonly own?: number; readonly day: number; readonly color: string; readonly others: readonly { readonly day: number; readonly on: boolean }[]; lit: number } | null = null;
   heldAt: readonly { readonly x: number; readonly y: number; readonly day: number }[] = []; heldY = NaN;
   /** What followed the earlier times is on the plot (followed-view.ts): the great turns are not named, whose falls are counted from another day. `days`: it is only the days this time has behind it, the price one strong line among theirs, and the chart's other lines step back. */
   earlier: 'off' | 'on' | 'days' = 'off';
@@ -878,10 +880,10 @@ export class MacroChart {
     }
   }
 
-  /** The coins there by what they last cost, on the day pointed at: in profit under the price, at a loss above it. Bars, or on a phone a stripe. */
+  /** The coins there by what they last cost, on the day pointed at: in profit under the price (or the one rested on, `split`), at a loss above it. Bars, or on a phone a stripe. */
   #paintLadder(ctx: CanvasRenderingContext2D, p: Palette): void {
     const w = this.ladderW, cost = this.cost; if (!w || !cost) return;
-    const x0 = this.plotW, ph = this.plotH, v = this.view, day = this.day, at = this.days.from + (day + 1) * DAY, col = cost.columnAt(at), close = this.days.c[day]!;
+    const x0 = this.plotW, ph = this.plotH, v = this.view, day = this.day, at = this.days.from + (day + 1) * DAY, col = cost.columnAt(at), close = this.split ?? this.days.c[day]!;
     ctx.fillStyle = p.panel; ctx.globalAlpha = 1; ctx.fillRect(x0, 0, w, ph); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x0 + 0.5, 0, x0 + 0.5, ph);
     if (col < 0) return;
     const who: Holders = this.holders === 'old' ? 'old' : 'all', coins = cost.column(col, who), least = 3, bins: { y0: number; y1: number; n: number; old: number; p: number; r0: number; r1: number }[] = [];
@@ -908,9 +910,9 @@ export class MacroChart {
         row(top + gap, Math.min(foot, y), true, k); row(Math.max(top + gap, y), foot, false, k);
       });
       ctx.globalAlpha = 1; if (y > 0 && y < ph) { ctx.fillStyle = p.text; ctx.fillRect(x0, Math.round(y) - 0.5, wide + 1, 1.5); } ctx.restore();
-      // A low chart has room for one of the two: the larger share.
-      const lost = t('{share} at a loss', { share: shareText(above / all) }), won = t('{share} in profit', { share: shareText(below / all) }), both = 6 + this.#uprightLong(ctx, lost) + 8 + this.#uprightLong(ctx, won) + 20 <= ph;
-      if (both || above > below) this.#sayUpright(ctx, p, lost, inkOf(true), 6, false); if (both || above <= below) this.#sayUpright(ctx, p, won, inkOf(false), ph - 20, true); return;
+      // Each share begins at the price it is counted from, on its own side of it: at the chart's ends the two read as the shares there. One without room is left out: the other says as much. In a low chart neither may have it, and the larger stands at its own end.
+      const lost = t('{share} at a loss', { share: shareText(above / all) }), won = t('{share} in profit', { share: shareText(below / all) }), up = Math.min(y - 5, ph - 6), down = Math.max(y + 5, 6), over = up - this.#uprightLong(ctx, lost) >= 4, under = down + this.#uprightLong(ctx, won) <= ph - 4;
+      if (over || (!under && above > below)) this.#sayUpright(ctx, p, lost, inkOf(true), over ? up : 4, over); if (under || (!over && above <= below)) this.#sayUpright(ctx, p, won, inkOf(false), under ? down : ph - 4, !under); return;
     }
     for (let i = 0; i < bins.length; i++) {
       const b = bins[i]!, next = bins[i + 1], y1 = b.y1 + 0.5, y0 = next ? Math.max(next.y1 + 0.5, y1 - 9) : y1 - least, tall = Math.max(1, y1 - y0 - (y1 - y0 > 2.5 ? 0.8 : 0)), color = b.p > close ? LOSS : PROFIT, wide = full * b.n / most;
@@ -920,15 +922,15 @@ export class MacroChart {
     }
     ctx.globalAlpha = 1;
     if (y > 0 && y < ph) { ctx.strokeStyle = p.text; ctx.setLineDash([3, 3]); line(ctx, x0, Math.round(y) + 0.5, x0 + w, Math.round(y) + 0.5); ctx.setLineDash([]); }
-    // What it adds up to, over the bars: the share at a loss at the top, in profit at the foot, each on its own side of the price.
+    // What it adds up to, over the bars: the share at a loss at the top, in profit at the foot, where the bars are short, each with the price it is counted from.
     ctx.font = BOLD; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
     const say = (text: string, sub: string, yy: number, color: string): void => {
       const wide = Math.max(ctx.measureText(text).width, ctx.measureText(sub).width) + 8; ctx.globalAlpha = 0.86; ctx.fillStyle = p.panel; ctx.fillRect(end - wide - 3, yy - 9, wide, 31); ctx.globalAlpha = 1;
       ctx.fillStyle = color; ctx.font = BOLD; ctx.fillText(text, end - 7, yy); ctx.fillStyle = p.muted; ctx.font = SMALL; ctx.fillText(sub, end - 7, yy + 14); ctx.font = BOLD;
     };
-    const counted = (n: number): string => `${coinsText(n)} BTC`;
-    say(t('{share} at a loss', { share: shareText(above / all) }), counted(above), 14, inkOf(true));
-    say(t('{share} in profit', { share: shareText(below / all) }), counted(below), ph - 28, inkOf(false));
+    const counted = (n: number, over: boolean): string => { const w = { n: `${coinsText(n)} BTC`, price: macroPrice(close) }, long = over ? t('{n} above {price}', w) : t('{n} below {price}', w); ctx.font = SMALL; return ctx.measureText(long).width + 14 <= full ? long : w.n; };
+    say(t('{share} at a loss', { share: shareText(above / all) }), counted(above, true), 14, inkOf(true));
+    say(t('{share} in profit', { share: shareText(below / all) }), counted(below, false), ph - 28, inkOf(false));
     ctx.restore(); ctx.textAlign = 'left';
   }
   /** How long those words are upright, their ground included. */
@@ -955,7 +957,7 @@ export class MacroChart {
     if (here) {
       const color = this.host.candles().ink(up).body; ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([4, 3]); line(ctx, 0, Math.round(yClose) + 0.5, this.plotW, Math.round(yClose) + 0.5); ctx.restore();
       // On the narrow scale as short as the figures beside it: the stripe left of it stays whole, and the line at the top has the price in full.
-      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : this.slim ? axisPrice(close, true) : macroPrice(close).slice(1), clamp(yClose, 9, ph - 9), 9, color, textOn(color, 1, p));
+      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : this.slim ? axisPrice(close, true) : barePrice(close), clamp(yClose, 9, ph - 9), 9, color, textOn(color, 1, p));
     }
     // The lamp of the axis: the prices follow the candles, or stand where a hand has put them.
     ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.textAlign = 'center';
@@ -1044,13 +1046,13 @@ export class MacroChart {
     ctx.restore();
   }
 
-  #paintHeld(ctx: CanvasRenderingContext2D, p: Palette, held: NonNullable<MacroChart['held']>, top: number, h: number, y: number | null | undefined): void {
+  #paintHeld(ctx: CanvasRenderingContext2D, p: Palette, held: NonNullable<MacroChart['held']>, top: number, h: number, y: number | null | undefined, own: number | null | undefined): void {
     if (y === null || y === undefined || !Number.isFinite(y)) return; const pw = this.plotW, at = Math.round(y) + 0.5, on = this.view.xOf(this.days.from + (held.day + 0.5) * DAY, pw);
     ctx.save(); ctx.beginPath(); ctx.rect(0, top + 2, pw, h - 3); ctx.clip(); ctx.strokeStyle = p.text; ctx.globalAlpha = 0.75; ctx.lineWidth = 1; ctx.setLineDash([6, 4]); line(ctx, 0, at, pw, at); ctx.setLineDash([]);
-    const others = held.others.map(q => ({ ...q, x: this.view.xOf(this.days.from + (q.day + 0.5) * DAY, pw), y: at })).filter(q => q.x > -4 && q.x < pw + 4); this.heldAt = held.day >= 0 && on > -4 && on < pw + 4 ? [...others, { x: on, y: at, day: held.day }] : others;
+    const others = held.others.map(q => ({ ...q, x: this.view.xOf(this.days.from + (q.day + 0.5) * DAY, pw), y: at })).filter(q => q.x > -4 && q.x < pw + 4); this.heldAt = held.day >= 0 && on > -4 && on < pw + 4 ? [...others, { x: on, y: own ?? at, day: held.day }] : others;
     // Who asked for it is told what the pointer is on before it is drawn: at a new height once more.
     if (this.heldY !== at) { this.heldY = at; this.invalidateOver(); } paintCrossed(ctx, others, at, held.color, p.bg, held.lit);
-    if (held.day >= 0) { ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
+    if (held.day >= 0) { ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.strokeStyle = held.color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(on, own ?? at, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); } ctx.restore();
   }
 
   #paintOver(): void {
@@ -1061,17 +1063,17 @@ export class MacroChart {
     const day = this.day; if (day !== this.#pointed) { this.#pointed = day; this.onPoint(day); }
     this.#paintLadder(ctx, p); const free = this.tools?.cursor() ? null : q; this.#guest?.heed?.(free, this.#dragging); if (this.#guest?.owns?.()) this.#line = null; this.#heard();
     this.strips.forEach((s, i) => {
-      if (s.art) { const r = this.#stripRoom(i, p); ctx.save(); s.art.follow(ctx, r, free); ctx.restore(); if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, r.top, r.h, s.art.high?.(r, this.held.at)); return; }
+      if (s.art) { const r = this.#stripRoom(i, p); ctx.save(); s.art.follow(ctx, r, free); ctx.restore(); if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, r.top, r.h, s.art.high?.(r, this.held.at), this.held.own === undefined ? null : s.art.high?.(r, this.held.own)); return; }
       const top = this.stripTop(i), y = this.#stripScale(s, top, this.stripTall(i)), known = knownDay(s.data, day), value = s.data[known]!, x = v.xOf(this.days.from + (known + 0.5) * DAY, pw), place = s.place[known]!;
       ctx.font = BOLD; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; const name = s.name, wide = ctx.measureText(name).width, said = Number.isFinite(value) ? s.say(value) : '–', stands = Number.isFinite(place) ? t('higher than {share} of the days before', { share: shareText(place) }) : '';
       const far = 25 + wide + ctx.measureText(said).width, long = stands ? ctx.measureText(stands).width : 0, under = long > 0 && far + 8 + long > pw - (this.keysWide[i] ?? 0), told = long > 0 && !(under && free?.region === 'strip' && this.stripAt(free.y) === s);
       ctx.globalAlpha = 0.8; ctx.fillStyle = p.panel; ctx.fillRect(4, top + 6, far + (told && !under ? long + 10 : 0) - 7, 13); if (told && under) ctx.fillRect(4, top + 19, long + 18, 13); ctx.globalAlpha = 1;
       ctx.fillStyle = s.color; ctx.fillRect(6, top + 9, 7, 7); ctx.fillStyle = p.text; ctx.fillText(name, 17, top + 7); ctx.fillText(said, 25 + wide, top + 7); ctx.font = FONT; ctx.fillStyle = p.muted; if (told) ctx.fillText(stands, under ? 17 : far + 8, top + (under ? 20 : 7));
-      if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, top, this.stripTall(i), y?.(this.held.at));
+      if (this.held?.id === s.id) this.#paintHeld(ctx, p, this.held, top, this.stripTall(i), y?.(this.held.at), this.held.own === undefined ? null : y?.(this.held.own));
       if (y && Number.isFinite(value) && x >= 0 && x <= pw) { ctx.fillStyle = p.bg; ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y(value), 3, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
     });
     this.#paintEdges(ctx, p);
-    if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
+    if (this.glow && this.flat === 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, this.striped ? pw - STRIPE_WORDS : pw, this.plotH); ctx.clip(); this.#paintDiscs(ctx, this.glow.on, this.glow.loss, p, pw, this.plotH, 1.2, true); ctx.restore(); }
     this.#ask(q, p); this.#paintLit(ctx, p, pw, ph, day);
     const guest = this.#guest; if (guest) { ctx.save(); guest.over(ctx, this.#guestRoom(p)); ctx.restore(); }
     if (this.flat === 0 && !this.led && !this.#bare) this.host.paintEditing(ctx, this.projection);
@@ -1114,7 +1116,7 @@ export class MacroChart {
   }
   #paintPriceTag(ctx: CanvasRenderingContext2D, y: number, p: Palette): void {
     if (y > this.plotH) return;
-    const q = this.view.pOf(y, this.plotH); this.#axisTag(ctx, this.flat === 1 ? multipleText(q / this.unit) : macroPrice(q).slice(1), y, 8, p.text, p.bg);
+    const q = this.view.pOf(y, this.plotH); this.#axisTag(ctx, this.flat === 1 ? multipleText(q / this.unit) : barePrice(q), y, 8, p.text, p.bg);
   }
 
   // ---- hands -----------------------------------------------------------------------------------------------------------------------

@@ -5,8 +5,9 @@ import test from 'node:test';
 import { FakeElement, FakePage } from './fake-dom.mts';
 import { startDevice } from '../src/app/device.ts';
 import { MacroBar, opensOn, type BarHost } from '../src/app/macro/bar.ts';
+import { openCoins } from '../src/app/macro/coin-pick.ts';
 import { GAUGE_LOOK } from '../src/app/macro/meter.ts';
-import { MACRO_COINS, MacroStore, phoneOrder, type MacroCoin } from '../src/app/macro/state.ts';
+import { COIN_KEYS, MACRO_COINS, MacroStore, phoneOrder, type MacroCoin } from '../src/app/macro/state.ts';
 import { PALETTES } from '../src/app/theme.ts';
 
 /** A page as wide and high as that, under a finger or a mouse. */
@@ -19,27 +20,32 @@ function device(w: number, h: number, finger: boolean, run: () => void): void {
   proto.getContext = () => new Proxy({}, { get: () => () => ({}), set: () => true });
   try { run(); } finally { delete proto.getContext; for (const [name, v] of had) if (v === undefined) delete g[name]; else g[name] = v; done(); }
 }
-function bar(first: MacroCoin, more: Partial<BarHost> = {}): { root: FakeElement; bar: MacroBar; asked: MacroCoin[]; show: (coin: MacroCoin) => void } {
-  const store = new MacroStore(), asked: MacroCoin[] = []; let coin = first;
-  const answers: Partial<BarHost> = { state: () => store.state, palette: () => PALETTES.daylight, coin: () => coin, setCoin: c => { asked.push(c); }, knob: () => document.createElement('span'), spanNow: () => 'all', reading: () => null, look: () => GAUGE_LOOK, dayWords: () => '', replaying: () => false, valueFold: () => false, drawing: () => false, compass: () => null, all: () => null };
+function bar(first: MacroCoin, more: Partial<BarHost> = {}): { root: FakeElement; bar: MacroBar; asked: MacroCoin[]; opened: unknown[]; show: (coin: MacroCoin) => void } {
+  const store = new MacroStore(), asked: MacroCoin[] = [], opened: unknown[] = []; let coin = first;
+  const answers: Partial<BarHost> = { state: () => store.state, palette: () => PALETTES.daylight, coin: () => coin, setCoin: c => { asked.push(c); }, coins: at => { opened.push(at); }, knob: () => document.createElement('span'), spanNow: () => 'all', reading: () => null, look: () => GAUGE_LOOK, dayWords: () => '', replaying: () => false, valueFold: () => false, drawing: () => false, compass: () => null, all: () => null };
   // Whatever else the bar may ask of its page does nothing here.
   Object.assign(answers, more); const host = new Proxy(answers, { get: (o, k) => o[k as keyof BarHost] ?? (() => undefined) }) as BarHost;
-  const made = new MacroBar(host); return { root: made.root as unknown as FakeElement, bar: made, asked, show: c => { coin = c; made.sync(); } };
+  const made = new MacroBar(host); return { root: made.root as unknown as FakeElement, bar: made, asked, opened, show: c => { coin = c; made.sync(); } };
 }
 
-test('the phone\'s list lies over the coin key, one of them for the eye and one for everything else', () => device(412, 892, true, () => {
-  const { root } = bar('BTC'), box = root.querySelector('.mc-coin')!, list = box.querySelector('select')!, face = box.querySelector('.coin-btn')!; assert.equal(root.querySelectorAll('select').length, 1);
-  assert.equal(face.textContent, 'BTC'); assert.equal(face.getAttribute('aria-hidden'), 'true'); assert.equal(face.tabIndex, -1, 'the keyboard comes to the list alone'); assert.equal(list.getAttribute('aria-label'), 'Coin'); assert.equal(list.value, 'BTC');
-  assert.deepEqual(list.querySelectorAll('option').map(o => o.value), [...MACRO_COINS]);
+test('the coin\'s key opens the window of coins, and says the coin once it is shown', () => device(412, 892, true, () => {
+  const { root, asked, show, opened } = bar('BTC'), face = root.querySelector('.mc-coin')!.querySelector('.coin-btn')! as FakeElement & { onclick(): void }; assert.equal(root.querySelectorAll('select').length, 0); assert.equal(root.querySelectorAll('.coin-btn').length, 1);
+  assert.equal(face.textContent, 'BTC'); face.onclick(); assert.deepEqual(opened, [face]); assert.deepEqual(asked, []); show('ETH'); assert.equal(root.querySelector('.coin-btn'), face, 'the window hangs from it, so it stays the same key'); assert.equal(face.textContent, 'ETH');
+  show('SOL/ETH'); assert.equal(face.textContent, 'SOL/ETH'); assert.ok(face.classList.contains('mc-two')); show('SOL'); assert.ok(!face.classList.contains('mc-two'));
 }));
 
-test('a coin chosen in the list is asked for, and the key says it once it is shown', () => device(412, 892, true, () => {
-  const { root, asked, show } = bar('BTC'), list = root.querySelector('select')! as FakeElement & { onchange(): void }; list.value = 'ETH'; list.onchange(); assert.deepEqual(asked, ['ETH']); assert.equal(root.querySelector('.coin-btn')!.textContent, 'BTC', 'not before it is there');
-  show('ETH'); assert.equal(root.querySelector('.coin-btn')!.textContent, 'ETH'); assert.equal(root.querySelector('select')!.value, 'ETH'); show('SOL'); assert.equal(root.querySelector('.coin-btn')!.textContent, 'SOL');
+test('a computer\'s bar has a key for each of the first coins, one for all the others and one for what the price is divided by', () => device(1600, 900, false, () => {
+  const { root, asked, show, opened } = bar('BTC'), keys = (): string[] => root.querySelectorAll('button').map(b => b.textContent), of = (name: string): FakeElement & { onclick(): void } => root.querySelectorAll('button').find(b => b.textContent === name)! as never, lit = (name: string): boolean => of(name).classList.contains('on'); assert.equal(root.querySelectorAll('.mc-coin').length, 0);
+  for (const c of MACRO_COINS.slice(0, COIN_KEYS)) assert.ok(keys().includes(c), c); for (const c of MACRO_COINS.slice(COIN_KEYS)) assert.ok(!keys().includes(c), c); assert.ok(lit('BTC') && !lit('More') && !lit('/ USD')); of('More').onclick(); of('/ USD').onclick(); assert.equal(opened.length, 2);
+  show('LTC'); assert.ok(lit('LTC') && !keys().includes('More') && !lit('BTC'), 'one of the others stands on their key'); show('ETH/BTC'); assert.ok(lit('ETH') && lit('/ BTC') && !lit('BTC') && !lit('More'));
+  of('SOL').onclick(); of('BTC').onclick(); assert.deepEqual(asked, ['SOL/BTC', 'BTC'], 'another coin is divided by the same one; that one by itself is in dollars');
 }));
 
-test('a computer\'s bar has a key for every coin and no list', () => device(1600, 900, false, () => {
-  const { root } = bar('BTC'); assert.equal(root.querySelectorAll('select').length, 0); assert.equal(root.querySelectorAll('.mc-coin').length, 0); const keys = root.querySelectorAll('button').map(b => b.textContent); for (const c of MACRO_COINS) assert.ok(keys.includes(c), c);
+test('in the window a press shows a coin, a pair, or the pair turned round, and says what it means', () => device(1600, 900, false, () => {
+  let coin: MacroCoin = 'ETH'; openCoins(document.createElement('button'), { coin: () => coin, setCoin: c => { coin = c; } }); const body = (): FakeElement => (document.body as unknown as FakeElement).querySelectorAll('.panel-body').at(-1)!, grids = (): FakeElement[] => body().querySelectorAll('.mc-picks'), press = (grid: number, name: string): void => { (grids()[grid]!.querySelectorAll('button').find(b => b.textContent === name)! as FakeElement & { onclick(): void }).onclick(); }, lit = (grid: number): string[] => grids()[grid]!.querySelectorAll('button').filter(b => b.classList.contains('on')).map(b => b.textContent);
+  assert.deepEqual(grids()[0]!.querySelectorAll('button').map(b => b.textContent), [...MACRO_COINS]); assert.deepEqual(grids()[1]!.querySelectorAll('button').map(b => b.textContent), ['USD', ...MACRO_COINS.filter(c => c !== 'ETH')]); assert.deepEqual([lit(0), lit(1)], [['ETH'], ['USD']]); assert.match(body().textContent, /in dollars/);
+  press(1, 'BTC'); assert.equal(coin, 'ETH/BTC'); assert.deepEqual([lit(0), lit(1)], [['ETH'], ['BTC']]); assert.match(body().textContent, /How many BTC one ETH costs/); press(0, 'LTC'); assert.equal(coin, 'LTC/BTC'); (body().querySelector('.mc-pair')!.querySelector('button') as unknown as { onclick(): void }).onclick(); assert.equal(coin, 'BTC/LTC');
+  press(0, 'LTC'); assert.equal(coin, 'LTC', 'the coin it is divided by, by itself'); press(1, 'ETH'); press(1, 'USD'); assert.equal(coin, 'LTC');
 }));
 
 /** What the row of instruments shows, from the left: the gauge of all signals, the Compass, the lamps, and each pinned one by its id. */

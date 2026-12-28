@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-what-followed-nearest",
+ "date": "2026-12-28",
+ "kind": "better",
+ "text": {
+  "en": "Macro: What followed now also works for levels never seen before. It compares them with the nearest earlier lows or highs and says so.",
+  "de": "Macro: „Was folgte“ funktioniert jetzt auch bei bisher nie erreichten Niveaus. Es vergleicht sie mit den nächstgelegenen früheren Tiefs oder Hochs und weist darauf hin.",
+  "es": "Macro: «Lo que vino después» ahora también funciona con niveles nunca vistos. Los compara con los mínimos o máximos anteriores más cercanos y lo indica.",
+  "fr": "Macro : « Ce qui a suivi » fonctionne désormais aussi pour les niveaux encore jamais vus. Il les compare aux creux ou sommets passés les plus proches et le précise.",
+  "it": "Macro: Cosa è seguito ora funziona anche per livelli mai visti prima. Li confronta con i minimi o massimi precedenti più vicini e lo segnala.",
+  "ja": "マクロ：「その後の値動き」が、これまでになかった水準でも使えるようになりました。最も近い過去の低い水準または高い水準と比較し、その旨を表示します。",
+  "ko": "매크로: “이후의 흐름”이 이전에는 없던 수준에서도 작동합니다. 가장 가까운 이전 저점이나 고점과 비교하고, 이를 함께 표시합니다.",
+  "pt": "Macro: O que veio depois agora também funciona para níveis nunca vistos antes. Compara esses níveis com as mínimas ou máximas anteriores mais próximas e informa isso.",
+  "ru": "Макро: «Что было потом» теперь работает и для уровней, которых раньше не было. Функция сравнивает их с ближайшими прошлыми минимумами или максимумами и сообщает об этом.",
+  "tr": "Macro: Ardından olan artık daha önce hiç görülmemiş seviyelerde de çalışıyor. Bunları en yakın önceki dipler ya da tepelerle karşılaştırıyor ve bunu belirtiyor.",
+  "uk": "Макро: «Що було далі» тепер працює й для рівнів, яких раніше не було. Функція порівнює їх із найближчими попередніми мінімумами або максимумами й повідомляє про це.",
+  "zh": "宏观：“之后的走势”现在也适用于此前从未出现过的水平，会将其与最接近的此前低点或高点比较，并明确说明。"
+ }
+}

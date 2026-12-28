@@ -147,10 +147,11 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 
 ### Macro: The Whole Price History
 
-- **Two views, one page**: the **View** knob (or `W`) turns the page from *Live* to **Macro**, a coin's whole price history by the day — BTC since August 2010, ETH since March 2016, and XRP, SOL, BNB, DOGE, ADA, TRX, LINK, and ZEC — while the live view keeps recording behind it.
+- **Two views, one page**: the **View** knob (or `W`) turns the page from *Live* to **Macro**, a coin's whole price history by the day — BTC since August 2010, LTC since May 2013, ETH since March 2016, and 21 other coins — while the live view keeps recording behind it.
 - **What the coins cost their holders** (BTC): the coins drawn behind the candles by the price at which each last moved, with a column that says how many coins are in profit at any price on any day.
 - **57 indicators with gauges**: price against its own past, holders' cost, who is moving coins, miners, and long-run curves. Each reading is placed among all the days before it and made from the past alone, and whatever lies before the day a rule was published is drawn as hindsight.
-- **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal.
+- **All signals together**: 33 of those indicators vote in one reading, four groups with one vote each, with a heat map that has a row for every signal. For the other coins, ten signals made from the price alone.
+- **Pairs**: divide any of the 24 coins by another, such as ETH/BTC, in two presses.
 - **Replay, Fold, and a drawing toolbox**: cut the whole page at any past day and run history on from there, lay the four-year stretches over one another, and draw with channels, pitchforks, Fibonacci, Gann, waves, and forecasts that also lie on the live chart. A two-minute tour comes with it, and a course that puts common beliefs about Bitcoin to the test on the real chart.
 - **The Compass** (BTC): how far the price stands from a balance of its own, in seven zones, with four signals and what any price would read tonight or on a day to come. The balance is made of the same two things as the public AHR999 index: the average cost of buying every day for 200 days, and the long-term growth curve. *Plus* sends its signals to your phone.
 
@@ -269,9 +270,9 @@ Rather than inflating headline venue counts with every public WebSocket on the i
 
 Any coin listed on at least **9 of the 11** default markets (with price agreement within 2% after unit normalisation such as `1000PEPE` / `kPEPE` and OKX contract sizes) enters `src/app/public/coins.json` (rebuilt daily in CI at 03:17 UTC). All trade, bubble, absorption, footprint, sound, and tracker size thresholds scale automatically with the square root of the coin's 24 h volume ratio against BTC (`×1`, `×0.4`, `×0.1`, `×0.04`, `×0.01`) so settings carry cleanly across coins. See [docs/coins.md](docs/coins.md).
 
-### The Macro View's Sources (10 coins)
+### The Macro View's Sources (24 coins)
 
-The Macro view's daily candles are joined end to end from **Bitstamp** (BTC), **Bitfinex** (ETH, XRP, ZEC), and **Binance**; before any of them traded Bitcoin, its price is an estimate from the chain. Its on-chain figures and that estimate come from **[Bitview](https://bitview.space)**, a free and open service. All of it lies in files of the page's own (`src/app/public/macro/`), which the daily CI run brings to the last finished day (`scripts/macro-files.mts`), so your browser asks Binance and Bitview for the day under way alone. See "The Macro view" in [docs/reference.md](docs/reference.md).
+The Macro view's daily candles are joined end to end from **Bitstamp** (BTC, BCH), **Bitfinex** (LTC, ETH, XRP, ZEC, DASH), and **Binance**; before any of them traded Bitcoin, its price is an estimate from the chain. Its on-chain figures and that estimate come from **[Bitview](https://bitview.space)**, a free and open service. All of it lies in files of the page's own (`src/app/public/macro/`), which the daily CI run brings to the last finished day (`scripts/macro-files.mts`), so your browser asks Binance and Bitview for the day under way alone. See "The Macro view" in [docs/reference.md](docs/reference.md).
 
 ---
 
@@ -350,7 +351,7 @@ Press **`?`** (or click **Keys** in the status bar) inside the app at any time f
 | Parameter | Effect |
 | --- | --- |
 | `?coin=ETH` | Open directly on another supported coin (`lmf.coin` remembers your last choice). |
-| `?view=macro` | Open the **Macro** view (with `&coin=ETH`, on another of its ten coins). |
+| `?view=macro` | Open the **Macro** view (with `&coin=ETH`, on another of its 24 coins). |
 | `?lang=de` | Override automatic language detection (`en`, `es`, `de`, `fr`, `pt`, `it`, `ru`, `uk`, `tr`, `zh`, `ja`, `ko`). |
 | `?source=browser` / `?source=server` | Force the data source when served by the local server. |
 | `?persist=0` | Disable IndexedDB recording for that browser session. |

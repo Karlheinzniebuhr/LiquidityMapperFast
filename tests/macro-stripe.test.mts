@@ -5,17 +5,20 @@ import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
 import { DAY, type Days } from '../src/app/macro/candles.ts';
 import { MacroChart, type ChartGuest, type ChartHost } from '../src/app/macro/chart.ts';
 import { CostMap } from '../src/app/macro/data.ts';
+import { HereCard } from '../src/app/macro/here-card.ts';
+import type { MacroPage } from '../src/app/macro/page.ts';
 import { PALETTES } from '../src/app/theme.ts';
 
 /** What was painted: a filled box or words, with the ink they had and whether they stand upright. */
 interface Mark { x: number; y: number; w: number; h: number; ink: string; alpha: number; text: string; turned: boolean }
-/** Something to draw on that writes down what is drawn. Letters are six wide. */
+/** Something to draw on that writes down what is drawn. Letters are six wide, or as wide as a test makes them. */
+let letter = 6;
 function sheet(marks: Mark[]): object {
   let now = { fillStyle: '' as unknown, globalAlpha: 1, x: 0, y: 0, turned: false }; const kept: (typeof now)[] = [];
   const put = (m: Partial<Mark>): void => { marks.push({ x: 0, y: 0, w: 0, h: 0, ink: String(now.fillStyle), alpha: now.globalAlpha, text: '', turned: now.turned, ...m }); };
   const does: Record<string, unknown> = {
     save: () => { kept.push({ ...now }); }, restore: () => { now = kept.pop() ?? now; }, translate: (x: number, y: number) => { now.x += x; now.y += y; }, rotate: () => { now.turned = true; }, setTransform: () => { now.x = now.y = 0; now.turned = false; },
-    fillRect: (x: number, y: number, w: number, h: number) => { put({ x: x + now.x, y: y + now.y, w, h }); }, fillText: (text: string, x: number, y: number) => { put({ x: x + now.x, y: y + now.y, text }); }, measureText: (text: string) => ({ width: text.length * 6 }),
+    fillRect: (x: number, y: number, w: number, h: number) => { put({ x: x + now.x, y: y + now.y, w, h }); }, fillText: (text: string, x: number, y: number) => { put({ x: x + now.x, y: y + now.y, text }); }, measureText: (text: string) => ({ width: text.length * letter }),
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), createLinearGradient: () => ({ addColorStop() { /* one ink will do */ } }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }),
   };
   return new Proxy({}, { get: (_, k) => k === 'fillStyle' ? now.fillStyle : k === 'globalAlpha' ? now.globalAlpha : does[k as string] ?? (() => undefined), set: (_, k, v: unknown) => { if (k === 'fillStyle') now.fillStyle = v; if (k === 'globalAlpha') now.globalAlpha = v as number; return true; } });
@@ -70,12 +73,29 @@ test('the more coins last moved at a price, the stronger its colour', () => {
   }, many);
 });
 
-test('its two shares stand upright beside it; a low chart has room for the larger; bars say theirs across, with the amount in BTC', () => {
+test('its two shares stand upright beside it, each from the price on; a low chart has room for the larger; bars say theirs across, with the amount in BTC and the price it is counted from', () => {
   const said = (marks: readonly Mark[]): Mark[] => marks.filter(m => / at a loss$| in profit$/.test(m.text)), side = (m: Mark): string => m.text.replace(/^.*%\s/u, '');
-  chart(412, 700, (c, marks) => { c.still(); const two = said(marks); assert.deepEqual(two.map(m => m.turned), [true, true]); assert.deepEqual(two.map(m => side(m)), ['at a loss', 'in profit']); for (const m of two) assert.ok(m.x > c.plotW - 17 && m.x < c.plotW, `${m.x}`); assert.ok(two[0]!.y < two[1]!.y - 80); });
+  chart(412, 700, (c, marks) => { c.still(); const two = said(marks); assert.deepEqual(two.map(m => m.turned), [true, true]); assert.deepEqual(two.map(m => side(m)), ['at a loss', 'in profit']); for (const m of two) assert.ok(m.x > c.plotW - 17 && m.x < c.plotW, `${m.x}`); const at = c.view.yOf(CLOSE, c.plotH); assert.ok(two[0]!.y < at && two[0]!.y > at - 14, 'the loss begins right over the price'); assert.ok(two[1]!.y > at && two[1]!.y < at + 120, 'the profit right under it'); });
+  // With the price near the top there is no room over it, near the foot none under it.
+  for (const [low, high, side0] of [[8, 115, 'in profit'], [96, 1300, 'at a loss']] as const) chart(412, 700, (c, marks) => { c.view.p0 = low; c.view.p1 = high; c.still(); assert.deepEqual(said(marks).map(side), [side0]); });
   chart(412, 170, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(side), ['in profit']); }); chart(412, 170, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(side), ['at a loss']); }, 30);
-  chart(1200, 700, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(m => m.turned), [false, false]); assert.equal(marks.filter(m => /^[\d.,]+[KM]? BTC$/.test(m.text)).length, 2); });
+  const amounts = (marks: readonly Mark[]): string[] => marks.map(m => m.text).filter(q => / BTC/.test(q)).map(q => q.replace(/^[\d.,]+[KM]?\s/, ''));
+  chart(1200, 700, (c, marks) => { c.still(); assert.deepEqual(said(marks).map(m => m.turned), [false, false]); assert.deepEqual(amounts(marks), ['BTC', 'BTC'], 'where it is too long, the amount alone'); marks.length = 0; letter = 5; c.still(); letter = 6; assert.deepEqual(amounts(marks), ['BTC above $103.0', 'BTC below $103.0']); });
 });
+
+test('a price rested on parts it there, as if it were the price now: colours, line and shares, on a phone and beside bars', () => {
+  const share = (marks: readonly Mark[], side: string): number => Number(/^(\d+)/.exec(marks.find(m => m.text.endsWith(side))!.text)![1]);
+  for (const w of [412, 1200]) chart(w, 700, (c, marks) => {
+    c.still(); const loss = share(marks, 'at a loss'); marks.length = 0; c.split = 400; c.still(); assert.ok(share(marks, 'at a loss') < loss - 15, 'fewer cost more than that'); assert.ok(Math.abs(share(marks, 'at a loss') + share(marks, 'in profit') - 100) <= 1); const at = c.view.yOf(400, c.plotH);
+    if (w === 412) { for (const m of steps(c, marks)) if (reddish(m)) assert.ok(m.y + m.h <= at + 0.01); else assert.ok(m.y >= at - 0.01); assert.ok(marks.some(m => m.x === c.plotW && Math.abs(m.y - at) <= 1 && m.h === 1.5)); }
+  });
+});
+
+test('the card at that price says the same share as the column beside it, and what it is now', () => chart(412, 700, (c, marks) => {
+  const page = { chart: c, days, cost: c.cost, coin: 'BTC', settings: { state: { holders: 'off' } }, compass: { sayAt: () => [] } } as unknown as MacroPage, here = new HereCard(page), told = (): string => document.querySelector('.hovercard')!.textContent!.replace(/\s/g, ' '); c.still(); const now = /^(\d+)\s%/.exec(marks.find(m => m.text.endsWith('in profit'))!.text)![1]!;
+  here.point(400, c.view.yOf(400, c.plotH)); assert.equal(c.split, 400); marks.length = 0; c.still(); const there = /^(\d+)\s%/.exec(marks.find(m => m.text.endsWith('in profit'))!.text)![1]!; assert.notEqual(there, now); assert.ok(told().includes(`Coins in profit at this price${there} % (now ${now} %)`), told());
+  here.point(CLOSE, c.view.yOf(CLOSE, c.plotH)); assert.ok(told().includes(`Coins in profit at this price${now} %Days`), told()); here.point(null, 0); assert.equal(c.split, null);
+}));
 
 test('a finger finds it from a little beside it, a mouse only on it, and neither takes a strip or the dates for it', () => chart(412, 700, c => {
   const left = c.plotW, axis = 412 - c.axisW; assert.equal(axis - left, 16);

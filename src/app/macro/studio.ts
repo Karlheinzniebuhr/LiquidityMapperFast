@@ -9,6 +9,7 @@ import { AllKey } from './together-key.ts';
 import { TOGETHER } from './together.ts';
 import { BACKS, FACES, GAUGE_LOOK, KINDS, LIGHTS, earlierName, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeBack, type GaugeFace, type GaugeKind, type GaugeLight, type GaugeLook, type GaugeSize, type Reading } from './meter.ts';
 import type { MacroPage } from './page.ts';
+import { pairName } from './state.ts';
 
 /**
  * The Macro view's part of the Design Studio (look-view.ts): how its gauges look. What is pointed at shows at once on the bar itself, which stands
@@ -120,10 +121,10 @@ export class MiniMacro implements StudioMini {
     const still = (): void => {}, palette = (): Palette => this.#p, s = (): MacroPage['settings']['state'] => page.settings.state; this.#p = page.palette; this.root.inert = true;
     const compass = this.#compass = page.compass.offered ? new CompassKey(page.compass, palette, look, still) : null, all = new AllKey({ look, on: back => page.allOn(back), drawn: () => s().on.includes(TOGETHER), toggle: still, about: still, dayWords: () => '' });
     this.#bar = new MacroBar({
-      state: s, set: still, palette, coin: () => page.coin, setCoin: still, knob: () => el('span'), span: still, spanNow: () => page.spanNow(), reading: (id, back) => page.reading(id, back), look, dayWords: () => '', hover: still, sayAll: still, open: still, catalogue: still, toggleReplay: still, replaying: () => page.replaying,
-      valueFold: () => false, foldMenu: still, costMenu: still, marksMenu: still, magnetMenu: still, toggleDraw: still, drawing: () => page.drawing.out, myData: still, guide: still, course: still, shoot: still, plus: () => null, appearance: still, compass: () => compass?.button ?? null, turnCompass: () => compass?.turn(), compassCard: still, all: () => page.coin === 'BTC' ? all.button : null, turnAll: () => all.turn(),
+      state: s, set: still, palette, coin: () => page.coin, setCoin: still, coins: still, knob: () => el('span'), span: still, spanNow: () => page.spanNow(), reading: (id, back) => page.reading(id, back), look, dayWords: () => '', hover: still, sayAll: still, open: still, catalogue: still, toggleReplay: still, replaying: () => page.replaying,
+      valueFold: () => false, foldMenu: still, costMenu: still, marksMenu: still, magnetMenu: still, toggleDraw: still, drawing: () => page.drawing.out, myData: still, guide: still, course: still, shoot: still, plus: () => null, appearance: still, compass: () => compass?.button ?? null, turnCompass: () => compass?.turn(), compassCard: still, all: () => all.button, turnAll: () => all.turn(),
     });
-    this.#chart = new MacroChart({ palette, candles: () => page.candlesIn(this.#p), title: () => `${page.coin}/USD`, paintDrawings: () => [], paintEditing: still });
+    this.#chart = new MacroChart({ palette, candles: () => page.candlesIn(this.#p), title: () => pairName(page.coin), paintDrawings: () => [], paintEditing: still });
     const panel = el('div', { class: 'panel mc-mini-card' }, el('div', { class: 'panel-head' }, el('h3', { textContent: t('What a gauge says') })), el('div', { class: 'panel-body' }, this.#three, this.#foot));
     this.root.append(this.#bar.root, el('div', { class: 'mc-mini-stage' }, this.#chart.root, panel)); this.glass = { bar: this.#bar.root, panel, map: this.#chart.base }; this.turn();
     // Opened while some of it was still loading, the picture takes in what has come since.

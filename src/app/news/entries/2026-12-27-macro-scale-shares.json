@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-27-macro-scale-shares",
+ "date": "2026-12-27",
+ "kind": "better",
+ "text": {
+  "en": "Macro: the shares of coins at a loss and in profit now say which price they are counted from. Press another price on the scale, and the colours and both shares show how it would look if Bitcoin were at that price. The box also shows today's share in profit.",
+  "de": "Macro: Die Anteile der Coins im Verlust und im Gewinn nennen jetzt den Preis, von dem aus gezählt wird. Klicke oder tippe einen anderen Preis auf der Skala an, und die Farben und beide Anteile zeigen, wie es aussähe, wenn Bitcoin bei diesem Preis läge. Die Infokarte zeigt auch den heutigen Anteil im Gewinn.",
+  "es": "Macro: las partes de monedas en pérdidas y en ganancias indican ahora desde qué precio se cuentan. Pulsa otro precio en la escala: los colores y ambas partes muestran cómo sería si Bitcoin estuviera a ese precio. La tarjeta también muestra la parte en ganancias de hoy.",
+  "fr": "Macro : les parts de bitcoins en perte et en profit précisent désormais à partir de quel prix on les compte. Cliquez ou appuyez sur un autre prix de l’échelle : les couleurs et les deux parts montrent ce que cela donnerait si Bitcoin était à ce prix. La fiche indique aussi la part en profit d’aujourd’hui.",
+  "it": "Macro: le quote di coin in perdita e in profitto ora indicano da quale prezzo sono calcolate. Premi un altro prezzo sulla scala e i colori ed entrambe le quote mostrano come sarebbe se Bitcoin fosse a quel prezzo. La scheda mostra anche la quota in profitto di oggi.",
+  "ja": "マクロ：含み損と含み益のコインの割合に、どの価格を基準に計算したかが表示されるようになりました。価格目盛りで別の価格を押すと、色と両方の割合が、ビットコインがその価格だった場合にどうなるかを示します。カードには現在の含み益の割合も表示されます。",
+  "ko": "매크로: 손실 상태와 수익 상태인 코인 비율에 이제 어느 가격 기준으로 계산했는지 표시됩니다. 가격 눈금에서 다른 가격을 누르면, 색과 두 비율이 비트코인이 그 가격일 때 어떻게 될지 보여 줍니다. 카드에는 현재 수익 상태 비율도 함께 표시됩니다.",
+  "pt": "Macro: as fatias de moedas em prejuízo e em lucro agora indicam a partir de qual preço são calculadas. Pressione outro preço na escala, e as cores e as duas fatias mostram como ficaria se o Bitcoin estivesse a esse preço. O cartão também mostra a fatia em lucro hoje.",
+  "ru": "Макро: для долей монет в убытке и в прибыли теперь указано, от какой цены они посчитаны. Нажмите на другую цену на шкале: цвета и обе доли покажут, как это выглядело бы, если бы биткоин оказался на этой цене. Карточка также показывает сегодняшнюю долю в прибыли.",
+  "tr": "Macro: zarardaki ve kârdaki coinlerin payları artık hangi fiyattan hesaplandıklarını belirtiyor. Ölçekte başka bir fiyata basın; renkler ve iki pay, Bitcoin o fiyatta olsaydı durumun nasıl görüneceğini gösterir. Kart ayrıca bugün kârda olan payı da gösterir.",
+  "uk": "Макро: для часток монет у збитку та в прибутку тепер указано, від якої ціни їх пораховано. Натисніть на іншу ціну на шкалі: кольори й обидві частки покажуть, як це виглядало б, якби біткоїн опинився на цій ціні. Картка також показує сьогоднішню частку в прибутку.",
+  "zh": "宏观：币的亏损和盈利占比现已标明按哪个价格计算。在价格刻度上点按另一个价格，颜色和两个占比就会显示如果比特币处于那个价格会是什么情况。卡片中也会显示当前的盈利占比。"
+ }
+}

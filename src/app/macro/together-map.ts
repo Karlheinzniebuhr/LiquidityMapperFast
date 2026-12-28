@@ -4,7 +4,7 @@ import { DAY } from './candles.ts';
 import type { Indicator } from './catalog.ts';
 import { zoneInks } from './compass-paint.ts';
 import { HIGH, LOW } from './meter.ts';
-import { FAMILIES, votersOf } from './together.ts';
+import { juryOf, votersOf, type Jury } from './together.ts';
 
 /**
  * The heat map of all signals: a row for each that has a vote, over the same days as the price above it. The rows of a family stand together, the
@@ -12,8 +12,8 @@ import { FAMILIES, votersOf } from './together.ts';
  * from its middle: cold where the price stands low by it, warm where high, in full in the two outer twentieths, where its lamp lights. Until the day
  * its rule was published it is a thread, for nobody could read it then; from that day on it is as tall as its row. Pure; tests/macro-together-map.test.mts.
  */
-export interface MapRow { readonly i: Indicator; /** Its place in `FAMILIES`. */ readonly family: number; /** The day its rule was published: 0 or before where it is older than the chart, no end of days where no date was found, for then no day can be named on which it was there to read. */ readonly since: number }
-export const mapRows = (from: number): MapRow[] => FAMILIES.flatMap((f, family) => votersOf(f).map(i => ({ i, family, since: i.since.at === null ? i.since.sure === 'old' ? -1 : Infinity : Math.round((i.since.at - from) / DAY) })).sort((a, b) => a.since === b.since ? 0 : a.since - b.since));
+export interface MapRow { readonly i: Indicator; /** The place of its family in the jury's. */ readonly family: number; /** The day its rule was published: 0 or before where it is older than the chart, no end of days where no date was found, for then no day can be named on which it was there to read. */ readonly since: number }
+export const mapRows = (from: number, jury: Jury = juryOf('BTC')): MapRow[] => jury.families.flatMap((f, family) => votersOf(f).map(i => ({ i, family, since: i.since.at === null ? i.since.sure === 'old' ? -1 : Infinity : Math.round((i.since.at - from) / DAY) })).sort((a, b) => a.since === b.since ? 0 : a.since - b.since));
 
 /**
  * The two ends' colours, the Compass's own for a low and a high reading: the two strips say the same in the same colour. The middle is a grey as
@@ -56,14 +56,15 @@ export interface MapRoom {
   readonly named: boolean;
 }
 /** The strip's heading, what is left free at its foot, and what a row needs to be seen and to be named (px). */
-export const HEAD = 21, FOOT = 5, ROW_LEAST = 1.6, ROW_NAMED = 8, ROW_FULL = 9;
-const lineOf = (room: number): number => Math.max(30, Math.min(104, Math.round(room * 0.19))), gapOf = (h: number): number => h > 260 ? 6 : 3;
+export const HEAD = 21, FOOT = 5, ROW_LEAST = 1.6, ROW_NAMED = 8, ROW_FULL = 9, LINE_FULL = 60;
+/** The reading's share, or with few rows what they leave over, up to where its height can be read. */
+const lineOf = (room: number, rows: number): number => Math.max(30, Math.min(104, Math.max(Math.round(room * 0.19), Math.min(LINE_FULL, room - rows)))), gapOf = (h: number): number => h > 260 ? 6 : 3;
 /** How a strip `h` tall is shared between the reading and the rows of families this large; `snap` puts an edge on a whole pixel of the screen. */
 export function mapRoom(h: number, families: readonly number[], snap: (y: number) => number = Math.round): MapRoom {
-  const room = h - HEAD - FOOT, gap = gapOf(h), line = lineOf(room), n = families.reduce((a, b) => a + b, 0), each = (room - line - gap * families.length) / n;
+  const room = h - HEAD - FOOT, gap = gapOf(h), n = families.reduce((a, b) => a + b, 0), line = lineOf(room, n * ROW_FULL + gap * families.length), each = (room - line - gap * families.length) / n;
   if (each < ROW_LEAST) return { line: { y: HEAD, h: room }, rows: [], named: false };
   const rows: Lane[] = []; let y = HEAD + line; for (const k of families) { y += gap; for (let i = 0; i < k; i++) { const a = snap(y), b = snap(y += each); rows.push({ y: a, h: b - a }); } }
   return { line: { y: HEAD, h: line }, rows, named: each >= ROW_NAMED };
 }
 /** How tall it stands by itself on a chart this tall: room for every name where that leaves the price its half. */
-export function mapHeight(chart: number, narrow: boolean): number { const n = FAMILIES.reduce((s, f) => s + votersOf(f).length, 0), all = Math.round((n * ROW_FULL + 6 * FAMILIES.length) / 0.81) + HEAD + FOOT; return Math.round(Math.min(all, chart * (narrow ? 0.42 : 0.5))); }
+export function mapHeight(chart: number, narrow: boolean, jury: Jury = juryOf('BTC')): number { const rows = jury.voters.length * ROW_FULL + 6 * jury.families.length, all = Math.max(Math.round(rows / 0.81), rows + LINE_FULL) + HEAD + FOOT; return Math.round(Math.min(all, chart * (narrow ? 0.42 : 0.5))); }

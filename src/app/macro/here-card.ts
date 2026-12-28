@@ -29,7 +29,7 @@ export class HereCard {
   point(p: number | null, y: number): void {
     this.#at = p !== null && p > 0 ? { p, y } : null; if (!this.#at) { this.hide(); return; } this.#show();
   }
-  hide(): void { this.#hover?.hide(); this.page.chart.hush('price', false); if (this.page.chart.glow) { this.page.chart.glow = null; this.page.chart.invalidateOver(); } this.#key = ''; }
+  hide(): void { const { chart } = this.page; this.#hover?.hide(); chart.hush('price', false); if (chart.glow || chart.split !== null) { chart.glow = chart.split = null; chart.invalidateOver(); } this.#key = ''; }
   /** The days or the coins changed under the pointer. */
   refresh(): void { this.#key = ''; if (this.#at) this.#show(); }
 
@@ -37,7 +37,8 @@ export class HereCard {
     const { page } = this, { chart, days } = page, at = this.#at!; if (!days.n) return; const close = days.c[days.n - 1]!, v = chart.view, ph = chart.plotH, box = chart.over.getBoundingClientRect();
     const seen = closesAt(days, at.p), cost = page.coin === 'BTC' ? page.cost : null, holders = page.settings.state.holders, who = holders === 'old' ? 'old' : 'all', end = days.from + days.n * DAY;
     const lines: InfoLine[] = [{ text: `${macroPrice(at.p)} · ${t('{change} from the last close', { change: changeText(at.p / close - 1) })}`, bold: true }];
-    if (cost) { const w = weightAt(cost, 0, 0, end, at.p); if (w.all) lines.push({ label: t('Coins in profit at this price'), text: shareText(w.under / w.all) }); }
+    // The column beside it parts at this price meanwhile, so it says the same share; what it is now stands with it here.
+    chart.split = cost ? at.p : null; if (cost) { const w = weightAt(cost, 0, 0, end, at.p, who), is = weightAt(cost, 0, 0, end, close, who), share = shareText(w.under / w.all), now = shareText(is.under / is.all); if (w.all) lines.push({ label: t('Coins in profit at this price'), text: share === now ? share : t('{share} (now {now})', { share, now }) }); }
     lines.push({ label: t('Days that closed below it'), text: shareText(seen.under) }, { label: t('First day that closed above it'), text: seen.first < 0 ? t('none') : dayWords(days.from + seen.first * DAY) });
     lines.push(...page.compass.sayAt(at.p)); let lit: OnDay[] = [];
     if (cost && holders !== 'off') {

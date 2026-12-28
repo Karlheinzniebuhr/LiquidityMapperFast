@@ -12,14 +12,31 @@ import { GAUGE_LOOK, readGaugeLook, type GaugeLook } from './meter.ts';
  */
 export const MACRO_KEY = 'hlm-macro-v1';
 
-/** The coins with a history file, the largest first (Binance's by their dollars traded; Bitcoin and Ether lead whatever the month). */
-export const MACRO_COINS = ['BTC', 'ETH', 'XRP', 'SOL', 'BNB', 'DOGE', 'ADA', 'TRX', 'LINK', 'ZEC'] as const;
-export type MacroCoin = (typeof MACRO_COINS)[number];
-export const isMacroCoin = (coin: string): coin is MacroCoin => (MACRO_COINS as readonly string[]).includes(coin);
+/**
+ * The coins with a history file. The first ten have a key of their own in a computer's bar; the others, by the dollars traded in them, are those on Binance
+ * for dollars with at least five years of days there, which every signal made from the price needs, and five million dollars traded on the usual day of the
+ * last year (December 2026).
+ */
+export const MACRO_COINS = ['BTC', 'ETH', 'XRP', 'SOL', 'BNB', 'DOGE', 'ADA', 'TRX', 'LINK', 'ZEC', 'NEAR', 'AVAX', 'UNI', 'LTC', 'AAVE', 'FET', 'XLM', 'BCH', 'HBAR', 'FIL', 'DOT', 'DASH', 'INJ', 'ICP'] as const;
+export const COIN_KEYS = 10;
+export type Coin = (typeof MACRO_COINS)[number];
+/** What the chart can show: a coin in dollars, or one divided by another, as ETH/BTC (pair.ts). */
+export type MacroCoin = Coin | `${Coin}/${Coin}`;
+const isCoin = (coin: string): coin is Coin => (MACRO_COINS as readonly string[]).includes(coin);
+export function isMacroCoin(coin: string): coin is MacroCoin { const [a, b, more] = coin.split('/'); return isCoin(a!) && (b === undefined || (more === undefined && isCoin(b) && a !== b)); }
+/** The coin shown, and the one it is divided by; null: dollars. */
+export function partsOf(coin: MacroCoin): readonly [Coin, Coin | null] { const [a, b] = coin.split('/') as [Coin, Coin?]; return [a, b ?? null]; }
+/** A coin divided by another; by itself, or by none, it is in dollars. */
+export const pairName = (coin: MacroCoin): string => coin.includes('/') ? coin : `${coin}/USD`;
+export const dividedBy = (coin: Coin, by: Coin | null): MacroCoin => by === null || by === coin ? coin : `${coin}/${by}`;
 
 /** How many months ahead the lines of what followed can run; 0: as far as this time has come itself. */
 export const FOLLOWED_MONTHS = [0, 6, 12, 24] as const;
 export type FollowedMonths = (typeof FOLLOWED_MONTHS)[number];
+
+/** Of several starts in one period, the one whose line is drawn clearly: the first, the last, or all of them alike (followed.ts, `periodsOf`). */
+export const FOLLOWED_STARTS = ['first', 'last', 'all'] as const;
+export type FollowedStarts = (typeof FOLLOWED_STARTS)[number];
 
 /** How new drawings measure price: in growth (equal steps are equal percentages) or in dollars. */
 export type DrawRuler = 'growth' | 'dollars';
@@ -53,8 +70,8 @@ export interface MacroSettings {
   compass: { on: boolean; line: boolean; rails: boolean; stripes: boolean };
   /** Horizon, a member's too: the range of the two years ahead, right of today. */
   horizon: { on: boolean };
-  /** The lines of what followed the earlier times (followed.ts): how many months ahead they run, and whether each is brought to how much the price moves now. */
-  followed: { months: FollowedMonths; calm: boolean };
+  /** The lines of what followed the earlier times (followed.ts): how many months ahead they run, whether each is brought to how much the price moves now, and which start of a period stands for it. */
+  followed: { months: FollowedMonths; calm: boolean; starts: FollowedStarts };
   /** What the magnet catches beside the candles' prices: the highs and lows that mattered, what the coins cost, the lines drawn. */
   catches: Catches;
   ruler: DrawRuler;
@@ -77,7 +94,7 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', on: ['sma200w', 'realized', 'together'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true,
+  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false, starts: 'first' }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true,
 };
 
 /** What a first visit on a phone finds otherwise: the heat map's 33 rows would take half of its chart. */
@@ -111,7 +128,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,
     fold: oneOf(s.fold, ['', ...FOLDS] as const, d.fold),
     turns: flag(s.turns, d.turns), halvings: flag(s.halvings, d.halvings), woke: flag(s.woke, d.woke), stay: flag(s.stay, d.stay),
-    compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) }, horizon: { on: flag(h.on, d.horizon.on) }, followed: { months: FOLLOWED_MONTHS.find(m => m === f.months) ?? d.followed.months, calm: flag(f.calm, d.followed.calm) },
+    compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) }, horizon: { on: flag(h.on, d.horizon.on) }, followed: { months: FOLLOWED_MONTHS.find(m => m === f.months) ?? d.followed.months, calm: flag(f.calm, d.followed.calm), starts: oneOf(f.starts, FOLLOWED_STARTS, d.followed.starts) },
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
     ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, dyed: flag(s.dyed, d.dyed), times: flag(s.times, d.times), gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
   };

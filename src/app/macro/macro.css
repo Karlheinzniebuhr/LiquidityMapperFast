@@ -119,10 +119,15 @@ html[data-bar="compact"] .mc-swipe > :is(.mc-compass, .mc-horizon) > .mc-dial { 
    live view's bar has it: on an upright phone in the second row before the last key, which is there the same 44 px wide (mobile.css .tb-time);
    where the live bar is one row, in the first, moved along to the very place (switch.ts #lineUp). */
 html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin spans views . pen ends" 46px "swipe swipe swipe swipe swipe swipe" 44px / auto minmax(0, 320px) auto minmax(0, 1fr) 44px auto; gap: 0 8px; align-items: center; padding: 0 10px; }
-/* The coin: the phone's own list, unseen, over a key like the live view's. As wide for every coin, so that no other key moves when one is chosen. */
+/* The coin's key, like the live view's. As wide for every coin, so that no other key moves when one is chosen; a pair's name is set smaller for that. */
 html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
-html[data-bar="compact"] .mc-coin > select { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; font-size: 16px; opacity: 0; }
-html[data-bar="compact"] .mc-coin > select:focus-visible + .coin-btn { outline: 2px solid var(--ui); outline-offset: 2px; }
+html[data-bar="compact"] .mc-coin > .mc-two { letter-spacing: -.02em; font-size: 11.5px; }
+/* The window of coins: its keys in even columns, the pair on the chart large over them. */
+.mc-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; margin: 4px 0 10px; }
+.mc-pair { display: flex; align-items: baseline; gap: 7px; font-size: 20px; }
+.mc-pair > span { color: var(--muted); }
+.mc-pair > button { margin-left: auto; align-self: center; font-size: 12px; }
+html[data-bar="compact"] .mc-pair > button { font-size: 14px; }
 /* The spans, and at the row's end the rest and Plus: places of the grid on a wide bar, one box on an upright phone, whose second row has columns of its own. */
 html[data-bar="compact"] .mc-head { display: contents; }
 html[data-bar="compact"] .mc-head > .seg { grid-area: spans; display: flex; min-width: 0; }

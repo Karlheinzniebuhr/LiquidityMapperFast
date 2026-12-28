@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-macro-pairs",
+ "date": "2026-12-28",
+ "kind": "new",
+ "text": {
+  "en": "Macro: divide one coin by another, as in ETH/BTC, to see which is doing better. Press / USD (on a phone, the coin button) and choose a coin. Drawing tools, price indicators and All signals work on pairs too.",
+  "de": "Macro: Teile einen Coin durch einen anderen, wie bei ETH/BTC, um zu sehen, welcher besser abschneidet. Drücke auf / USD (auf dem Handy auf die Coin-Schaltfläche) und wähle einen Coin. Zeichenwerkzeuge, Preisindikatoren und Alle Signale funktionieren auch bei Paaren.",
+  "es": "Macro: divide una moneda entre otra, como en ETH/BTC, para ver cuál lo hace mejor. Pulsa / USD (en el móvil, el botón de la moneda) y elige una moneda. Las herramientas de dibujo, los indicadores de precio y Todas las señales también funcionan en los pares.",
+  "fr": "Macro : divisez une crypto par une autre, comme pour ETH/BTC, pour voir laquelle fait mieux. Appuyez sur / USD (sur téléphone, le bouton de la crypto) et choisissez une crypto. Les outils de dessin, les indicateurs de prix et Tous les signaux fonctionnent aussi sur les paires.",
+  "it": "Macro: dividi una moneta per un’altra, come in ETH/BTC, per vedere quale fa meglio. Premi / USD (sul telefono, il pulsante della moneta) e scegli una moneta. Gli strumenti di disegno, gli indicatori di prezzo e Tutti i segnali funzionano anche sulle coppie.",
+  "ja": "マクロ：ETH/BTCのように通貨を別の通貨で割り、どちらの値動きが好調か見比べられるようになりました。「/ USD」（スマホでは通貨ボタン）を押して通貨を選びます。描画ツール、価格指標、総合シグナルはペアでも使えます。",
+  "ko": "매크로: ETH/BTC처럼 한 코인을 다른 코인으로 나누어 어느 쪽 가격 흐름이 더 좋은지 볼 수 있습니다. “/ USD”(휴대폰에서는 코인 버튼)를 누르고 코인을 고르면 됩니다. 드로잉 도구, 가격 지표, 전체 신호도 페어에 그대로 작동합니다.",
+  "pt": "Macro: divida uma moeda por outra, como em ETH/BTC, para ver qual se sai melhor. Pressione / USD (no celular, o botão da moeda) e escolha uma moeda. As ferramentas de desenho, os indicadores de preço e Todos os sinais também funcionam nos pares.",
+  "ru": "Макро: разделите одну монету на другую, как в ETH/BTC, чтобы увидеть, какая из них сильнее. Нажмите «/ USD» (на телефоне нажмите кнопку монеты) и выберите монету. Инструменты рисования, ценовые индикаторы и «Все сигналы» работают и для пар.",
+  "tr": "Macro: hangisinin daha iyi performans gösterdiğini görmek için bir coini diğerine bölün, ETH/BTC gibi. / USD düğmesine (telefonda coin düğmesine) basın ve bir coin seçin. Çizim araçları, fiyat göstergeleri ve Tüm sinyaller paritelerde de çalışır.",
+  "uk": "Макро: поділіть одну монету на іншу, як в ETH/BTC, щоб побачити, яка з них сильніша. Натисніть «/ USD» (на телефоні натисніть кнопку монети) і виберіть монету. Інструменти малювання, цінові індикатори та «Усі сигнали» працюють і для пар.",
+  "zh": "宏观：现在可以用一个币种除以另一个（如 ETH/BTC），看看哪个价格表现更好。点按“/ USD”（手机上点按币种按钮）并选一个币种即可。绘图工具、价格指标和综合信号同样适用于交易对。"
+ }
+}

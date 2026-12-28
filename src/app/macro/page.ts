@@ -21,8 +21,9 @@ import { costOf, loadChain, loadCost, loadPrices, newerChain, newerDays, origins
 import { knownDay, lastOf, standing, times } from './math.ts';
 import { turnSizes, turnsOf, type Turn } from './turns.ts';
 import { daysAbove, restOf } from './record.ts';
-import { coinsText, dayWords, isoDay, multipleText } from './dates.ts';
-import { MOST_ON, MOST_PINS, MacroStore, isMacroCoin, type MacroCoin, type MacroSettings } from './state.ts';
+import { coinsText, countIn, dayWords, isoDay, multipleText } from './dates.ts';
+import { openCoins } from './coin-pick.ts';
+import { MOST_ON, MOST_PINS, MacroStore, isMacroCoin, pairName, partsOf, type MacroCoin, type MacroSettings } from './state.ts';
 import { Cards, published } from './cards.ts';
 import { Replay } from './replay.ts';
 import { FoldChart } from './fold-chart.ts';
@@ -40,7 +41,7 @@ import { openCompass } from './compass-card.ts';
 import { HORIZON, HorizonView, type Members } from './horizon-view.ts';
 import { HorizonKey } from './horizon-key.ts';
 import { openHorizon } from './horizon-card.ts';
-import { ALL_SIGNALS, TOGETHER, edgesOn, together, type AllOn, type Together } from './together.ts';
+import { ALL_SIGNALS, TOGETHER, allSignals, edgesOn, juryOf, together, type AllOn, type Together } from './together.ts';
 import { AllKey } from './together-key.ts';
 import { openAll } from './together-card.ts';
 import { AllStrip } from './together-strip.ts';
@@ -107,7 +108,7 @@ export class MacroPage {
 
   constructor(private deps: MacroDeps) {
     this.#palette = paletteOf(deps.store.state.theme);
-    this.chart = new MacroChart({ palette: () => this.#palette, candles: () => this.#candles(), title: () => `${this.#coin}/USD`, paintDrawings: (ctx, pr, pane) => this.drawing.paint(ctx, pr, pane), paintEditing: (ctx, pr) => this.drawing.paintOver(ctx, pr) });
+    this.chart = new MacroChart({ palette: () => this.#palette, candles: () => this.#candles(), title: () => pairName(this.#coin), paintDrawings: (ctx, pr, pane) => this.drawing.paint(ctx, pr, pane), paintEditing: (ctx, pr) => this.drawing.paintOver(ctx, pr) });
     const chart = this.chart; this.tour = new TourDoor(this, { offered: deps.tours, guide: section => deps.guide(section), hint: () => this.bar.hintTour() }); this.course = new CourseDoor(this);
     this.#cards = new Cards(this);
     this.#replay = new Replay(this); this.#fold = new FoldChart(this); this.#survived = new Survived(this); this.#here = new HereCard(this); this.drawing = new MacroDraw(this);
@@ -123,11 +124,11 @@ export class MacroPage {
       dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }) });
     chart.onTall = (id, share, done) => this.#tall(id, share, done);
     this.bar = new MacroBar({
-      state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, knob: () => this.#knob ??= deps.knob(),
+      state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); }, coins: at => openCoins(at, { coin: () => this.#coin, setCoin: c => { this.#picked = true; void this.setCoin(c); } }), knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at),
       toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
-      horizon: () => horizon.offered ? far : null, all: () => this.#coin === 'BTC' ? all.button : null, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
+      horizon: () => horizon.offered ? far : null, all: () => all.button, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
     });
     this.#shot = macroShot({ chart, folded: () => this.folded ? this.#fold.root : null, course: () => this.course.run?.panel.root ?? null, note: this.#legend.note, said: () => {
       const last = this.#cut.n - 1; if (last < 0 || !this.#sources(true)) return [];
@@ -206,9 +207,9 @@ export class MacroPage {
     // Of the newest days the last figure known is read, and it is read on that day.
     return { place: r.place[knownDay(r.made.read, at)] ?? NaN, early: r.since > 0 && at < r.since, ready: true };
   }
-  /** All the signals together on the day shown, or some days before it; null until all of them are worked out, and on days before the last of the four families has a year behind it. */
+  /** All the signals together on the day shown, or some days before it; null until all of them are worked out, and on days before all of its families have a vote. */
   allOn(back = 0): AllOn | null {
-    const r = this.ready(TOGETHER), q = this.#votes; if (!r || !q || this.#coin !== 'BTC') return null; const at = this.day - back, day = knownDay(q.read, at), read = q.read[day]; if (read === undefined || !Number.isFinite(read)) return null;
+    const r = this.ready(TOGETHER), q = this.#votes; if (!r || !q) return null; const at = this.day - back, day = knownDay(q.read, at), read = q.read[day]; if (read === undefined || !Number.isFinite(read)) return null;
     if (!back && (this.#ends?.of !== q || this.#ends.day !== day)) this.#ends = { of: q, day, ends: edgesOn(q.read, day) };
     return { day, read, place: q.place[day]!, votes: q.votes.map(v => v[day]!), early: at < r.since, ends: back ? null : this.#ends!.ends };
   }
@@ -222,22 +223,22 @@ export class MacroPage {
   wear(id: string): void { if (id === this.#worn) return; this.#worn = id; this.chart.dye = this.#dyeNow(); this.chart.invalidate(); }
   #worn = '';
   #dyeNow(p = this.#palette): Dye | null {
-    const id = this.#worn || (this.settings.state.dyed && this.settings.state.on.includes(TOGETHER) ? TOGETHER : ''), all = id === TOGETHER; if (!id || this.#coin !== 'BTC') return null;
+    const id = this.#worn || (this.settings.state.dyed && this.settings.state.on.includes(TOGETHER) ? TOGETHER : ''), all = id === TOGETHER; if (!id) return null;
     const whole = all ? this.#votes?.read : this.placeOf(id); if (!whole) return null; const place = whole.subarray(0, this.#cut.n), turned = !all && leansOf(id) < 0, inks = heatInks(p); return { over: (a, b) => placeOver(place, turned, a, b), ink: q => inkOf(q, inks) };
   }
   #ends: { of: Together; day: number; ends: AllOn['ends'] } | null = null; #votes: Together | null = null;
   get votes(): Together | null { return this.#votes; }
   /** Whether the strip of all signals is drawn; `mapped`: with its readings here, so that a price to come can be asked of it. */
-  get maps(): boolean { return this.#coin === 'BTC' && this.settings.state.on.includes(TOGETHER); }
+  get maps(): boolean { return this.settings.state.on.includes(TOGETHER); }
   get mapped(): boolean { return this.maps && this.ready(TOGETHER) !== null; }
   /** All the signals are worked out from, up to today; `of` changes with everything but the last price. */
-  grounds(): Grounds & { readonly of: string } { const x = this.#input(); return { of: `${this.#days.n}|${this.#grown}`, days: this.#days, chain: id => x.chain(id), read: id => this.held(id)?.made.read ?? null, cost: this.#cost }; }
+  grounds(): Grounds & { readonly of: string } { const x = this.#input(); return { of: `${this.#coin}|${this.#days.n}|${this.#grown}`, jury: juryOf(this.#coin), days: this.#days, chain: id => x.chain(id), read: id => this.held(id)?.made.read ?? null, cost: this.#cost }; }
   #grown = 0;
   /** All the signals in one, once each of them is worked out for the days as they are; until then as it was before the last change. */
   #combine(): Ready | null {
-    const held = this.#ready.get(TOGETHER); if (held) return held; if (this.#coin !== 'BTC' || !this.#days.n) return null;
-    const q = together(this.#days.n, id => this.#ready.get(id)?.place); if (!q) return this.ready(TOGETHER);
-    this.#votes = q; const ready: Ready = { i: ALL_SIGNALS, made: { lines: [], read: q.read }, place: q.place, since: sinceDay(ALL_SIGNALS, this.#days) }; this.#ready.set(TOGETHER, ready); return ready;
+    const held = this.#ready.get(TOGETHER); if (held) return held; if (!this.#days.n) return null;
+    const all = allSignals(this.#coin), q = together(this.#days.n, id => this.#ready.get(id)?.place, juryOf(this.#coin)); if (!q) return this.ready(TOGETHER);
+    this.#votes = q; const ready: Ready = { i: all, made: { lines: [], read: q.read }, place: q.place, since: sinceDay(all, this.#days) }; this.#ready.set(TOGETHER, ready); return ready;
   }
 
   /** How the gauges look: as set, or as they are being tried (null: no longer). */
@@ -276,20 +277,22 @@ export class MacroPage {
   barsMoved(): void { this.deps.barsMoved(); }
   /** Let go of what is open over the chart, before the live view comes back. */
   quiet(): void { window.clearTimeout(this.#opening); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
-  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.followed.drop(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); }
+  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.compass.quiet(); this.ahead.quiet(); this.followed.drop(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); countIn(null); }
 
   async setCoin(coin: MacroCoin): Promise<void> {
     const same = coin === this.#coin && this.#days.n > 0; if (!same && this.#days.n) { this.tour.stop(); this.course.stop(false); } this.#coin = coin;
-    if (same) { this.refresh(); this.#want(); return; }
-    this.#file = null; this.#ready.clear(); this.#before.clear(); this.#aligned.clear(); this.#asOf = null; this.#pointed = -1; this.#days = this.#cut = emptyDays(); this.#turns = []; this.#sizes = null; this.#finer.clear(); this.#bubbles = []; this.chart.arcs = null; this.#survived.clear();
+    if (same) { this.#count(); this.refresh(); this.#want(); return; } countIn(partsOf(coin)[1]);
+    this.#file = null; this.#ready.clear(); this.#before.clear(); this.#votes = null; this.#aligned.clear(); this.#asOf = null; this.#pointed = -1; this.#days = this.#cut = emptyDays(); this.#turns = []; this.#sizes = null; this.#finer.clear(); this.#bubbles = []; this.chart.arcs = null; this.#survived.clear();
     this.bar.sync(); this.refresh();
     const file = await loadPrices(coin); if (this.#coin !== coin) return;
     if (!file) { toast(t('The price history of {coin} could not be loaded.', { coin })); return; }
-    this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#setDays(file.days);
+    this.#file = file; this.chart.decimals = file.decimals; this.#fresh = false; this.#count(file.days); this.#setDays(file.days);
     this.begin(0);
     this.#want(); this.#restLater(1800);
     void newerDays(coin, file.days).then(newer => { if (this.#coin === coin) { this.#fresh = true; this.#setDays(newer); } });
   }
+  /** The prices are written in what the coin is divided by. */
+  #count({ c, n } = this.#days): void { countIn(partsOf(this.#coin)[1], c[n - 1]); }
   /** The newest days once a minute, and the on-chain figures of the day under way once an hour. */
   async #freshen(): Promise<void> {
     this.compass.want(); this.horizon.want(); const coin = this.#coin, held = this.#days; if (!held.n) return;
@@ -342,7 +345,7 @@ export class MacroPage {
       if (coin === 'BTC' && !this.#restAsked) { this.#restAsked = true; this.#want(INDICATORS.map(i => i.id), true); }
       const end = performance.now() + 7; let made = 0; for (const i of todo) { if (performance.now() > end) break; if (this.#make(i.id)) made++; }
       if (made) { this.bar.needles(); this.#restTimer = window.setTimeout(step, 40); }
-      else if (coin === 'BTC' && !this.#ready.has(TOGETHER) && this.#combine() && this.#ready.has(TOGETHER)) { if (this.settings.state.on.includes(TOGETHER)) this.refresh(); else this.bar.needles(); }
+      else if (!this.#ready.has(TOGETHER) && this.#combine() && this.#ready.has(TOGETHER)) { if (this.settings.state.on.includes(TOGETHER)) this.refresh(); else this.bar.needles(); }
     };
     this.#restTimer = window.setTimeout(step, ms);
   }
@@ -441,7 +444,8 @@ export class MacroPage {
     const parts = this.#file?.parts ?? []; if (!parts.length) return '';
     if (short) return [...new Set(parts.map(p => sourceName(p.name)).reverse()), ...(this.#coin === 'BTC' ? ['Bitview'] : [])].join(' · ');
     const price = t('Prices: {names}', { names: [...new Set(parts.map(p => sourceName(p.name)).reverse())].join(', ') });
-    return this.#coin === 'BTC' ? `${price} · ${t('On-chain figures: Bitview (bitview.space)')}` : price;
+    const [coin, by] = partsOf(this.#coin); if (by) return `${price} · ${t('{coin} in dollars, divided by {by} in dollars', { coin, by })}`;
+    return coin === 'BTC' ? `${price} · ${t('On-chain figures: Bitview (bitview.space)')}` : price;
   }
 
   #changed(changed: ReadonlySet<keyof MacroSettings>): void {
@@ -469,7 +473,7 @@ export class MacroPage {
   foldAt(share: number | null): void { this.#fold.readAt(share); }
   get foldToday(): number { return this.#fold.today; }
   showCatalogue(): void { this.#cards.catalogue(this.bar.root.querySelector<HTMLElement>('.mc-lamps') ?? this.bar.root); }
-  toLive(): void { this.deps.leave(this.#picked ? this.#coin : this.deps.coin()); }
+  toLive(): void { this.deps.leave(this.#picked ? partsOf(this.#coin)[0] : this.deps.coin()); }
   /** An arrow key: a day further in a replay (a month with Shift), a tenth of the window along otherwise. */
   step(dir: -1 | 1, far: boolean): void { if (this.#replay.on) { this.#replay.move(dir * (far ? 30 : 1)); return; } const v = this.chart.view, by = (v.t1 - v.t0) * (far ? 0.5 : 0.1) * dir; this.chart.go(v.t0 + by, v.t1 + by, 180); }
   /** Escape: the last thing opened over the chart goes first. */

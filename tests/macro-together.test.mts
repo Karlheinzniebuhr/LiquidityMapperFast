@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { INDICATORS, indicator, leansOf, type Input } from '../src/app/macro/catalog.ts';
-import { FAMILIES, TWICE, VOTERS, edgesOn, spanOn, together, voteOf, votersOf } from '../src/app/macro/together.ts';
+import { ALL_SIGNALS, FAMILIES, TWICE, VOTERS, allSignals, edgesOn, juryOf, spanOn, together, voteOf, votersOf, votesSaid } from '../src/app/macro/together.ts';
+import { MACRO_COINS } from '../src/app/macro/state.ts';
+import { divided } from '../src/app/macro/pair.ts';
+import { mapHeight, mapRoom, mapRows } from '../src/app/macro/together-map.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { firstDays, type Days } from '../src/app/macro/candles.ts';
 import { standing } from '../src/app/macro/math.ts';
@@ -39,6 +42,19 @@ test('the four families have one vote each, however many indicators they have', 
   const one = flat(400, (id) => id === 'thermo' ? 1 : leansOf(id) < 0 ? 1 : 0), q = together(400, id => one.get(id))!; near(q.read[0]!, 0.125, 'half of one of four votes');
 });
 
+test('any other coin, and a pair, is read by the ten signals of its price, on the plain average, once five of them have a place', () => {
+  const jury = juryOf('ETH'), ids = jury.voters.map(i => i.id); assert.equal(jury, juryOf('ETH/BTC')); assert.deepEqual(ids, votersOf('price').map(i => i.id)); assert.equal(ids.length, 10); assert.ok(jury.voters.every(i => !i.chain.length && !i.btc)); assert.equal(jury.least, 5); assert.deepEqual(juryOf('BTC').families, FAMILIES);
+  // Four with a place are too few, and a missing one is no zero.
+  const some = (k: number) => together(30, id => ids.includes(id) ? new Float64Array(30).fill(ids.indexOf(id) < k ? 0.8 : NaN) : null, jury)!, turned = (k: number): number => ids.slice(0, k).reduce((s, id) => s + (leansOf(id) < 0 ? 0.2 : 0.8), 0) / k; assert.ok(Number.isNaN(some(4).read[29])); near(some(5).read[29]!, turned(5)); assert.deepEqual(some(5).votes.map(v => v.length), [30]); near(some(5).low[29]!, some(5).high[29]!);
+  for (const c of MACRO_COINS.filter(c => c !== 'BTC')) {
+    const days = readPrices(file(`prices/${c}.json`))!.days, places = placesOf(days, ids), q = together(days.n, id => places.get(id), jury)!, d = days.n - 1, last = ids.map(id => places.get(id)![d]!), turned = jury.voters.map((i, k) => leansOf(i.id) < 0 ? 1 - last[k]! : last[k]!);
+    assert.ok(last.every(Number.isFinite), `${c}: all ten have a year behind them`); near(q.read[d]!, turned.reduce((s, x) => s + x, 0) / 10, c); assert.ok(q.read.filter(Number.isFinite).length > 1000, c);
+  }
+  const eth = readPrices(file('prices/ETH.json'))!.days, pair = divided(eth, btc), places = placesOf(pair, ids), q = together(pair.n, id => places.get(id), jury)!; assert.ok(Number.isFinite(q.read[pair.n - 1]!));
+  assert.equal(allSignals('BTC'), ALL_SIGNALS); assert.deepEqual(allSignals('ETH').chain, []); assert.notEqual(allSignals('ETH').how(), ALL_SIGNALS.how()); assert.equal(votesSaid([0.4]), 'price signals only'); assert.match(votesSaid([0.4, 0.5, 0.6, 0.7]), / · /);
+  // Ten rows for it, in less room than Bitcoin's.
+  const rows = mapRows(eth.from, jury), h = mapHeight(900, false, jury); assert.equal(rows.length, 10); assert.ok(rows.every(r => r.family === 0)); assert.ok(h < mapHeight(900, false)); const room = mapRoom(h, [10]); assert.equal(room.rows.length, 10); assert.ok(room.named);
+});
 test('coins at a loss are turned round: a high share says the price is low', () => {
   const p = flat(10, id => id === 'lossshare' ? 1 : 0.5), q = together(10, id => p.get(id))!; near(q.votes[1]![5]!, (13 * 0.5 + 0) / 14); near(q.votes[0]![5]!, 0.5);
 });

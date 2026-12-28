@@ -15,7 +15,7 @@ import { DAY, startOf } from '../src/app/macro/candles.ts';
 import { readBitview, type ChainSeries } from '../src/app/macro/data.ts';
 import { isoDay } from '../src/app/macro/dates.ts';
 import { BITVIEW, KLINES } from '../src/app/macro/load.ts';
-import { MACRO_COINS, type MacroCoin } from '../src/app/macro/state.ts';
+import { MACRO_COINS, type Coin } from '../src/app/macro/state.ts';
 import {
   FIRST_MONTH_END, FIRST_SUNDAY, GENESIS, OVERLAP, better, chainFile, costFile, dateOn, inDollars, joinedPrices, laidChain, laidLeft, laidPrices, leftFile, monthEndsAfter,
   priceFile, questions, seriesOn, sundaysAfter, weekOn, wholeChain, type Cost, type Kind, type Left, type Row,
@@ -137,21 +137,25 @@ export async function macroFiles(o: Options, world: World): Promise<Outcome> {
   const bitcoin = once(() => klines(binance, 'BTCUSDT', 0));
   const bitfinex = async (symbol: string, from = 0): Promise<{ name: string; rows: Row[] }> => ({ name: 'Bitfinex',
     rows: list('Bitfinex', await older.json(`https://api-pub.bitfinex.com/v2/candles/trade:1D:${symbol}/hist?limit=10000&sort=1`, 30_000)).map(k => candle('Bitfinex', [k[0], k[1], k[3], k[4], k[2], Number(k[5]) * Number(k[2])])).filter(r => r[0] >= from) });
+  const bitstamp = async (symbol: string, from: number): Promise<{ name: string; rows: Row[] }> => {
+    const all: Row[] = [];
+    for (let t = from; t < today; t += 1000 * DAY) {
+      const page = await older.json(`https://www.bitstamp.net/api/v2/ohlc/${symbol}/?step=86400&limit=1000&start=${t / 1000}`, 30_000) as { data?: { ohlc?: unknown } } | null, rows = page?.data?.ohlc;
+      if (!Array.isArray(rows)) throw new Error('Bitstamp: no candles in the answer');
+      for (const k of rows as Record<string, unknown>[]) all.push(candle('Bitstamp', [Number(k.timestamp) * 1000, k.open, k.high, k.low, k.close, Number(k.volume) * Number(k.close)]));
+    }
+    return { name: 'Bitstamp', rows: [...new Map(all.map(r => [r[0], r])).values()].filter(r => r[3] > 0 && r[4] > 0).sort((a, b) => a[0] - b[0]) };
+  };
   const pair = async (symbol: string): Promise<{ name: string; rows: Row[] }> => ({ name: 'Binance, BTC pair', rows: inDollars(await klines(binance, symbol, 0), await bitcoin()) });
   /** Where a coin's days are from before Binance traded it for dollars, the oldest first: another exchange, or Binance's own market of it for Bitcoin. */
-  const before: Partial<Record<MacroCoin, () => Promise<{ name: string; rows: Row[] }[]>>> = {
+  const before: Partial<Record<Coin, () => Promise<{ name: string; rows: Row[] }[]>>> = {
     BTC: async () => {
       const raw = await bitview.json(`${BITVIEW}/series/price_ohlc/day1`, 30_000) as { data?: unknown }, chain = list('Bitview', Array.isArray(raw?.data) ? raw.data.map(p => p ?? [0, 0, 0, 0]) : null);
-      const stamp: Row[] = [];
-      for (let t = Date.UTC(2011, 7, 18); t < today; t += 1000 * DAY) {
-        const page = await older.json(`https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=86400&limit=1000&start=${t / 1000}`, 30_000) as { data?: { ohlc?: unknown } } | null, rows = page?.data?.ohlc;
-        if (!Array.isArray(rows)) throw new Error('Bitstamp: no candles in the answer');
-        for (const k of rows as Record<string, unknown>[]) stamp.push(candle('Bitstamp', [Number(k.timestamp) * 1000, k.open, k.high, k.low, k.close, Number(k.volume) * Number(k.close)]));
-      }
-      return [{ name: 'On-chain estimate', rows: chain.map((p, i) => candle('Bitview', [GENESIS + i * DAY, ...p, 0])).filter(r => r[3] > 0 && r[4] > 0) }, { name: 'Bitstamp', rows: [...new Map(stamp.map(r => [r[0], r])).values()].sort((a, b) => a[0] - b[0]) }];
+      return [{ name: 'On-chain estimate', rows: chain.map((p, i) => candle('Bitview', [GENESIS + i * DAY, ...p, 0])).filter(r => r[3] > 0 && r[4] > 0) }, await bitstamp('btcusd', Date.UTC(2011, 7, 18))];
     },
     ETH: async () => [await bitfinex('tETHUSD')], XRP: async () => [await bitfinex('tXRPUSD')], ZEC: async () => [await bitfinex('tZECUSD', Date.UTC(2016, 10, 12))],
     BNB: async () => [await pair('BNBBTC')], ADA: async () => [await pair('ADABTC')], TRX: async () => [await pair('TRXBTC')], LINK: async () => [await pair('LINKBTC')],
+    LTC: async () => [await bitfinex('tLTCUSD')], DASH: async () => [await bitfinex('tDSHUSD')], BCH: async () => [await bitstamp('bchusd', Date.UTC(2017, 11, 4))], XLM: async () => [await pair('XLMBTC')],
   };
 
   const parts: Record<PartName, () => Promise<void>> = {

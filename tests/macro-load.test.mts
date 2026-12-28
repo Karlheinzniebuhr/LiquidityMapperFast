@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Bitview, costOf, newerChain, newerDays, readOrigins, readProfile } from '../src/app/macro/load.ts';
+import { readFileSync } from 'node:fs';
+import { Bitview, costOf, loadPrices, newerChain, newerDays, readOrigins, readProfile } from '../src/app/macro/load.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import { INDICATORS, WOKE_SERIES } from '../src/app/macro/catalog.ts';
 import { CostMap, type ChainSeries } from '../src/app/macro/data.ts';
@@ -86,5 +87,19 @@ test('the column of the files\' last day is not asked for while the day under wa
     const s = service(() => answer), page = s.page(), first = costOf('2026-12-23', m, page), days = await newerDays('BTC', held); assert.equal(days.n, 4); assert.ok(await costOf('2026-12-24', m, page));
     assert.equal(await first, null); assert.deepEqual(s.asked.map(u => u.pathname), ['/api/urpd/all/2026-12-24', '/api/urpd/lth/2026-12-24']);
     binance = false; const alone = service(() => answer), late = costOf('2026-12-23', m, alone.page()); assert.equal((await newerDays('BTC', held)).n, 3); assert.equal((await late)?.close, 80_000); assert.deepEqual(alone.asked.map(u => u.pathname), ['/api/urpd/all/2026-12-23', '/api/urpd/lth/2026-12-23']);
+  } finally { globalThis.fetch = real; }
+});
+test('a pair is made of its two coins\' files, each asked for once, and of both coins\' newest days; where one stays away the pair ends with it', async () => {
+  const real = globalThis.fetch, asked: string[] = []; let down = '';
+  const file = (coin: string): string => readFileSync(`src/app/public/macro/prices/${coin}.json`, 'utf8'); let end = 0, last = { ETH: 0, BTC: 0 };
+  globalThis.fetch = async (url: unknown) => {
+    const u = String(url); asked.push(u); const own = /prices\/(\w+)\.json$/.exec(u); if (own) return new Response(file(own[1]!));
+    const q = new URL(u).searchParams, coin = q.get('symbol')!.slice(0, -4) as 'ETH' | 'BTC'; if (coin === down) throw new Error('down');
+    const c = coin === 'ETH' ? 3000 : 60_000, k = (t: number): unknown[] => [t, `${c}`, `${c * 1.1}`, `${c * 0.9}`, `${c}`, '5', t + DAY - 1, '9']; last[coin]++; return new Response(JSON.stringify([k(end), k(end + DAY)]));
+  };
+  try {
+    const pair = (await loadPrices('ETH/BTC'))!, days = pair.days; assert.ok(days.n > 3000); assert.equal((await loadPrices('ETH/BTC'))!.days.n, days.n); assert.deepEqual(asked.map(u => u.split('/').at(-1)).sort(), ['BTC.json', 'ETH.json']);
+    end = days.from + (days.n - 1) * DAY; const more = await newerDays('ETH/BTC', days); assert.equal(more.n, days.n + 1); assert.ok(Math.abs(more.c[days.n]! - 0.05) < 1e-12); assert.deepEqual(last, { ETH: 1, BTC: 1 });
+    end += DAY; down = 'BTC'; const held = await newerDays('ETH/BTC', more); assert.equal(held.n, days.n + 1, 'no day without the other coin\'s price'); down = ''; assert.equal((await newerDays('ETH/BTC', held)).n, days.n + 2);
   } finally { globalThis.fetch = real; }
 });

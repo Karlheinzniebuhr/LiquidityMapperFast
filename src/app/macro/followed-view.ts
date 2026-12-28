@@ -8,16 +8,16 @@ import { openMenu } from '../menu.ts';
 import type { SpanChoice } from './bar.ts';
 import { DAY } from './candles.ts';
 import type { GuestRoom, MacroChart, Pointer } from './chart.ts';
-import { dayWords, macroPrice, monthWords } from './dates.ts';
-import { MOST_PATHS, anyOn, countOn, momentOn, overOn, pathsOf, reachOf, type Moment, type Path } from './followed.ts';
+import { dayWords, macroPrice, monthWords, multipleText } from './dates.ts';
+import { MOST_PATHS, anyOn, countOn, momentOn, nearestGap, overOn, pathsOf, periodsOf, reachOf, sameTime, tooSoon, type Moment, type Path } from './followed.ts';
 import { endsWide, grewText, paintDay, paintDots, paintEnds, paintHint, paintLevel, paintLitPath, paintPaths, paintPins, paintStart, paintStartName, paintToday, strength, xOf, type Figure, type Hand, type Lay, type Pin, type Spot, type Tag } from './followed-paint.ts';
 import type { Signal } from './compass-file.ts';
 import { signalName } from './compass-view.ts';
 import type { MacroPage } from './page.ts';
-import { FOLLOWED_MONTHS, type FollowedMonths } from './state.ts';
+import { FOLLOWED_MONTHS, type FollowedMonths, type FollowedStarts } from './state.ts';
 import type { Asked, Press } from './streak-card.ts';
 import type { ByDay, Side } from './streaks.ts';
-import { STAYS, Ways, otherSide, type Stay, type Time, type Way } from './ways.ts';
+import { LEAD, STAYS, Ways, otherSide, type Stay, type Time, type Way } from './ways.ts';
 
 /**
  * What a press asks about: a line over the price by its id on the chart, or a level across a strip by the strip's, and the day pressed on, which the lines
@@ -25,12 +25,14 @@ import { STAYS, Ways, otherSide, type Stay, type Time, type Way } from './ways.t
  * `mark`: a signal of the Compass, whose own days it is about, and the side it is on (`to`).
  */
 export interface Key { readonly id: string; readonly at: number | null; readonly day: number; readonly color: string; readonly way?: Way | undefined; readonly least?: Stay | undefined; readonly mark?: Signal; readonly to?: Side }
-interface Asks { readonly name: string; readonly level: string | null; readonly mark: string | null; readonly color: string; readonly read: ByDay; readonly line: ByDay; /** The line's or the strip's own values, and whether what doubles there is as far as what halves. */ readonly data: Float64Array; readonly log: boolean; /** A reading in the strip's words; null for a price. */ readonly say: ((v: number) => string) | null }
+interface Asks { readonly name: string; readonly level: string | null; readonly mark: string | null; readonly color: string; readonly read: ByDay; readonly line: ByDay; /** The line's or the strip's own values, and whether what doubles there is as far as what halves. */ readonly data: Float64Array; readonly log: boolean; /** A reading in the strip's words; null for a price. */ readonly say: ((v: number) => string) | null; /** Where no earlier period came so far: how far the line, or the level, was moved to where some of them came nearest, that place in words, on a strip its reading, and the side it is on. */ readonly near: { readonly gap: number; readonly said: string; readonly at: number | null; readonly side: Side } | null }
 /** The day the lines start on (`at`, null: none by the day the chart is cut at; its side is the one it had gone to, or back to), what kind of day that is itself, and the kind of the others with every one there was, later ones too; no kind for a signal's. */
 interface Start { readonly at: Moment | null; readonly own: Way | null; readonly way: Way | null; readonly least: Stay; readonly times: readonly Time[] }
 /** What is shown: the price they start from, how many days on the lines run, and the earlier times, by the rule and as they were picked by hand, with what each of these is called. */
 interface Shown extends Asks, Start {
   readonly rule: readonly Path[]; readonly picked: readonly Path[]; readonly names: readonly string[]; /** Those that get a line, the newest. */ readonly paths: readonly Path[];
+  /** The days of the picked ones by period, the days that stand for one each, those with a line among them, and the ones the rule's count is made of. */
+  readonly periods: readonly (readonly number[])[]; readonly leads: ReadonlySet<number>; readonly clear: readonly Path[]; readonly counted: readonly Path[];
   /** `sofar`: no further than this time has come itself; `live`: on past today. */
   readonly price: number; readonly days: number; readonly sofar: boolean; readonly live: boolean;
 }
@@ -106,13 +108,30 @@ export class FollowedView {
   #shows(q: Key, at: Moment | null): boolean { const had = this.#key, now = this.#now; return had !== null && now !== null && now.at?.day === at?.day && had.id === q.id && had.mark === q.mark && (had.at === null) === (q.at === null) && (q.at === null || Math.abs(q.at - had.at!) < 1e-6 * Math.max(1, Math.abs(q.at))); }
   /** What is asked about as it is drawn now; null once it is not. */
   #asks(k: Key): Asks | null {
-    const { chart, days: { c } } = this.page; if (k.at === null) { const l = chart.lines.find(q => q.id === k.id); return l ? { name: chart.nameOf(l), level: null, mark: null, color: l.color, read: i => c[i]!, line: i => l.data[i]! > 0 ? l.data[i]! : NaN, data: l.data, log: true, say: null } : null; }
-    const s = chart.strips.find(q => q.id === k.id), v = k.at; return s ? { name: s.name, level: s.say(v), mark: k.mark ? signalName(k.mark) : null, color: s.color || k.color, read: i => { const q = s.data[i]!; return s.log && !(q > 0) ? NaN : q; }, line: () => v, data: s.data, log: s.log && v > 0, say: q => s.say(q) } : null;
+    const { chart, days: { c } } = this.page; if (k.at === null) { const l = chart.lines.find(q => q.id === k.id); return l ? { name: chart.nameOf(l), level: null, mark: null, color: l.color, read: i => c[i]!, line: i => l.data[i]! > 0 ? l.data[i]! : NaN, data: l.data, log: true, say: null, near: null } : null; }
+    const s = chart.strips.find(q => q.id === k.id), v = k.at; return s ? { name: s.name, level: s.say(v), mark: k.mark ? signalName(k.mark) : null, color: s.color || k.color, read: i => { const q = s.data[i]!; return s.log && !(q > 0) ? NaN : q; }, line: () => v, data: s.data, log: s.log && v > 0, say: q => s.say(q), near: null } : null;
   }
   /** The same line is asked about over and over while the pointer goes along it. */
   #waysOf({ id, at }: Key, q: Asks): Ways {
     const { n } = this.page.days, ends = q.read(n - 1) + (q.line(n - 1) || 0), had = this.#known.find(o => o.id === id && o.at === at && o.data === q.data && o.n === n && o.ends === ends); if (had) return had.ways;
-    const ways = new Ways(q.read, q.line, n, q.log); this.#known.unshift({ id, at, data: q.data, n, ends, ways }); this.#known.length = Math.min(this.#known.length, 3); return ways;
+    const ways = new Ways(q.read, q.line, n, q.log); this.#known.unshift({ id, at, data: q.data, n, ends, ways }); this.#known.length = Math.min(this.#known.length, 4); return ways;
+  }
+  /** How many days on the lines are asked to run. */
+  get #asksFor(): number { return Math.round((this.page.settings.state.followed.months || USUAL) * MONTH); }
+  /** The kinds a day is held against, its own first. */
+  #tried(own: Way, { level }: Asks): Way[] { const crossed = (side: Side): Way => ({ kind: 'cross', side, days: 0 }); return [own, ...(own.kind === 'back' ? [crossed(otherSide(own.side)), crossed(own.side)] : own.kind === 'days' ? [crossed(own.side)] : level === null ? [{ kind: 'back', side: otherSide(own.side), days: 0 } as const] : [])]; }
+  /**
+   * The line or the level moved to where earlier periods came nearest to it, for a day that stands further out than any of them did: the times it had been
+   * there before, if any, are of the last weeks or months, and hardly anything has followed them yet. Null where there are others.
+   */
+  #moved(k: Key, q: Asks): Asks | null {
+    const { day } = k, w = this.#waysOf(k, q), { months } = this.page.settings.state.followed, had = this.#nears; if (had?.w === w && had.day === day && had.months === months) return had.to; const to = this.#toNearest(k, q, w); this.#nears = { w, day, months, to }; return to;
+  }
+  #nears: { readonly w: Ways; readonly day: number; readonly months: number; readonly to: Asks | null } | null = null;
+  #toNearest(k: Key, q: Asks, w: Ways): Asks | null {
+    const { day } = k, { c } = this.page.days, span = this.#asksFor, own = w.on(day); if (own && this.#tried(own, q).some(way => this.#timesOf(w, way, day).told)) return null; const { log, level } = q, gap = (i: number): number => log ? Math.log(q.read(i) / q.line(i)) : q.read(i) - q.line(i);
+    const to = nearestGap(gap, day, LEAD, (a, b) => sameTime(c, a, b, span)); if (!to) return null; const move = (v: number): number => log ? v * Math.exp(to.gap) : v + to.gap, at = k.at === null ? null : move(k.at), said = at === null ? multipleText(Math.exp(to.gap)) : q.say!(at), next: Asks = { ...q, line: i => move(q.line(i)), near: { gap: to.gap, said, at, side: to.side } };
+    return said !== level && this.#timesOf(this.#waysOf(k, next), { kind: 'cross', side: to.side, days: 0 }, day).told ? next : null;
   }
   /**
    * The day the lines start on is the one pressed. What it is held against is its own kind, with the longest stay before it had itself that leaves an earlier
@@ -123,27 +142,31 @@ export class FollowedView {
     // With the chart cut before the day pressed it is the last such day by then.
     if (day > last) { const way = k.way ?? this.#way, m = way && w.times(way.kind === 'days' ? crossed(way.side) : way, STAYS[0]).filter(o => o.day <= last).at(-1); if (!m) return none; day = m.day; }
     const own = w.on(day); if (!own) return none; const at = (way: Way): Moment => ({ day, to: way.kind === 'back' ? otherSide(way.side) : way.side });
-    const tried = k.way ? [k.way] : [own, ...(own.kind === 'back' ? [crossed(otherSide(own.side)), crossed(own.side)] : own.kind === 'days' ? [crossed(own.side)] : q.level === null ? [{ kind: 'back', side: otherSide(own.side), days: 0 } as const] : [])];
-    for (const way of tried) { const got = this.#timesOf(w, way, day, k.least); if (got.before || k.way) return { at: at(way), own, way, ...got }; }
+    // Held against where others came nearest, one alone that lasted as long says less than all that came there.
+    const tried = k.way ? [k.way] : q.near ? own.kind === 'days' && own.side === q.near.side ? [own, crossed(q.near.side)] : [crossed(q.near.side)] : this.#tried(own, q);
+    const all = tried.map(way => ({ way, ...this.#timesOf(w, way, day, k.least) })), got = k.way ? all[0] : all.find(o => o.told > (q.near && o.way.kind === 'days' ? 1 : 0)) ?? all.find(o => o.before);
+    if (got) return { at: at(got.way), own, way: got.way, least: got.least, times: q.near ? got.times.filter(o => o.day > day || !tooSoon(o.day, day, this.#asksFor)) : got.times };
     const began = w.began(own.side, day); if (!began) return none; const way = crossed(own.side); return { at: { day: began.day, to: own.side }, own: way, way, least: STAYS[0], times: w.times(way, STAYS[0]).filter(o => o.day !== began.day) };
   }
-  /** The others of a kind: neither the day itself nor what it is part of. */
-  #timesOf(w: Ways, way: Way, day: number, chosen?: Stay): { readonly least: Stay; readonly times: Time[]; readonly before: number } {
-    const own = chosen ?? w.stay(way, day), mine = w.mine(way, day), some = (least: Stay): { least: Stay; times: Time[]; before: number } => { const times = w.times(way, least).filter(o => o.day !== day && o.day !== mine); return { least, times, before: times.filter(o => o.day < day).length }; }; if (chosen) return some(own);
-    return STAYS.filter(o => o <= own).reverse().map(some).find(o => o.before) ?? some(own);
+  /** The others of a kind: neither the day itself nor what it is part of. `before`: how many of them came before it; `told`: long enough before to say what followed. */
+  #timesOf(w: Ways, way: Way, day: number, chosen?: Stay): { readonly least: Stay; readonly times: Time[]; readonly before: number; readonly told: number } {
+    const span = this.#asksFor, own = chosen ?? w.stay(way, day), mine = w.mine(way, day), some = (least: Stay): { least: Stay; times: Time[]; before: number; told: number } => { const times = w.times(way, least).filter(o => o.day !== day && o.day !== mine); const before = times.filter(o => o.day < day); return { least, times, before: before.length, told: before.filter(o => !tooSoon(o.day, day, span)).length }; }; if (chosen) return some(own);
+    const all = STAYS.filter(o => o <= own).reverse().map(some); return all.find(o => o.told) ?? all.find(o => o.before) ?? some(own);
   }
   /** A signal's days are the Compass's own. */
   #signed(k: Key, last: number): Start { const signs = this.page.compass.signs(k.mark!), at = momentOn(signs, Math.min(k.day, last), k.to!); return { at, own: null, way: null, least: STAYS[0], times: at ? signs.filter(m => m.to === at.to && m !== at).map(({ day }) => ({ day, stay: 0 })) : [] }; }
   #editsOf({ id, at, mark }: Key, way: Way | null, make = false): Edits | null { const name = [id, at, mark, way?.kind, way?.side, way?.days].join('|'), had = this.#edits.get(name) ?? null; if (had || !make) return had; const e: Edits = { out: new Set(), add: new Set() }; this.#edits.set(name, e); return e; }
   #made(k: Key): Shown | null {
-    const q = this.#asks(k), { days, settings } = this.page, { from, n, c } = days; if (!q || !n) return null;
-    const { months, calm } = settings.state.followed, last = n - 1, start = k.mark ? this.#signed(k, last) : this.#started(k, q, last), { at, way, times } = start; if (!at) return { ...q, ...start, rule: [], picked: [], paths: [], names: [], price: NaN, days: 0, sofar: false, live: false };
+    const asked = this.#asks(k), { days, settings } = this.page, { from, n, c } = days; if (!asked || !n) return null; const last = n - 1, q = !k.mark && k.day <= last && this.#moved(k, asked) || asked;
+    const { months, calm, starts } = settings.state.followed, start = k.mark ? this.#signed(k, last) : this.#started(k, q, last), { at, way, times } = start; if (!at) return { ...q, ...start, rule: [], picked: [], paths: [], periods: [], leads: new Set(), clear: [], counted: [], names: [], price: NaN, days: 0, sofar: false, live: false };
     // They run so many months past today, or past their own day where that is longer ago; or only as far as this time has come.
     const age = last - at.day, latest = !times.some(m => m.day > at.day), sofar = !months && latest && age >= SOFAR, span = Math.round((months || USUAL) * MONTH), live = age <= span && !sofar, ahead = sofar ? age : live ? age + span : span, over = way?.kind === 'back' ? undefined : (day: number, by: number): number => overOn(q.read, q.line, { day, to: at.to }, by + 1);
     const paths = (list: readonly number[]): Path[] => pathsOf({ close: c, days: ahead, scaled: calm, ...(over ? { over } : {}) }, list, at.day), e = this.#editsOf(k, way), mine = times.map(m => m.day), rule = paths(mine), picked = e && e.out.size + e.add.size ? paths([...mine.filter(d => !e.out.has(d)), ...e.add].sort((a, b) => a - b)) : rule;
-    const day = (m: { readonly day: number }): number => from + m.day * DAY, year = (m: { readonly day: number }): number => new Date(day(m)).getUTCFullYear(), others = (m: Path): readonly { readonly day: number }[] => [at, ...picked.filter(o => o !== m)], month = (m: { readonly day: number }): string => monthWords(day(m));
+    const periods = (list: readonly Path[]): number[][] => periodsOf(c, list.map(m => m.day), ahead, d => !!e?.add.has(d)), leadsOf = (all: readonly (readonly number[])[]): Set<number> => new Set(starts === 'all' ? all.flat() : all.map(g => starts === 'last' ? g.at(-1)! : g[0]!)), groups = periods(picked), leads = leadsOf(groups), ruled = picked === rule ? leads : leadsOf(periods(rule));
+    const stand = picked.filter(m => leads.has(m.day)), first = stand.slice(-MOST_PATHS)[0]?.day ?? 0, since = starts === 'last' ? groups.find(g => g.includes(first))?.[0] ?? first : first, lines = picked.filter(m => m.day >= since);
+    const day = (m: { readonly day: number }): number => from + m.day * DAY, year = (m: { readonly day: number }): number => new Date(day(m)).getUTCFullYear(), others = (m: Path): readonly { readonly day: number }[] => [at, ...(leads.has(m.day) ? stand : picked).filter(o => o !== m)], month = (m: { readonly day: number }): string => monthWords(day(m));
     const names = picked.map(m => !others(m).some(o => year(o) === year(m)) ? String(year(m)) : others(m).some(o => month(o) === month(m)) ? dayWords(day(m)) : month(m));
-    return { ...q, ...start, rule, picked, paths: picked.slice(-MOST_PATHS), names, price: c[at.day]!, days: ahead, sofar, live };
+    return { ...q, ...start, rule, picked, paths: lines, periods: groups, leads, clear: lines.filter(m => leads.has(m.day)), counted: rule.filter(m => ruled.has(m.day)), names, price: c[at.day]!, days: ahead, sofar, live };
   }
 
   // ---- showing it and letting it go ------------------------------------------------------------------------------------------------
@@ -167,7 +190,7 @@ export class FollowedView {
   show(q: Key): void { this.drop(); this.#shown = true; if (!this.press(q)) this.#shown = false; }
   /** For its way along the lines: the days they run from and to, whether that is past today, and where the newest of them stood on one. */
   get shown(): { readonly to: number; readonly live: boolean; at(day: number): number } | null {
-    const s = this.#now, grew = s?.paths.at(-1)?.grew; if (!s?.at || !grew) return null; const from = s.at.day; return { to: from + grew.length - 1, live: s.live, at: day => s.price * grew[clamp(Math.round(day - from), 0, grew.length - 1)]! };
+    const s = this.#now, grew = s?.clear.at(-1)?.grew; if (!s?.at || !grew) return null; const from = s.at.day; return { to: from + grew.length - 1, live: s.live, at: day => s.price * grew[clamp(Math.round(day - from), 0, grew.length - 1)]! };
   }
   turn(next: Partial<MacroPage['settings']['state']['followed']>): void { const { settings } = this.page, from = this.#standing(); settings.lend({ followed: { ...settings.state.followed, ...next } }); this.#look(from, true); }
   /** `ms`: how long the chart takes to go back; 0 where something else moves it next. */
@@ -192,14 +215,16 @@ export class FollowedView {
     // Under the folded history the chart goes back unseen.
     if (page.folded) { const back = this.#toGo; this.drop(); if (back) queueMicrotask(() => this.#home(back, 0)); return; }
     // While a hand pulls a line they stay as they were, or the prices would move under it; once it lets go, lines that start where it was crossed start where it is crossed at its new place, and the chart goes there.
-    if (page.pulling && this.#now) return; const had = this.#now, side = had?.own?.kind === 'cross' && k.day < page.days.n ? had.own.side : null, q = side ? this.#asks(k) : null;
+    if (page.pulling && this.#now) return; const had = this.#now, side = had?.own?.kind === 'cross' && !had.near && k.day < page.days.n ? had.own.side : null, q = side ? this.#asks(k) : null;
     if (side && q && q.data !== had!.data) { let near = -1; for (const { day } of this.#waysOf(k, q).times({ kind: 'cross', side, days: 0 }, STAYS[0])) if (near < 0 || Math.abs(day - this.#asked) < Math.abs(near - this.#asked)) near = day; if (near >= 0 && near !== k.day) this.#key = k = { ...k, day: near }; }
     const was = had?.at, now = page.settings.state.measure ? null : this.#made(k);
     if (!now) { const back = this.#toGo; this.drop(); if (back) queueMicrotask(() => this.#home(back)); return; }
-    this.#now = now; for (const d of this.#marks) if (!now.picked.some(q => q.day === d)) this.#marks.delete(d); if (now.paths.length) this.#ends = now.names; if (this.#tapped && this.#pin !== now.at?.day && !this.#others(now).some(m => m.day === this.#pin)) this.quiet(); page.chart.held = now.at && k.at !== null ? { id: k.id, at: k.at, day: k.mark ? -1 : now.at.day, color: now.color, others: k.mark ? [] : this.#others(now).map(({ day }) => ({ day, on: now.picked.some(q => q.day === day) })), lit: -1 } : null; this.#yield(); if (!was || !now.at || was.day === now.at.day) return;
+    this.#now = now; for (const d of this.#marks) if (!now.picked.some(q => q.day === d)) this.#marks.delete(d); if (now.paths.length) this.#ends = this.#named(now); if (this.#tapped && this.#pin !== now.at?.day && !this.#others(now).some(m => m.day === this.#pin)) this.quiet(); page.chart.held = now.at && k.at !== null ? { id: k.id, at: now.near?.at ?? k.at, ...(now.near ? { own: k.at } : {}), day: k.mark ? -1 : now.at.day, color: now.color, others: k.mark ? [] : this.#others(now).map(({ day }) => ({ day, on: now.leads.has(day) })), lit: -1 } : null; this.#yield(); if (!was || !now.at || was.day === now.at.day) return;
     if (page.replaying) this.#begun = 0; else { this.#begin(); queueMicrotask(() => { if (this.#now === now) this.#look(this.#standing()); }); }
   }
 
+  /** The names at the lines' ends: of those that stand for a period. */
+  #named({ picked, names, leads }: Shown): string[] { return names.filter((_, i) => leads.has(picked[i]!.day)); }
   /** The other days of the kind, those to come after this one too and those left out by hand (`off`), and the ones put in. */
   #others(s: Shown): { readonly day: number; readonly off: boolean }[] { const e = this.#key && this.#editsOf(this.#key, s.way), list = s.times.map(({ day }) => ({ day, off: !!e?.out.has(day) })); return e?.add.size ? [...list, ...[...e.add].map(day => ({ day, off: false }))].sort((a, b) => a.day - b.day) : list; }
 
@@ -228,21 +253,21 @@ export class FollowedView {
   // ---- in the legend ---------------------------------------------------------------------------------------------------------------
 
   /** What happened on the day of one of them. */
-  #crossed({ name, level, mark }: Asks, { day, to }: Moment, gap = ' '): string {
-    const when = dayWords(this.page.days.from + day * DAY).replaceAll(' ', gap), low = to === 'below'; if (mark !== null) return t('{name}: {signal} on {day}', { name, signal: mark, day: when });
+  #crossed({ name, near, level: own, mark }: Asks, { day, to }: Moment, gap = ' '): string {
+    const level = near?.said ?? own, when = dayWords(this.page.days.from + day * DAY).replaceAll(' ', gap), low = to === 'below'; if (mark !== null) return t('{name}: {signal} on {day}', { name, signal: mark, day: when });
     return level === null ? low ? t('{name}: price went below it on {day}', { name, day: when }) : t('{name}: price went above it on {day}', { name, day: when }) : low ? t('{name}: went below {level} on {day}', { name, level, day: when }) : t('{name}: went above {level} on {day}', { name, level, day: when });
   }
   /** A day of a kind in a sentence: that it crossed then, or how long it had been on the side it was on or came back from. */
   #said1(s: Asks, way: Way, day: number, stay: number, gap = ' '): string {
-    if (way.kind === 'cross') return this.#crossed(s, { day, to: way.side }, gap); const { name, level } = s, n = way.kind === 'days' ? way.days : stay, w = { name, day: this.#date(day).replaceAll(' ', gap), level: level ?? '' }, low = way.side === 'below';
+    if (way.kind === 'cross') return this.#crossed(s, { day, to: way.side }, gap); const { name } = s, level = s.near?.said ?? s.level, n = way.kind === 'days' ? way.days : stay, w = { name, day: this.#date(day).replaceAll(' ', gap), level: level ?? '' }, low = way.side === 'below';
     return level === null ? low ? tn(n, '{name}: {day}, after {n} day below it', '{name}: {day}, after {n} days below it', w) : tn(n, '{name}: {day}, after {n} day above it', '{name}: {day}, after {n} days above it', w) : low ? tn(n, '{name}: {day}, after {n} day below {level}', '{name}: {day}, after {n} days below {level}', w) : tn(n, '{name}: {day}, after {n} day above {level}', '{name}: {day}, after {n} days above {level}', w);
   }
   /** The day the lines start on, as what it is itself, whatever it is held against; and another of the days, put in by hand (its date alone) or of the kind. */
   #startSays(s: Shown, gap = ' '): string { const { at, own } = s; return own ? this.#said1(s, own, at!.day, own.kind === 'back' ? this.#waysOf(this.#key!, s).behind(own.side, at!.day) : 0, gap) : this.#crossed(s, at!, gap); }
   #otherSays(s: Shown, day: number): string { const q = s.times.find(o => o.day === day); return !q ? `${s.name}: ${this.#date(day).replaceAll(' ', '\u00a0')}` : s.way ? this.#said1(s, s.way, day, q.stay, '\u00a0') : this.#crossed(s, { day, to: s.at!.to }, '\u00a0'); }
   /** A kind of day in a few words, for the row's key, its menu and the card of a line. */
-  #wayOf({ level }: Asks, { kind, side, days: n }: Way): string {
-    const low = side === 'below', w = { level: level ?? '' };
+  #wayOf({ near, level: own }: Asks, { kind, side, days: n }: Way): string {
+    const level = near?.said ?? own, low = side === 'below', w = { level: level ?? '' };
     if (kind === 'days') return level === null ? low ? tn(n, '{n} day after falling below it', '{n} days after falling below it') : tn(n, '{n} day after rising above it', '{n} days after rising above it') : low ? tn(n, '{n} day after falling below {level}', '{n} days after falling below {level}', w) : tn(n, '{n} day after rising above {level}', '{n} days after rising above {level}', w);
     if (kind === 'back') return level === null ? low ? t('Reached it from below') : t('Reached it from above') : low ? t('Reached {level} from below', w) : t('Reached {level} from above', w);
     return level === null ? low ? t('Fell below it') : t('Rose above it') : low ? t('Fell below {level}', w) : t('Rose above {level}', w);
@@ -254,20 +279,25 @@ export class FollowedView {
    * made of it after that.
    */
   #sayings(s: Shown): string[] {
-    const { at, picked, rule } = s; if (!at) return [t('{name}: not crossed by then', { name: s.name })]; if (this.#picking) return [t('Press a day to add it, or a pin to leave it out')]; const what = this.#startSays(s);
-    if (!picked.length) return [what, ...rule.length ? [t('all left out by hand')] : this.#first(s)]; const { days: { from, c } } = this.page, on = this.#day, old = this.#old, out = [what], onDay = (day: number, said: string): string => t('Day {day}: {said}', { day, said });
-    const day = on > 0 && on <= old ? on : old, then = picked.flatMap(q => q.grew[day] === undefined ? [] : [q.grew[day]!]);
+    const { at, picked, rule, counted } = s; if (!at) return [t('{name}: not crossed by then', { name: s.name })]; if (this.#picking) return [t('Press a day to add it, or a pin to leave it out')]; const what = this.#startSays(s);
+    if (!picked.length) return [what, ...rule.length ? [t('all left out by hand')] : this.#first(s)]; const { days: { from, c } } = this.page, on = this.#day, old = this.#old, out = [what, ...this.#farther(s)], onDay = (day: number, said: string): string => t('Day {day}: {said}', { day, said });
+    const day = on > 0 && on <= old ? on : old, stand = picked.filter(q => s.leads.has(q.day)), then = stand.flatMap(q => q.grew[day] === undefined ? [] : [q.grew[day]!]);
     if (day > 0 && then.length) {
       const own = c[at.day + day]! / c[at.day]!, lo = Math.min(...then), hi = Math.max(...then), w = { own: inked(own), low: inked(lo), high: inked(hi) };
       out.push(onDay(day, then.length < 2 ? t('this time {own}, the earlier one {low}', w) : own < lo ? t('this time {own}, below all earlier ones ({low} to {high})', w) : own > hi ? t('this time {own}, above all earlier ones ({low} to {high})', w) : t('this time {own}, earlier ones {low} to {high}', w)));
     }
-    const all = rule.length ? rule : picked, h = on > 0 ? on : s.days, { up, down, of } = countOn(all, h), yearOf = (q: Path): number => new Date(from + q.day * DAY).getUTCFullYear();
+    const all = rule.length ? counted : stand, h = on > 0 ? on : s.days, { up, down, of } = countOn(all, h), yearOf = (q: Path): number => new Date(from + q.day * DAY).getUTCFullYear();
     if (of) {
-      const any = anyOn(c, all[0]!.day, at.day, h), more = up >= down, w = { k: more ? up : down, of, year: yearOf(all[0]!), share: Math.round(100 * (more ? any.up : any.of - any.up) / Math.max(1, any.of)) }, said = leading(more ? t('*{k} of {of} higher* ({share} in 100 from any day since {year})', w) : t('*{k} of {of} lower* ({share} in 100 from any day since {year})', w), more); out.push(h === day && out.length > 1 ? said : onDay(h, said));
-      const years = new Set(all.map(yearOf)).size; if (years < all.length) out.push(years === 1 ? t('all {k} are from one year', { k: all.length }) : t('the {k} are from {n} different years', { k: all.length, n: years }));
-      const e = this.#editsOf(this.#key!, s.way); if (picked !== rule && rule.length && e) { const mine = countOn(picked, h), less = rule.filter(q => e.out.has(q.day)).length, plus = picked.length - rule.length + less, change = [less && `−${less}`, plus && `+${plus}`].filter(q => !!q).join(', '); if (mine.of) out.push(leading(more ? t('your choice ({change}): *{k} of {of} higher*', { change, k: mine.up, of: mine.of }) : t('your choice ({change}): *{k} of {of} lower*', { change, k: mine.down, of: mine.of }), more)); }
+      const any = anyOn(c, all[0]!.day, at.day, h), more = up >= down, w = { k: more ? up : down, of, year: yearOf(all[0]!), share: Math.round(100 * (more ? any.up : any.of - any.up) / Math.max(1, any.of)) }, again = rule.length - counted.length, said = leading(again && of > 1 ? more ? t('*{k} of {of} periods higher* ({share} in 100 from any day since {year})', w) : t('*{k} of {of} periods lower* ({share} in 100 from any day since {year})', w) : more ? t('*{k} of {of} higher* ({share} in 100 from any day since {year})', w) : t('*{k} of {of} lower* ({share} in 100 from any day since {year})', w), more); out.push(h === day && out.length > 1 ? said : onDay(h, said));
+      const years = new Set(all.map(yearOf)).size, q = { k: rule.length, n: all.length }, last = this.page.settings.state.followed.starts === 'last'; if (again) out.push(q.n === 1 ? last ? t('{k} starts in one period (last clear, others faint)', q) : t('{k} starts in one period (first clear, others faint)', q) : last ? t('{k} starts in {n} periods (last of each clear, others faint)', q) : t('{k} starts in {n} periods (first of each clear, others faint)', q)); else if (years < all.length) out.push(years === 1 ? t('all {k} are from one year', { k: all.length }) : t('the {k} are from {n} different years', { k: all.length, n: years }));
+      const e = this.#editsOf(this.#key!, s.way); if (picked !== rule && rule.length && e) { const mine = countOn(stand, h), less = rule.filter(q => e.out.has(q.day)).length, plus = picked.length - rule.length + less, change = [less && `−${less}`, plus && `+${plus}`].filter(q => !!q).join(', '); if (mine.of) out.push(leading(more ? t('your choice ({change}): *{k} of {of} higher*', { change, k: mine.up, of: mine.of }) : t('your choice ({change}): *{k} of {of} lower*', { change, k: mine.down, of: mine.of }), more)); }
     }
     if (this.page.settings.state.followed.calm) out.push(t('scaled to today’s swings')); return out;
+  }
+  /** Where the day stands further out than any earlier period did: that, and what it is held against instead. */
+  #farther({ near, level }: Shown): string[] {
+    if (!near) return []; const low = near.side === 'below'; if (level === null) return [low ? t('Never this low against the line before this fall, so the nearest earlier lows are shown') : t('Never this high against the line before this rise, so the nearest earlier highs are shown')];
+    return [low ? t('Never this low before this fall, so the nearest earlier lows are shown') : t('Never this high before this rise, so the nearest earlier highs are shown')];
   }
   /** Where there was no earlier time: that the reading had never been so low, or so high, and how far it had gone until then. */
   #first({ at, mark, read, say }: Shown): string[] {
@@ -281,7 +311,7 @@ export class FollowedView {
     const s = this.#now, row = this.page.followedLine, slim = compactBar(), months = this.page.settings.state.followed.months, words = s ? this.#sayings(s) : [], kind = s?.way ? this.#picking ? t('Done') : `${this.#wayOf(s, s.way)} · ${s.picked.length}` : '', key = s ? `${slim}|${months}|${s.sofar}|${s.live}|${s.color}|${kind}|${this.#marks.size}|${words.join('|')}` : ''; if (key === this.#said) return; this.#said = key;
     setHidden(row, !s); if (!s) return; if (this.#built !== slim) this.#build(row, slim); setHidden(this.#kind, !kind); this.#kind.textContent = kind; this.#kind.ariaPressed = String(this.#picking); this.#kind.dataset.tip = this.#picking ? t('Back to the lines') : t('Choose which earlier times to compare and where the lines start'); setHidden(this.#off, this.#picking); setHidden(this.#far, !s.paths.length || this.#picking); this.#far.textContent = this.#farSays(s.sofar ? 0 : months || USUAL, s.days, s.live); setHidden(this.#out, !this.#marks.size || this.#picking); this.#out.textContent = `${tn(this.#marks.size, '{n} highlighted', '{n} highlighted')} ×`; this.#mark.style.setProperty('--key', s.color);
     // The sentence of today's day is a key to those days alone, and back: a finger finds no menu behind the word it is about.
-    const alone = this.#alone && !this.#picking && this.#old > 0, at = document.activeElement, held = at instanceof HTMLElement && at.classList.contains('mc-fw-days') && this.#words.contains(at); this.#words.replaceChildren(...words.map((w, i) => alone && i === 1 ? el('button', { type: 'button', class: 'mc-fw-days mc-flat', ariaPressed: String(s.sofar), tip: s.sofar ? t('Back to the months ahead') : t('Show only these days across the whole chart'), onclick: () => this.#set({ months: s.sofar ? this.#long : 0 }) }, ...wordsOf(w)) : el('span', {}, ...wordsOf(w)))); if (held) this.#words.querySelector<HTMLElement>('.mc-fw-days')?.focus({ preventScroll: true });
+    const alone = this.#alone && !this.#picking && this.#old > 0, days = s.near ? 2 : 1, at = document.activeElement, held = at instanceof HTMLElement && at.classList.contains('mc-fw-days') && this.#words.contains(at); this.#words.replaceChildren(...words.map((w, i) => alone && i === days ? el('button', { type: 'button', class: 'mc-fw-days mc-flat', ariaPressed: String(s.sofar), tip: s.sofar ? t('Back to the months ahead') : t('Show only these days across the whole chart'), onclick: () => this.#set({ months: s.sofar ? this.#long : 0 }) }, ...wordsOf(w)) : el('span', {}, ...wordsOf(w)))); if (held) this.#words.querySelector<HTMLElement>('.mc-fw-days')?.focus({ preventScroll: true });
   }
   /** Whether this time is the last there was and has days enough behind it to be set beside the others alone; and the months to go back to from there. */
   get #alone(): boolean { const s = this.#now, last = this.page.days.n - 1; return !!s?.at && s.picked.length > 0 && !s.times.some(m => m.day > s.at!.day) && last - s.at.day >= SOFAR; }
@@ -308,12 +338,13 @@ export class FollowedView {
     const s = this.#now, k = this.#key; if (!s?.at || !s.way || !k) return; const w = this.#waysOf(k, s), day = s.at.day, last = this.page.days.n - 1, { way, own } = s, k0 = { ...k, day }, side = own ? own.kind === 'back' ? own.side : own.side : 'below', began = w.began(side, day);
     const kinds: Way[] = [...(own ? [own] : []), ...(['back', 'cross'] as const).flatMap(kind => (['below', 'above'] as const).map((o): Way => ({ kind, side: o, days: 0 }))), ...(began && began.day < day && own?.kind !== 'days' ? [{ kind: 'days' as const, side, days: day - began.day }] : [])].filter((o, i, all) => all.findIndex(q => sameWay(o, q)) === i);
     const rows = kinds.map(o => ({ o, ...this.#timesOf(w, o, day, sameWay(o, way) ? s.least : undefined) })).filter(o => o.before || sameWay(o.o, way)), before = way.kind === 'back' ? way.side : otherSide(way.side), stays = STAYS.map(q => ({ q, n: this.#timesOf(w, way, day, q).before })).filter(o => o.n || o.q === s.least);
-    const starts = [{ day, what: own?.kind === 'cross' ? this.#wayOf(s, own) : day === last ? t('Today') : '' }, ...(began && began.day !== day ? [{ day: began.day, what: this.#wayOf(s, { kind: 'cross', side, days: 0 }) }] : []), ...(day !== last ? [{ day: last, what: t('Today') }] : [])].sort((a, b) => a.day - b.day), e = this.#editsOf(k, way), edited = !!e && e.out.size + e.add.size > 0;
+    const again = s.rule.length - periodsOf(this.page.days.c, s.rule.map(q => q.day), s.days).length, starts = [{ day, what: own?.kind === 'cross' ? this.#wayOf(s, own) : day === last ? t('Today') : '' }, ...(began && began.day !== day ? [{ day: began.day, what: this.#wayOf(s, { kind: 'cross', side, days: 0 }) }] : []), ...(day !== last ? [{ day: last, what: t('Today') }] : [])].sort((a, b) => a.day - b.day), e = this.#editsOf(k, way), edited = !!e && e.out.size + e.add.size > 0;
     openMenu(this.#kind, [{ id: 'kind', heading: true, label: t('Compare with earlier times') }, ...rows.map(({ o, before: n }, i) => ({ id: `kind:${i}`, label: `${this.#wayOf(s, o)} · ${n}`, checked: sameWay(o, way), ...(o.kind === 'back' ? { tip: t('After moving well away, the price or reading closed near the line or level again (within twice its usual daily move) or on the other side. Days when it then turned back count too.') } : {}) })),
       { id: 'stay', heading: true, label: before === 'below' ? t('After at least this long below') : t('After at least this long above') }, ...stays.map(({ q, n }) => ({ id: `stay:${q}`, label: `${tn(q, '{n} day in a row', '{n} days in a row')} · ${n}`, checked: q === s.least })),
+      ...(again > 0 ? [{ id: 'same', heading: true, label: t('Several starts in one period') }, ...([['first', t('Draw the first clearly'), t('Starts less than a year apart and at about the same price count as one period. Later starts in the period stay as faint lines.')], ['last', t('Draw the last clearly'), t('The one before the price finally moved away. On the day itself nobody could know it was the last.')], ['all', t('Draw them all alike'), t('Every start is drawn and counted separately, even when several show almost the same weeks.')]] as const).map(([id, label, tip]) => ({ id: `same:${id}`, label, tip, checked: id === this.page.settings.state.followed.starts }))] : []),
       ...(starts.length > 1 ? [{ id: 'start', heading: true, label: t('Where the lines start') }, ...starts.map(q => ({ id: `day:${q.day}`, label: [this.#date(q.day), q.what].filter(Boolean).join(' · '), checked: q.day === day }))] : []),
       { id: 'pick', action: true, label: t('Choose earlier days by hand') }, ...(edited ? [{ id: 'undo', action: true, label: t('Undo my changes') }] : [])], '', {
-      onPreview: () => {}, onSelect: id => { const [what, v = ''] = id.split(':'); if (what === 'kind') { const o = rows[Number(v)]!.o; this.#ask({ ...k0, way: o, least: undefined }); } else if (what === 'stay') this.#ask({ ...k0, way, least: Number(v) as Stay }); else if (what === 'day') this.#ask({ ...k0, day: Number(v), way: undefined, least: undefined }); else if (what === 'pick') this.#pick(true); else if (what === 'undo') { e!.out.clear(); e!.add.clear(); this.#ask(k); } } }, 'left', { title: t('What followed') });
+      onPreview: () => {}, onSelect: id => { const [what, v = ''] = id.split(':'); if (what === 'kind') { const o = rows[Number(v)]!.o; this.#ask({ ...k0, way: o, least: undefined }); } else if (what === 'stay') this.#ask({ ...k0, way, least: Number(v) as Stay }); else if (what === 'day') this.#ask({ ...k0, day: Number(v), way: undefined, least: undefined }); else if (what === 'same') this.#set({ starts: v as FollowedStarts }); else if (what === 'pick') this.#pick(true); else if (what === 'undo') { e!.out.clear(); e!.add.clear(); this.#ask(k); } } }, 'left', { title: t('What followed') });
   }
   /** Something else is asked of the same line: they are drawn anew, and the chart goes there. */
   #ask(k: Key): void { const from = this.#standing(); this.#marks.clear(); this.#key = k; this.#asked = k.day; this.#now = null; this.#way = this.#made(k)?.way ?? this.#way; this.#begin(); this.quiet(); this.page.refresh(); this.#look(from, true); }
@@ -362,9 +393,9 @@ export class FollowedView {
   /** How much of the lines is drawn, 0 to 1. */
   get #grown(): number { return this.#begun ? clamp((performance.now() - this.#begun) / GROWS_MS, 0, 1) : 1; }
   reach(t0: number, t1: number): { readonly lo: number; readonly hi: number; readonly free: number } | null {
-    const s = this.#now, { chart } = this.page, on = (time: number): number => (time - this.#start) / DAY - 0.5, all = s?.at ? reachOf(s.paths, on(t0), on(t1), MOST_UP) : null; if (!all) return null;
+    const s = this.#now, { chart } = this.page, on = (time: number): number => (time - this.#start) / DAY - 0.5, all = s?.at ? reachOf(s.clear, on(t0), on(t1), MOST_UP) : null; if (!all) return null;
     // Only what stands under the legend needs room for it: the lines go apart to the right of that.
-    const under = reachOf(s!.paths, on(t0), on(Math.min(t1, chart.view.tOf(chart.legendRight + 6, chart.plotW))), MOST_UP); return { lo: s!.price * all.lo, hi: s!.price * (under?.hi ?? 1), free: s!.price * all.hi };
+    const under = reachOf(s!.clear, on(t0), on(Math.min(t1, chart.view.tOf(chart.legendRight + 6, chart.plotW))), MOST_UP); return { lo: s!.price * all.lo, hi: s!.price * (under?.hi ?? 1), free: s!.price * all.hi };
   }
   /**
    * Where the pointer is: on another time's pin or dot, that one is told of; on a day after the start the times are read on that day, and near a line that
@@ -385,7 +416,7 @@ export class FollowedView {
       if (this.#day >= 0 && q.region === 'plot' && !chart.lineAt(q)) this.#lit = this.#near(s, q, this.#day);
     }
     // That day's figures stand left of the pointer and the card right of it; at the plot's left edge both go to the right, and where the card has no room there they change sides.
-    this.say(); const path = s.picked[this.#lit], room = endsWide(s.names), close = !!q && q.x < room; this.#side = close ? 1 : -1; if (!path) { this.#card?.hide(); return; } if (chart.held) chart.held.lit = path.day;
+    this.say(); const path = s.picked[this.#lit], room = endsWide(this.#named(s)), close = !!q && q.x < room; this.#side = close ? 1 : -1; if (!path) { this.#card?.hide(); return; } if (chart.held) chart.held.lit = path.day;
     const box = chart.over.getBoundingClientRect(), x = box.left + q!.x + (close ? room : 0), card = this.#card ??= new HoverCard(); card.show([...this.#cardSays(s, path), this.#liftSays(path.day, q!.touch)], x, box.top + q!.y); if (card.right < x) { if (close) card.hide(); else this.#side = 1; }
   }
   #heedPick(q: Pointer | null): void {
@@ -396,7 +427,8 @@ export class FollowedView {
   #onLevel(s: Shown, { x, y, region, touch }: Pointer): boolean { const { chart } = this.page; return !s.paths.length && !!chart.held && region === 'strip' && x < chart.plotW && Math.abs(y - chart.heldY) < (touch ? NEAR_TOUCH : NEAR); }
   #near(s: Shown, { x, y, touch }: Pick<Pointer, 'x' | 'y' | 'touch'>, on: number): number {
     const { chart } = this.page, v = chart.view, pw = chart.plotW, ph = chart.plotH, at = (k: number, g: number): { x: number; y: number } => ({ x: v.xOf(this.#start + (k + 0.5) * DAY, pw), y: v.yOf(s.price * g, ph) }); let best = -1, off = touch ? NEAR_TOUCH : NEAR; const wide = Math.max(1, Math.ceil(off * (v.t1 - v.t0) / DAY / pw));
-    const first = s.picked.length - s.paths.length; s.paths.forEach(({ grew }, i) => { for (let k = Math.max(1, on - wide); k <= Math.min(grew.length - 1, on + wide); k++) { const d = distToSegment({ x, y }, { a: at(k - 1, grew[k - 1]!), b: at(k, grew[k]!) }); if (d < off) { off = d; best = first + i; } } }); return best;
+    // One that is only a trace gives way to a line beside it.
+    const first = s.picked.length - s.paths.length; s.paths.forEach(({ day, grew }, i) => { const back = s.leads.has(day) || this.#marks.has(day) ? 0 : off / 3; for (let k = Math.max(1, on - wide); k <= Math.min(grew.length - 1, on + wide); k++) { const d = distToSegment({ x, y }, { a: at(k - 1, grew[k - 1]!), b: at(k, grew[k]!) }) + back; if (d < off) { off = d; best = first + i; } } }); return best;
   }
   /** One earlier time on the day pointed at. */
   #cardSays(s: Shown, path: Path): InfoLine[] {
@@ -414,25 +446,28 @@ export class FollowedView {
   /** How far an earlier time had gone by a day of its line (`whole`: its last), from its first and, on a day this time is still to come to, from the day it stands on now; its lowest and highest; and when it was back on the other side. */
   #went(s: Shown, path: Path, on: number, whole = false): InfoLine[] {
     const { days: { c }, settings: { state } } = this.page, age = s.live ? this.#old : 0, row = (label: string, g: number, bold = false): InfoLine => ({ label, text: grewText(g), color: g >= 1 ? 'buy' : 'sell', bold }), went = (a: number, b: number): number => c[path.day + b]! / c[path.day + a]!;
-    const { calm } = state.followed, both = age > 0 && on > age && !calm && !whole, low = s.at!.to === 'below', back = s.level === null ? low ? t('Back above this line') : t('Back below this line') : low ? t('Back above {level}', { level: s.level }) : t('Back below {level}', { level: s.level }), ends = [path.low && row(t('Lowest close, day {n}', { n: path.low }), path.grew[path.low]!), path.high && row(t('Highest close, day {n}', { n: path.high }), path.grew[path.high]!), path.over > 0 && { label: back, text: t('day {n}', { n: path.over }) }].filter(q => !!q) as InfoLine[];
-    return [row(whole ? tn(on, 'After {n} day', 'After {n} days') : t('From its first day'), path.grew[on]!, both || whole), ...(both ? [row(t('From day {n} (today)', { n: age }), went(age, on), true)] : []), ...(calm ? [{ label: t('as it was'), text: grewText(went(0, on)), color: 'muted' as const }] : []), ...ends.map((q, i) => i ? q : { ...q, rule: true })];
+    const { calm } = state.followed, both = age > 0 && on > age && !calm && !whole, low = s.at!.to === 'below', level = s.near?.said ?? s.level, back = level === null ? low ? t('Back above this line') : t('Back below this line') : low ? t('Back above {level}', { level }) : t('Back below {level}', { level }), ends = [path.low && row(t('Lowest close, day {n}', { n: path.low }), path.grew[path.low]!), path.high && row(t('Highest close, day {n}', { n: path.high }), path.grew[path.high]!), path.over > 0 && { label: back, text: t('day {n}', { n: path.over }) }].filter(q => !!q) as InfoLine[];
+    // One of several of its period: which, from when to when they lie, and how far apart they had come by that day.
+    const kin = s.periods.find(q => q.includes(path.day))!, months = [kin[0]!, kin.at(-1)!].map(d => monthWords(this.page.days.from + d * DAY)), stood = s.picked.filter(q => kin.includes(q.day) && q.grew.length > on).map(q => q.grew[on]!);
+    const place: InfoLine[] = kin.length < 2 ? [] : [{ text: t('Start {k} of {n} in the period {span}', { k: kin.indexOf(path.day) + 1, n: kin.length, span: [...new Set(months)].join(' – ') }), color: 'muted', wrap: true }], [least, most] = [Math.min(...stood), Math.max(...stood)].map(grewText), apart: InfoLine[] = least === most ? [] : [{ label: t('The {n} starts', { n: stood.length }), text: t('{from} to {to}', { from: least!, to: most! }), color: 'muted' }];
+    return [...place, row(whole ? tn(on, 'After {n} day', 'After {n} days') : t('From its first day'), path.grew[on]!, both || whole), ...apart, ...(both ? [row(t('From day {n} (today)', { n: age }), went(age, on), true)] : []), ...(calm ? [{ label: t('as it was'), text: grewText(went(0, on)), color: 'muted' as const }] : []), ...ends.map((q, i) => i ? q : { ...q, rule: true })];
   }
   behind(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
-    const s = this.#now, grown = this.#grown, old = this.#old; if (!s?.at || !s.paths.length || this.#picking) return; if (s.at.day < this.page.days.n - 1) paintLevel(ctx, this.#lay(r)); const older = s.picked.slice(0, -s.paths.length).filter(q => this.#marks.has(q.day)); paintPaths(ctx, this.#lay(r), [...older, ...s.paths], s.color, grown < 1 ? s.days * (1 - (1 - grown) ** 2.2) : Infinity, old < s.days ? old : 0, this.#marks.size ? this.#marks : null); if (grown < 1) this.page.chart.invalidate();
+    const s = this.#now, grown = this.#grown, old = this.#old; if (!s?.at || !s.paths.length || this.#picking) return; if (s.at.day < this.page.days.n - 1) paintLevel(ctx, this.#lay(r)); const older = s.picked.slice(0, -s.paths.length).filter(q => this.#marks.has(q.day)); paintPaths(ctx, this.#lay(r), [...older, ...s.paths], s.color, grown < 1 ? s.days * (1 - (1 - grown) ** 2.2) : Infinity, old < s.days ? old : 0, this.#marks.size ? this.#marks : null, s.leads); if (grown < 1) this.page.chart.invalidate();
   }
   over(ctx: CanvasRenderingContext2D, r: GuestRoom): void {
     const s = this.#now, { chart, days } = this.page, stands = (q: Shown, day: number): number => q.level === null ? q.line(day) : days.c[day]!; this.#spots = this.#tags = []; if (this.#hint?.at) { const q = this.#hint; paintHint(ctx, r, { day: q.at!.day, price: q.price }, s ? [] : q.picked.map(({ day }) => ({ day, price: stands(q, day) })), q.color); }
     if (!s?.at) return; const { at: own0, picked, names } = s, first = picked.length - s.paths.length, lit = picked[this.#lit], marks = this.#marks, out = (q: Path): 1 | 0 | -1 => !marks.size ? 0 : marks.has(q.day) ? 1 : -1, up = chart.bodyInk(true), down = chart.bodyInk(false);
     // The line that is lit, where its days were: on the price itself.
     if (lit) { const a = lit.day, base = days.c[a]!; paintLitPath(ctx, { r, from: days.from + a * DAY, price: base }, this.page.settings.state.followed.calm ? { ...lit, grew: days.c.slice(a, a + lit.grew.length).map(v => v / base) } : lit, s.color); }
-    const pins = this.#others(s).map(({ day, off }): Pin => { const k = picked.findIndex(q => q.day === day); return { day, price: stands(s, day), name: k >= first || (k >= 0 && out(picked[k]!) === 1) ? names[k]! : null, off, back: marks.size > 0 && !marks.has(day) }; }), spots = paintPins(ctx, r, pins, own0.to === 'below', s.color, this.#pin >= 0 ? this.#pin : lit?.day ?? -1);
+    const pins = this.#others(s).map(({ day, off }): Pin => { const k = picked.findIndex(q => q.day === day); return { day, price: stands(s, day), name: k >= 0 && ((k >= first && s.leads.has(day)) || out(picked[k]!) === 1 || k === this.#lit) ? names[k]! : null, off, back: marks.size > 0 && !marks.has(day) }; }), spots = paintPins(ctx, r, pins, own0.to === 'below', s.color, this.#pin >= 0 ? this.#pin : lit?.day ?? -1);
     // This time's ring tells what it is too, where it does not lie on a line, which has a card of its own.
     const ring = { x: r.view.xOf(days.from + (own0.day + 0.5) * DAY, r.w), y: r.view.yOf(s.price, r.h) }; this.#spots = s.level === null && s.own?.kind === 'cross' ? spots : [...spots, { day: own0.day, ...ring, foot: ring.y, box: null }];
     const l = this.#lay(r), day = this.#day, old = this.#old, tall = this.#tall, under = (x: number): number => x < chart.legendRight ? chart.legendBottom : 0, start = (): void => { paintStart(ctx, l, s.color); paintStartName(ctx, l, this.#began(s), own0.to === 'below', under); };
     if (this.#picking) { start(); if (this.#aimed >= 0) paintHint(ctx, r, { day: this.#aimed, price: days.c[this.#aimed]! }, [], s.color); return; }
-    if (this.#pin >= 0) this.#tell(s, r.w); if (!s.paths.length) { start(); return; } if (lit) paintLitPath(ctx, l, lit, s.color); const dotted = marks.size ? picked.filter(q => marks.has(q.day)) : s.paths; if (day > 0) paintDots(ctx, l, dotted, day, s.color); else if (old > 0) paintToday(ctx, l, dotted, old, days.c[own0.day + old]! / s.price, s.color, r.p.text); start(); if (xOf(l, 0) > r.w) return;
+    if (this.#pin >= 0) this.#tell(s, r.w); if (!s.paths.length) { start(); return; } if (lit) paintLitPath(ctx, l, lit, s.color); const dotted = marks.size ? picked.filter(q => marks.has(q.day)) : s.clear; if (day > 0) paintDots(ctx, l, dotted, day, s.color); else if (old > 0) paintToday(ctx, l, dotted, old, days.c[own0.day + old]! / s.price, s.color, r.p.text); start(); if (xOf(l, 0) > r.w) return;
     // Those with a line, and of the older ones the one that is lit and any brought out.
-    const shown = picked.map((_, i) => i).filter(i => i >= first || i === this.#lit || marks.has(picked[i]!.day)), line = (i: number, on: number): Figure => ({ name: names[i]!, day: on, grew: picked[i]!.grew[on]!, of: picked[i]!.day, out: out(picked[i]!), lit: i === this.#lit, faint: i < first ? 1 : strength(i - first, s.paths.length) }), own = (on: number): Figure => ({ name: t('this time'), day: on, grew: days.c[own0.day + on]! / s.price });
+    const shown = picked.map((_, i) => i).filter(i => (i >= first && s.leads.has(picked[i]!.day)) || i === this.#lit || marks.has(picked[i]!.day)), rank = (q: Path): number => s.clear.indexOf(q), line = (i: number, on: number): Figure => ({ name: names[i]!, day: on, grew: picked[i]!.grew[on]!, of: picked[i]!.day, out: out(picked[i]!), lit: i === this.#lit, faint: rank(picked[i]!) < 0 ? 1 : strength(rank(picked[i]!), s.clear.length) }), own = (on: number): Figure => ({ name: t('this time'), day: on, grew: days.c[own0.day + on]! / s.price });
     // At the ends stands what each had come to there, or at the plot's edge where they run on past it, but not under a day's own figures or the card; this time among them once it has come as far, and until then in the row alone.
     const sights = Math.min(s.days, Math.floor((r.view.tOf(r.w, r.w) - this.#start) / DAY - 0.5)), room = this.#wide, hand: Omit<Hand, 'top'> = { color: s.color, up, down, tall, shown: clamp((this.#grown - 0.75) / 0.25, 0, 1) }, at = xOf(l, day), ends = Math.min(xOf(l, sights), r.w - room), beside = day > 0 && (this.#side > 0 && at + room > ends || !!lit && at + CARD > ends);
     if (sights > 0 && !beside) this.#tags = paintEnds(ctx, l, [...shown.map(i => line(i, Math.min(picked[i]!.grew.length - 1, sights))), ...(old >= s.days ? [own(sights)] : [])], { ...hand, shown: hand.shown * (day > 0 || lit ? 0.45 : 1), top: under(ends) });
@@ -440,7 +475,7 @@ export class FollowedView {
     if (day > 0) paintDay(ctx, l, [...shown.flatMap(i => i === this.#lit || out(picked[i]!) < 0 || picked[i]!.grew[day] === undefined ? [] : [line(i, day)]), ...(day <= old ? [own(day)] : [])], this.#side, { ...hand, tall: false, shown: 1, top: under(this.#side < 0 ? at - room : at) });
   }
   /** What began on the day the lines start on, beside the ring: which level it was and when, or where there is little room the day alone. */
-  #began({ at, own, level, mark }: Shown): string[] { const day = this.#date(at!.day), what = mark ?? (level === null || own?.kind !== 'cross' ? null : at!.to === 'below' ? t('Below {level}', { level }) : t('Above {level}', { level })); return what === null ? [day] : [`${what} · ${day}`, day]; }
+  #began({ at, own, near, level: at0, mark }: Shown): string[] { const level = near ? null : at0, day = this.#date(at!.day), what = mark ?? (level === null || own?.kind !== 'cross' ? null : at!.to === 'below' ? t('Below {level}', { level }) : t('Above {level}', { level })); return what === null ? [day] : [`${what} · ${day}`, day]; }
   /** How many days of this time there are among theirs. */
   get #old(): number { const s = this.#now; return s?.at ? Math.min(s.days, this.page.days.n - 1 - s.at.day) : 0; }
   /** The day of the pin meant there, by its head, its name or its stem, whose foot is left to what lies under it; or of the dot in the strip; -1: none. This time's own ring there leaves room for a press on the days beside it. */

@@ -49,7 +49,7 @@ export class Fan {
     const n = Math.max(1, Math.min(MOST_DAYS, Math.round(days))), g = Math.max(-REACH, Math.min(REACH, Math.log(price / this.start))) / n; let k = 0; while (k < GROWTHS.length - 2 && g > GROWTHS[k + 1]!) k++;
     const w = Math.max(0, Math.min(1, (g - GROWTHS[k]!) / (GROWTHS[k + 1]! - GROWTHS[k]!))), x = around(k), four = w === 0 || w === 1 ? [k + w] : [k - 1, k, k + 1, k + 2], rays = four.map(q => q < 0 || q >= GROWTHS.length ? null : this.#ray(q)), { start } = this;
     const of = (pick: (r: Ray) => Float32Array | undefined): ((day: number) => number) => { const [a, u, v, b] = rays.map(r => r ? pick(r) : undefined); return rays.length === 1 ? day => a?.[day - 1] ?? NaN : day => u && v ? between(x, a?.[day - 1] ?? NaN, u[day - 1]!, v[day - 1]!, b?.[day - 1] ?? NaN, w) : NaN; };
-    const read = of(r => r.read), votes = [0, 1, 2, 3].map(f => of(r => r.votes[f])), places = new Map<string, (day: number) => number>(); return { days: n, price, hold: 0, closeOn: day => start * Math.exp(g * day), read, vote: (f, day) => votes[f]!(day), place: (id, day) => { let p = places.get(id); if (!p) places.set(id, p = of(r => r.places.get(id))); return p(day); } };
+    const read = of(r => r.read), votes = this.signals.jury.families.map((_, f) => of(r => r.votes[f])), places = new Map<string, (day: number) => number>(); return { days: n, price, hold: 0, closeOn: day => start * Math.exp(g * day), read, vote: (f, day) => votes[f]!(day), place: (id, day) => { let p = places.get(id); if (!p) places.set(id, p = of(r => r.places.get(id))); return p(day); } };
   }
   /** The way that stands still and goes to a price in its last `over` days; the even one where it has no more days than that. */
   late(days: number, price: number, over: number): Way {

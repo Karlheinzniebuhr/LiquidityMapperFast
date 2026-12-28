@@ -2,7 +2,8 @@ import { DAY, startOf, withNewer, type Days } from './candles.ts';
 import { INDICATORS, WOKE_SERIES } from './catalog.ts';
 import { joined, readBitview, readChain, readCost, readLeft, readPrices, type ChainSeries, type CostMap, type LeftTable, type PriceFile } from './data.ts';
 import { isoDay } from './dates.ts';
-import type { MacroCoin } from './state.ts';
+import { divided, pairFile } from './pair.ts';
+import { partsOf, type Coin, type MacroCoin } from './state.ts';
 
 /**
  * How the Macro view gets its histories: files of the page's own (public/macro/), which the site's daily run brings to the last finished day
@@ -30,7 +31,11 @@ function once<K, T>(make: (key: K) => Promise<T | null>): (key: K) => Promise<T 
   };
 }
 
-export const loadPrices = once<MacroCoin, PriceFile>(async coin => readPrices(await (await get(`${FILES}prices/${coin}.json`)).json()));
+const loadCoin = once<Coin, PriceFile>(async coin => readPrices(await (await get(`${FILES}prices/${coin}.json`)).json()));
+/** A coin's prices in dollars, or two coins' divided. */
+export async function loadPrices(coin: MacroCoin): Promise<PriceFile | null> {
+  const [one, by] = partsOf(coin); if (by === null) return loadCoin(one); const [a, b] = await Promise.all([loadCoin(one), loadCoin(by)]); return a && b && pairFile(a, b);
+}
 export const loadChain = once<string, ChainSeries>(async id => readChain(await (await get(`${FILES}chain/${id}.json`)).json()));
 export const loadCost = once<'cost', CostMap>(async () => readCost(await (await get(`${FILES}cost.bin`)).arrayBuffer()));
 export const loadLeft = once<'left', LeftTable>(async () => readLeft(await (await get(`${FILES}left.bin`)).arrayBuffer()));
@@ -38,8 +43,14 @@ export const loadLeft = once<'left', LeftTable>(async () => readLeft(await (awai
 /** The newest days as last asked for: until they are in, the last day the view knows of is its file's. */
 let newest: Promise<Days> | null = null;
 /** The days since a coin's file was made, from the exchange, with the one under way. The same days where it cannot be reached. */
-export const newerDays = (coin: MacroCoin, days: Days): Promise<Days> => newest = daysSince(coin, days);
-async function daysSince(coin: MacroCoin, days: Days): Promise<Days> {
+export const newerDays = (coin: MacroCoin, days: Days): Promise<Days> => { const [one, by] = partsOf(coin); return by === null ? newest = daysSince(one, days) : pairSince(one, by, days); };
+/** Of a pair both coins' own days grow, each held until the next asking, and are divided again. */
+const grown = new Map<Coin, Days>();
+async function pairSince(one: Coin, by: Coin, days: Days): Promise<Days> {
+  const [a, b] = await Promise.all([one, by].map(async coin => { const had = grown.get(coin) ?? (await loadCoin(coin))?.days; if (!had) return null; const now = await daysSince(coin, had); grown.set(coin, now); return now; }));
+  const now = a && b ? divided(a, b) : days; return now.n < days.n ? days : now;
+}
+async function daysSince(coin: Coin, days: Days): Promise<Days> {
   if (!days.n) return days;
   try {
     const since = days.from + (days.n - 1) * DAY, rows: number[][] = [];

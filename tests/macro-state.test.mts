@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MACRO_COINS, MACRO_DEFAULTS, MACRO_KEY, MOST_ON, MOST_PINS, MacroStore, isMacroCoin, readMacroSettings } from '../src/app/macro/state.ts';
+import { MACRO_COINS, MACRO_DEFAULTS, MACRO_KEY, MOST_ON, MOST_PINS, MacroStore, dividedBy, isMacroCoin, pairName, partsOf, readMacroSettings } from '../src/app/macro/state.ts';
 import { INDICATORS, NEUTRAL_IDS, indicator, leansOf } from '../src/app/macro/catalog.ts';
 import { lampOf } from '../src/app/macro/bar.ts';
 import { MACRO_KEYS } from '../src/app/macro/keys.ts';
@@ -33,8 +33,8 @@ test('how tall a strip was pulled is kept by its id, and only where it can be', 
   assert.deepEqual(readMacroSettings({ tall: { compass: 0.4, rsiw: 0.02, puell: 2, mvrv: 'x', 'NOT AN ID': 0.3 } }).tall, { compass: 0.4 }); assert.deepEqual(readMacroSettings({ tall: 'x' }).tall, {});
 });
 test('how far ahead what followed runs, and how large, is kept each by itself', () => {
-  const on = (followed: unknown): unknown => readMacroSettings({ followed }).followed; assert.deepEqual(MACRO_DEFAULTS.followed, { months: 12, calm: false });
-  assert.deepEqual(on({ months: 24, calm: true }), { months: 24, calm: true }); assert.deepEqual(on({ months: 7, calm: true, today: true }), { months: 12, calm: true }, 'what an earlier visit kept beside them goes'); assert.deepEqual(on({ months: 6, calm: 'yes' }), { months: 6, calm: false }); assert.deepEqual(on({ months: 0 }), { months: 0, calm: false }, 'only the days so far'); assert.deepEqual(on('x'), MACRO_DEFAULTS.followed);
+  const on = (followed: unknown): unknown => readMacroSettings({ followed }).followed; assert.deepEqual(MACRO_DEFAULTS.followed, { months: 12, calm: false, starts: 'first' });
+  assert.deepEqual(on({ months: 24, calm: true, starts: 'last' }), { months: 24, calm: true, starts: 'last' }); assert.deepEqual(on({ months: 7, calm: true, today: true }), { months: 12, calm: true, starts: 'first' }, 'what an earlier visit kept beside them goes'); assert.deepEqual(on({ months: 6, calm: 'yes', starts: 'middle' }), { months: 6, calm: false, starts: 'first' }); assert.deepEqual(on({ months: 0 }), { months: 0, calm: false, starts: 'first' }, 'only the days so far'); assert.deepEqual(on('x'), MACRO_DEFAULTS.followed);
 });
 test('a change is kept and told once, after all of it is made; a storage that refuses loses nothing on the page', () => {
   const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } } as unknown as Storage, s = new MacroStore(storage), heard: string[][] = []; const off = s.subscribe((_, changed) => heard.push([...changed]));
@@ -42,7 +42,9 @@ test('a change is kept and told once, after all of it is made; a storage that re
   const full = new MacroStore({ getItem: () => '{broken', setItem: () => { throw new Error('full'); } } as unknown as Storage); assert.deepEqual(full.state, MACRO_DEFAULTS); full.set({ stay: true }); assert.equal(full.state.stay, true); assert.deepEqual(new MacroStore(null).state, MACRO_DEFAULTS);
 });
 test('the first view names indicators that exist, and every coin of the bar is one with a history', () => {
-  for (const id of [...MACRO_DEFAULTS.on, ...MACRO_DEFAULTS.pins, ...NEUTRAL_IDS]) assert.ok(id === TOGETHER || indicator(id), id); assert.equal(new Set(MACRO_COINS).size, 10); assert.ok(isMacroCoin('ZEC') && !isMacroCoin('btc') && !isMacroCoin('HYPE'));
+  for (const id of [...MACRO_DEFAULTS.on, ...MACRO_DEFAULTS.pins, ...NEUTRAL_IDS]) assert.ok(id === TOGETHER || indicator(id), id); assert.equal(new Set(MACRO_COINS).size, 24); assert.ok(isMacroCoin('ZEC') && !isMacroCoin('btc') && !isMacroCoin('HYPE'));
+  assert.ok(isMacroCoin('ETH/BTC') && isMacroCoin('LTC/ETH')); for (const no of ['BTC/BTC', 'ETH/', '/BTC', 'ETH/USD', 'ETH/BTC/SOL', 'eth/btc']) assert.ok(!isMacroCoin(no), no);
+  assert.deepEqual([partsOf('ETH'), partsOf('ETH/BTC')], [['ETH', null], ['ETH', 'BTC']]); assert.deepEqual([dividedBy('SOL', 'ETH'), dividedBy('ETH', 'ETH'), dividedBy('SOL', null)], ['SOL/ETH', 'ETH', 'SOL']); assert.deepEqual([pairName('ETH'), pairName('ETH/BTC')], ['ETH/USD', 'ETH/BTC']);
 });
 test('a lamp lights at the end that says high or low of the price, in the middle where it says neither', () => {
   const at = (place: number, ready = true) => ({ place, early: false, ready }), mvrv = indicator('mvrvz')!, loss = indicator('lossshare')!, calm = INDICATORS.find(i => leansOf(i.id) === 0)!;

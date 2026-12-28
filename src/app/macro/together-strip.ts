@@ -13,7 +13,7 @@ import { dayWords, macroPrice, shareText } from './dates.ts';
 import { knownDay } from './math.ts';
 import { HIGH, LOW } from './meter.ts';
 import type { MacroPage } from './page.ts';
-import { ALL_SIGNALS, FAMILIES, TOGETHER, hundred, votersOf, votesSaid } from './together.ts';
+import { ALL_SIGNALS, TOGETHER, hundred, juryOf, votersOf, votesSaid, type Jury } from './together.ts';
 import { columnDays, fillRow, heatInks, heatLut, inkOf, mapHeight, mapRoom, mapRows, type HeatInks, type Lane, type MapRoom, type MapRow } from './together-map.ts';
 
 /**
@@ -27,7 +27,7 @@ import { columnDays, fillRow, heatInks, heatLut, inkOf, mapHeight, mapRoom, mapR
 const FONT = '11px ui-sans-serif, system-ui, sans-serif', BOLD = '600 11px ui-sans-serif, system-ui, sans-serif', SMALL = '10px ui-sans-serif, system-ui, sans-serif', SMALL_BOLD = '600 10px ui-sans-serif, system-ui, sans-serif';
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v)), DWELL_MS = 130, BAY = 96;
 const line = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
-const counts = FAMILIES.map(f => votersOf(f).length);
+const countsOf = (j: Jury): number[] => j.families.map(f => votersOf(f).length);
 /** The figures of the reading's scale and where they stand. */
 const scaleAt = (r: StripRoom, room: MapRoom, top: number, foot: number): { readonly v: number; readonly y: number }[] => (room.line.h >= 60 ? [1, 0.5, 0] : [1, 0]).map(v => ({ v, y: clamp(top + (1 - v) * (foot - top), r.top + 9, r.top + r.h - 7) }));
 
@@ -43,18 +43,19 @@ const floorOf = (r: StripRoom, room: MapRoom): number => { const first = room.ro
 
 export class AllStrip implements StripArt {
   readonly still: StripArt = { height: (h, narrow) => this.height(h, narrow), paint: (ctx, r) => this.paint(ctx, r), follow: (ctx, r) => this.#say(ctx, r, '', false) };
-  #rows: { of: number; rows: MapRow[] } | null = null; #picture: Pixels | null = null; #ahead: Pixels | null = null; #lut: { of: HeatInks; colours: Uint32Array } | null = null;
+  #rows: { of: string; rows: MapRow[] } | null = null; #picture: Pixels | null = null; #ahead: Pixels | null = null; #lut: { of: HeatInks; colours: Uint32Array } | null = null;
   /** What the pointer is on, a signal's id or that of the reading; since when it has been here; and what is shown for it. */
   #under = ''; #led = ''; #rested = 0; #wait = 0; #shown = ''; #tapped = ''; #last: { r: StripRoom; room: MapRoom } | null = null; #card: HoverCard | null = null;
   /** The marks in time on the reading's line. */
   readonly times: CycleMarks;
   constructor(private page: MacroPage) { this.times = new CycleMarks(page); }
 
-  height(chart: number, narrow: boolean): number { return mapHeight(chart, narrow); }
-  #rowsOn(days: Days): readonly MapRow[] { if (this.#rows?.of !== days.from) this.#rows = { of: days.from, rows: mapRows(days.from) }; return this.#rows.rows; }
+  get #jury(): Jury { return juryOf(this.page.coin); }
+  height(chart: number, narrow: boolean): number { return mapHeight(chart, narrow, this.#jury); }
+  #rowsOn(days: Days): readonly MapRow[] { const jury = this.#jury, of = `${jury.voters.length}|${days.from}`; if (this.#rows?.of !== of) this.#rows = { of, rows: mapRows(days.from, jury) }; return this.#rows.rows; }
   #colours(p: Palette): { inks: HeatInks; lut: Uint32Array } { const inks = heatInks(p); if (!this.#lut || this.#lut.of.low !== inks.low || this.#lut.of.high !== inks.high) this.#lut = { of: inks, colours: heatLut(inks) }; return { inks, lut: this.#lut.colours }; }
   #px = 1; #room(ctx: CanvasRenderingContext2D, r: StripRoom): MapRoom { this.#px = ctx.getTransform().a || 1; return this.#roomIn(r); }
-  #roomIn(r: StripRoom): MapRoom { const px = this.#px; return mapRoom(r.h, counts, y => Math.round((r.top + y) * px) / px - r.top); }
+  #roomIn(r: StripRoom): MapRoom { const px = this.#px; return mapRoom(r.h, countsOf(this.#jury), y => Math.round((r.top + y) * px) / px - r.top); }
   /** The reading's scale. */
   #scale(r: StripRoom, l: Lane): (v: number) => number { const top = r.top + l.y + 4, foot = r.top + l.y + l.h - 5; return v => foot - v * (foot - top); }
 
@@ -148,7 +149,7 @@ export class AllStrip implements StripArt {
   rowAt(id: string): number | null { const l = this.#last, lane = l?.room.rows[this.#rowsOn(l.r.days).findIndex(q => q.i.id === id)]; return l && lane ? l.r.top + lane.y + lane.h / 2 : null; }
   /** The heading, the day's place on the reading, each family's vote beside its rows and each row's number beside the scale; `lit`: what is pointed at. */
   #say(ctx: CanvasRenderingContext2D, r: StripRoom, lit: string, hand: boolean): void {
-    const { page } = this, there = hand ? page.ahead.supposed : null, on = there ? page.ahead.rows : null, far = on?.way.days ?? 0, real = page.allOn(), now = on ? { day: real?.day ?? 0, read: on.way.read(far), place: NaN, votes: page.ahead.all!.votes } : real, { p, top, days, plotW: pw } = r, room = this.#room(ctx, r), { inks } = this.#colours(p), rows = this.#rowsOn(days), many = room.rows.length > 0, bay = r.axisX - pw >= BAY, families = many && (bay || !room.named);
+    const { page } = this, there = hand ? page.ahead.supposed : null, on = there ? page.ahead.rows : null, far = on?.way.days ?? 0, real = page.allOn(), now = on ? { day: real?.day ?? 0, read: on.way.read(far), place: NaN, votes: page.ahead.all!.votes } : real, { p, top, days, plotW: pw } = r, room = this.#room(ctx, r), { inks } = this.#colours(p), rows = this.#rowsOn(days), many = room.rows.length > 0, bay = r.axisX - pw >= BAY, jury = this.#jury, families = many && jury.families.length > 1 && (bay || !room.named);
     ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.font = BOLD; const name = ALL_SIGNALS.name(), said = now ? hundred(now.read) : '–', a = ctx.measureText(name).width, b = ctx.measureText(said).width; ctx.font = FONT;
     const more = on ? r.narrow ? '' : on.way.hold ? t('if the price stays flat, then moves to {price} over the last {n} days before {day}', { price: macroPrice(there!.price), n: far - on.way.hold, day: dayWords(there!.at) }) : t('if the price moves evenly to {price} by {day}', { price: macroPrice(there!.price), day: dayWords(there!.at) }) : now ? [...(families ? [] : [votesSaid(now.votes)]), ...(Number.isFinite(now.place) && !r.narrow ? [t('higher than {share} of the days before', { share: shareText(now.place) })] : []), ...(many && !r.narrow ? [t('thin: before a signal was published')] : [])].join(' · ') : '', c = more ? ctx.measureText(more).width + 9 : 0;
     // What the rings on the line are, where there is room beside the strip's own buttons.
@@ -164,7 +165,7 @@ export class AllStrip implements StripArt {
       const text = rows[row]!.i.short(), mid = y0 + l.h / 2, tag = bay ? pw : 0; ctx.font = SMALL_BOLD; ctx.fillStyle = p.text; const wide = ctx.measureText(text).width + 14; ctx.fillRect(tag, mid - 7, bay ? r.axisX - pw : wide, 14); ctx.fillStyle = p.bg; ctx.fillText(text, tag + (bay ? 8 : 6), mid + 0.5);
     }
     if (families) {
-      let i = 0; ctx.font = SMALL_BOLD; FAMILIES.forEach((f, k) => {
+      let i = 0; const counts = countsOf(jury); ctx.font = SMALL_BOLD; jury.families.forEach((f, k) => {
         const first = room.rows[i]!, end = room.rows[i + counts[k]! - 1]!, mid = top + (first.y + end.y + end.h) / 2, label = groupName(f), vote = hundred(now.votes[k]!), wide = ctx.measureText(label).width, all = wide + ctx.measureText(vote).width + 15; i += counts[k]!; if (row >= 0 && !bay && Math.abs(top + room.rows[row]!.y - mid) < 13) return;
         ctx.globalAlpha = 0.88; ctx.fillStyle = p.panel; ctx.fillRect(4, mid - 7, all, 14); ctx.globalAlpha = 1; ctx.fillStyle = p.muted; ctx.fillText(label, 9, mid + 0.5); ctx.fillStyle = p.text; ctx.fillText(vote, 14 + wide, mid + 0.5);
       });

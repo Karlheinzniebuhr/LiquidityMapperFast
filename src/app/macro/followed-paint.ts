@@ -28,14 +28,16 @@ function lineOf(l: Lay, { grew }: Path, to = Infinity, since = 0): Path2D | null
 }
 /** How much is left of the lines that stand back, and of their names. */
 const DIM = 0.28, DIM_NAME = 0.45;
+/** How much is seen of a line that shows a period again which another stands for. */
+const SHADE = 0.2;
 /** How strongly one of `n` lines is drawn, the oldest (0) faintest. */
 export const strength = (i: number, n: number): number => n < 2 ? 1 : 0.5 + 0.5 * i / (n - 1);
 
-/** All of them, the oldest first and faintest; `to`: how far they are drawn already, in days; `seen`: up to which day this time's candles stand among them while it has days to go, and the lines make way for those; `marks`: the days of those a hand has brought out (null: none), before which the others step back. */
-export function paintPaths(ctx: CanvasRenderingContext2D, l: Lay, paths: readonly Path[], color: string, to: number, seen: number, marks: ReadonlySet<number> | null = null): void {
-  const { p } = l.r, order = paths.map((path, i) => ({ path, i, on: !!marks?.has(path.day) })).sort((a, b) => Number(a.on) - Number(b.on)); ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
+/** All of them, the oldest first and faintest; `to`: how far they are drawn already, in days; `seen`: up to which day this time's candles stand among them while it has days to go, and the lines make way for those; `marks`: the days of those a hand has brought out (null: none), before which the others step back; `leads`: the days of those that stand for a period (null: all), under which its others are a trace each. */
+export function paintPaths(ctx: CanvasRenderingContext2D, l: Lay, paths: readonly Path[], color: string, to: number, seen: number, marks: ReadonlySet<number> | null = null, leads: ReadonlySet<number> | null = null): void {
+  const { p } = l.r, all = paths.filter(q => leads?.has(q.day) ?? true), order = paths.map(path => ({ path, i: all.indexOf(path), on: !!marks?.has(path.day) })).sort((a, b) => Number(a.on) - Number(b.on) || Number(a.i >= 0) - Number(b.i >= 0)); ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
   for (const [since, until, wide, rim, how] of [[0, Math.min(seen, to), 1.1, 2.2, 0.6], [seen, to, 1.5, 3.6, 1]] as const) if (until > since) order.forEach(({ path, i, on: out }) => {
-    const on = lineOf(l, path, until, since), back = marks !== null && !out; if (!on) return; ctx.globalAlpha = (back ? 0.3 : 0.75) * how; ctx.strokeStyle = p.bg; ctx.lineWidth = out ? rim + 2 : rim; ctx.stroke(on); ctx.globalAlpha = (out ? 1 : strength(i, paths.length) * (back ? DIM : 1)) * how; ctx.strokeStyle = color; ctx.lineWidth = out ? wide + 1 : wide; ctx.stroke(on);
+    const on = lineOf(l, path, until, since), back = marks !== null && !out; if (!on) return; if (i < 0 && !out) { ctx.globalAlpha = SHADE * (back ? 0.5 : 1) * how; ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.stroke(on); return; } ctx.globalAlpha = (back ? 0.3 : 0.75) * how; ctx.strokeStyle = p.bg; ctx.lineWidth = out ? rim + 2 : rim; ctx.stroke(on); ctx.globalAlpha = (out ? 1 : strength(i, all.length) * (back ? DIM : 1)) * how; ctx.strokeStyle = color; ctx.lineWidth = out ? wide + 1 : wide; ctx.stroke(on);
   });
   ctx.restore();
 }
