@@ -71,7 +71,7 @@ export interface DrawHost {
 }
 
 /** What a new drawing is given besides its points, where the tool picked asks for more than its kind's own look. */
-export type DrawPreset = Partial<Pick<Drawing, 'tool' | 'opts' | 'extendLeft' | 'extendRight' | 'ruler' | 'text' | 'style'>>;
+export type DrawPreset = Partial<Pick<Drawing, 'tool' | 'opts' | 'extendLeft' | 'extendRight' | 'ruler' | 'flat' | 'text' | 'style'>>;
 
 /** The drawing being placed: its kind and the points put so far. */
 export interface Draft { kind: DrawKind; points: Anchor[] }
@@ -280,9 +280,9 @@ export class DrawController {
   drafted(points: readonly Anchor[], now = 0): Drawing { return this.made(this.tool ?? 'trend', this.preset, points, now, this.pane); }
   /** A drawing of any tool on some points, as it would be if it were placed now: on the price, or in a pane, whose scale alone says what is straight there. */
   made(kind: DrawKind, p: DrawPreset, points: readonly Anchor[], now = 0, pane = ''): Drawing {
-    const own = kind === 'kit' && p.tool ? kit.book?.fresh(p.tool) ?? {} : {}, d: Drawing = { ...newDrawing(kind, points, now), ...own, ...p, points: points.map(q => ({ t: q.t, p: q.p })) };
+    const own = kind === 'kit' && p.tool ? kit.book?.fresh(p.tool) ?? {} : {}, d: Drawing = { ...newDrawing(kind, points, now), ...own, ...p, points: points.map(q => ({ t: q.t, p: p.flat ? points[0]!.p : q.p })) };
     if (kind === 'kit') d.opts = { ...own.opts, ...p.opts };
-    const ruled = kind === 'trend' || kind === 'channel' || (kind === 'kit' && (kit.book?.ruled(p.tool ?? '') ?? false)), ruler = (pane ? undefined : d.ruler) ?? (ruled ? this.host.ruler?.(pane) : undefined);
+    const ruled = (kind === 'trend' && !p.flat) || kind === 'channel' || (kind === 'kit' && (kit.book?.ruled(p.tool ?? '') ?? false)), ruler = (pane ? undefined : d.ruler) ?? (ruled ? this.host.ruler?.(pane) : undefined);
     if (ruler) d.ruler = ruler; else delete d.ruler;
     if (pane) d.pane = pane;
     return d;
@@ -339,6 +339,7 @@ export class DrawController {
       if (kind === 'note') return touch ? t('Tap the point the note is about.') : t('Click the point the note is about.');
       return touch ? t('Tap the first point.') : t('Click the first point.');
     }
+    if (this.preset.flat) return touch ? t('Tap where it ends.') : t('Click where it ends.');
     if (kind === 'zone') return touch ? t('Tap the opposite corner.') : t('Click the opposite corner.');
     if (kind === 'channel' && n === 2) return touch ? t('Tap a point the parallel line passes through.') : t('Click a point the parallel line passes through.');
     if (kind === 'position') return n === 1 ? (touch ? t('Tap the stop: below the entry for a long, above it for a short.') : t('Click the stop: below the entry for a long, above it for a short.'))
@@ -390,6 +391,12 @@ export class DrawController {
     return { at: { t: tt, p: snap.p }, snap, x: snap.x, y: snap.y, caught: true };
   }
 
+  /** Where the armed tool's next point goes: the second of a level line is a moment, at the price of the first. */
+  #nextAt(q: Pt, kind: DrawKind, alt: boolean, touch: boolean): Cursor {
+    const first = this.preset.flat ? this.draft?.points[0] : undefined; if (!first) return this.#anchorAt(q, kind, alt, touch);
+    const c = this.#anchorAt(q, kind, alt, touch, 't'); return { ...c, at: { t: c.at.t, p: first.p }, y: this.#proj().y(first.p) };
+  }
+
   // ---- the pointer ------------------------------------------------------------------------------------------------------------
 
   /** A press on the map: on a handle or the stroke of the selected drawing it starts a drag (true: the map does not pan). */
@@ -426,20 +433,20 @@ export class DrawController {
       } else {
         const { dt, dp, k } = deltaOf(this.#proj(), drag.from, q);
         next = moved(o, dt, dp, k);
-        // A level moved by its stroke lands where the magnet would put a point at the pointer (a price), an event line on a candle's time, as a
+        // A level moved by its stroke (a level line too) lands where the magnet would put a point at the pointer (a price), an event line on a candle's time, as a
         // point dragged by its handle does; the other drawings move whole, as they were grabbed.
         this.cursor = null;
         if (!drag.away && Math.hypot(q.x - drag.from.x, q.y - drag.from.y) >= AWAY[touch ? 'touch' : 'mouse']) drag.away = true;
-        if (drag.away && (o.kind === 'level' || o.kind === 'vline')) {
-          const c = this.#anchorAt(q, o.kind, alt, touch, o.kind === 'level' ? 'p' : 't');
-          if (c.caught) { next = withHandleAt(next, o.kind === 'level' ? { t: [], p: [0] } : { t: [0], p: [] }, c.at); this.cursor = c; }
+        if (drag.away && (o.kind === 'level' || o.kind === 'vline' || o.flat)) {
+          const c = this.#anchorAt(q, o.kind, alt, touch, o.kind === 'vline' ? 't' : 'p');
+          if (c.caught) { next = withHandleAt(next, o.kind === 'vline' ? { t: [0], p: [] } : { t: [], p: o.flat ? [0, 1] : [0] }, c.at); this.cursor = c; }
         }
       }
       if (fits(next)) this.#write(this.list().map(d => d.id === o.id ? next : d), null);
       this.host.redraw();
       return true;
     }
-    if (this.tool) { this.cursor = this.refusal ? null : this.#anchorAt(q, this.tool, alt, touch); this.hover = null; this.host.redraw(); return false; }
+    if (this.tool) { this.cursor = this.refusal ? null : this.#nextAt(q, this.tool, alt, touch); this.hover = null; this.host.redraw(); return false; }
     const hover = hitDrawing(q, this.shown(), this.#proj(), TOL[touch ? 'touch' : 'mouse'], this.selected, this.noteSize);
     if (!sameHit(hover, this.hover)) { this.hover = hover; this.host.redraw(); }
     return false;
@@ -480,7 +487,7 @@ export class DrawController {
       if (this.readOnly) { this.disarm(); return false; }
       if (this.refusal) { this.onChange(); return true; }
       if (this.pen) return true;
-      const kind = this.tool, c = this.#anchorAt(q, kind, alt, touch), points = [...(this.draft?.points ?? []), c.at];
+      const kind = this.tool, c = this.#nextAt(q, kind, alt, touch), points = [...(this.draft?.points ?? []), c.at];
       // The same point twice (a double click, a shaky tap) is not the next point.
       if (points.length > 1) {
         const pr = this.#proj(), prev = points[points.length - 2]!;

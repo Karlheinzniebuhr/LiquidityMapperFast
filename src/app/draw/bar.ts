@@ -7,7 +7,7 @@ import { togglePanel, switchRow, segmented, heading, note, button, type Panel } 
 import { DRAW_COLORS, DRAW_WIDTHS, MAX_IMPORT_CHARS, positionFigures, type DrawColor, type DrawKind, type Drawing } from './model.ts';
 import { MAGNET_MODES, type MagnetMode } from './magnet.ts';
 import { handlesOf, noteBox, type Projection, type Pt } from './geometry.ts';
-import type { DrawController } from './controller.ts';
+import type { DrawController, DrawPreset } from './controller.ts';
 import type { DrawSettings } from './settings.ts';
 import { alertEnded, canAlert } from './alerts.ts';
 import { colorOf } from './paint.ts';
@@ -31,6 +31,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const GLYPHS = {
   level: '<path d="M3 12h18"/><circle cx="8" cy="12" r="1.8"/>',
   trend: '<path d="M5 18L19 6"/><circle cx="5" cy="18" r="1.8"/><circle cx="19" cy="6" r="1.8"/>',
+  flat: '<path d="M5 12h14"/><circle cx="5" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>',
   zone: '<rect x="4" y="7" width="16" height="10" rx="1"/>',
   vline: '<path d="M12 3v18" stroke-dasharray="3 2.5"/>',
   note: '<path d="M4 5h16v10h-9l-4 4v-4H4z"/>',
@@ -72,8 +73,11 @@ export function pictureOf(paths: string): SVGSVGElement {
 export const iconButton = (name: GlyphName, label: string, tip: string, cls = 'draw-icon', size = 16, stroke = 1.7): HTMLButtonElement => lone(el('button', { type: 'button', class: cls, ariaLabel: label, tip }), GLYPHS[name], size, stroke);
 
 /** The tools in the order the rail offers them: levels and zones first, the map's own question (Karl, 2026-10-28). */
-const TOOL_ORDER: readonly DrawKind[] = ['level', 'zone', 'trend', 'vline', 'note', 'fib', 'channel', 'position'];
+const FLAT = { glyph: 'flat', kind: 'trend', preset: { flat: true } } as const, plain = (kind: Exclude<DrawKind, 'kit'>): RailTool => ({ glyph: kind, kind, preset: {} });
+interface RailTool { readonly glyph: GlyphName; readonly kind: DrawKind; readonly preset: DrawPreset }
+const TOOL_ORDER: readonly RailTool[] = [plain('level'), FLAT, plain('zone'), plain('trend'), plain('vline'), plain('note'), plain('fib'), plain('channel'), plain('position')];
 export const toolName = (k: DrawKind): string => ({ level: t('Level'), trend: t('Trend line'), zone: t('Zone'), vline: t('Vertical line'), note: t('Note'), fib: t('Fib retracement'), kit: t('Macro drawing'), channel: t('Parallel channel'), position: t('Long / short position') })[k];
+const nameOf = (d: Pick<Drawing, 'kind' | 'flat'>): string => d.flat ? t('Horizontal segment') : toolName(d.kind);
 const toolTip = (k: DrawKind): string => ({
   level: t('Level: a line across the map at one price. Its tag on the price axis says the price; selected, it says how far the price is and what rests there in the book now.'),
   trend: t('Trend line: a line between two points, or run on past either end.'),
@@ -92,9 +96,10 @@ export const colorName = (c: DrawColor): string => ({ ink: t('Ink'), blue: t('Bl
 
 /** A short name for a drawing in the list: its kind and its price, time or text. */
 export function describe(d: Drawing): string {
-  const name = d.kind === 'kit' ? kit.book?.name(d) ?? toolName(d.kind) : toolName(d.kind);
+  const name = d.kind === 'kit' ? kit.book?.name(d) ?? toolName(d.kind) : nameOf(d);
   if (d.text) return `${name}: ${d.text.length > 40 ? `${d.text.slice(0, 39)}…` : d.text}`;
   const [a, b] = d.points;
+  if (d.flat) return `${name} ${fmtPrice(a!.p)}`;
   switch (d.kind) {
     case 'level': return `${toolName(d.kind)} ${fmtPrice(a!.p)}`;
     case 'zone': return `${toolName(d.kind)} ${fmtPrice(Math.min(a!.p, b!.p))} – ${fmtPrice(Math.max(a!.p, b!.p))}`;
@@ -131,7 +136,7 @@ export function readout(d: Drawing, mark: number, resting: { bid: number; ask: n
       const lo = Math.min(a!.p, b!.p), hi = Math.max(a!.p, b!.p);
       return `${fmtPrice(lo)} – ${fmtPrice(hi)} · ${pct((hi - lo) / lo * 100).slice(1)} · ${d.extendRight ? t('from {time} on', { time: clock(Math.min(a!.t, b!.t), true) }) : span(b!.t - a!.t)}`;
     }
-    case 'trend': return t('{from} to {to}: {pct} in {span}', { from: fmtPrice(a!.p), to: fmtPrice(b!.p), pct: pct((b!.p - a!.p) / a!.p * 100), span: span(b!.t - a!.t) });
+    case 'trend': return d.flat ? [fmtPrice(a!.p), ...(mark > 0 ? [t('{pct} from the price', { pct: pct((a!.p - mark) / mark * 100) })] : []), span(b!.t - a!.t)].join(' · ') : t('{from} to {to}: {pct} in {span}', { from: fmtPrice(a!.p), to: fmtPrice(b!.p), pct: pct((b!.p - a!.p) / a!.p * 100), span: span(b!.t - a!.t) });
     case 'fib': return t('{from} to {to}: {pct}', { from: fmtPrice(a!.p), to: fmtPrice(b!.p), pct: pct((b!.p - a!.p) / a!.p * 100) });
     case 'channel': {
       // How far the parallel is from the line through the first two points, in price (the same all along).
@@ -202,7 +207,7 @@ export class DrawBar {
   readonly #figures = el('div', { class: 'draw-figures' });
   readonly #sayText = el('span', {});
   readonly #cancel = el('button', { type: 'button', class: 'draw-cancel', textContent: t('Cancel'), tip: t('Stop placing this drawing (Esc)') });
-  #toolButtons = new Map<DrawKind, HTMLButtonElement>();
+  #toolButtons = new Map<RailTool, HTMLButtonElement>();
   #magnet = el('button', { type: 'button', class: 'draw-icon draw-magnet' });
   #undo = iconButton('undo', t('Undo'), t('Undo (Ctrl+Z, ⌘Z on a Mac)'));
   #redo = iconButton('redo', t('Redo'), t('Redo (Ctrl+Shift+Z or Ctrl+Y)'));
@@ -226,11 +231,11 @@ export class DrawBar {
     this.phoneButton.append(glyph('pen'));
     this.button.onclick = () => this.toggle();
     this.phoneButton.onclick = () => this.toggle();
-    for (const kind of TOOL_ORDER) {
-      const b = el('button', { type: 'button', class: 'draw-icon draw-tool', ariaLabel: toolName(kind), tip: toolTip(kind) });
-      lone(b, GLYPHS[kind]);
-      b.onclick = () => { if (this.draw.tool === kind) this.draw.disarm(); else this.draw.arm(kind); };
-      this.#toolButtons.set(kind, b); this.rail.append(b);
+    for (const x of TOOL_ORDER) {
+      const b = el('button', { type: 'button', class: 'draw-icon draw-tool', ariaLabel: nameOf({ kind: x.kind, ...x.preset }), tip: x.preset.flat ? t('Horizontal segment: a line at one price, from one moment to another. Drag an end to make it longer or shorter, or drag the line to move it.') : toolTip(x.kind) });
+      lone(b, GLYPHS[x.glyph]);
+      b.onclick = () => { if (this.#inHand(x)) this.draw.disarm(); else this.draw.arm(x.kind, x.preset); };
+      this.#toolButtons.set(x, b); this.rail.append(b);
     }
     this.#magnet.append(glyph('magnet'), el('span', { class: 'draw-magnet-mode' }));
     this.#magnet.onclick = () => { const m = this.host.settings().magnet; this.host.setSettings({ magnet: MAGNET_MODES[(MAGNET_MODES.indexOf(m) + 1) % MAGNET_MODES.length]! }); this.sync(); };
@@ -256,6 +261,7 @@ export class DrawBar {
     this.sync();
   }
 
+  #inHand(x: RailTool): boolean { return this.draw.tool === x.kind && this.draw.preset.flat === x.preset.flat; }
   /** Bring the tools out or put them away (`on` forced, or the other way); put away, any tool armed is disarmed and nothing stays selected. */
   toggle(on = !this.draw.open): void {
     this.draw.open = on;
@@ -269,7 +275,7 @@ export class DrawBar {
     this.rail.hidden = !open;
     for (const node of [this.rail, this.editor, this.say]) node.classList.toggle('phone', phone);
     for (const b of [this.button, this.phoneButton]) { b.dataset.state = open ? 'on' : 'off'; b.setAttribute('aria-pressed', String(open)); }
-    for (const [kind, b] of this.#toolButtons) { b.classList.toggle('on', d.tool === kind); b.setAttribute('aria-pressed', String(d.tool === kind)); b.classList.toggle('idle', d.readOnly); }
+    for (const [x, b] of this.#toolButtons) { const on = this.#inHand(x); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('idle', d.readOnly); }
     (this.#magnet.lastChild as HTMLElement).textContent = magnetWord(s.magnet);
     this.#magnet.classList.toggle('on', s.magnet !== 'off');
     this.#magnet.setAttribute('aria-label', t('Magnet: {mode}', { mode: magnetWord(s.magnet) }));

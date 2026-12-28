@@ -25,7 +25,7 @@ const byId = new Map(TOOLS.map(x => [x.id, x]));
 export const toolOf = (id: string | undefined): Tool | null => id === undefined ? null : byId.get(id) ?? null;
 
 /** What a new drawing is given besides its points, where it is more than the kind's own defaults. */
-export type Preset = Partial<Pick<Drawing, 'tool' | 'opts' | 'extendLeft' | 'extendRight' | 'ruler'>>;
+export type Preset = Partial<Pick<Drawing, 'tool' | 'opts' | 'extendLeft' | 'extendRight' | 'ruler' | 'flat'>>;
 export interface Entry { readonly id: string; readonly family: Family; readonly kind: DrawKind; readonly preset: Preset; name(): string; says(): string; readonly glyph: string; readonly btc: boolean; readonly tool: Tool | null }
 const own = (id: string, family: Family, kind: DrawKind, name: () => string, says: () => string, glyph: string, preset: Preset = {}): Entry => ({ id, family, kind, preset, name, says, glyph, btc: false, tool: null });
 const kit = (x: Tool): Entry => ({ id: x.id, family: x.family, kind: 'kit', preset: { tool: x.id }, name: x.name, says: x.says, glyph: x.glyph, btc: x.btc ?? false, tool: x });
@@ -37,6 +37,7 @@ const OWN: readonly Entry[] = [
   own('endless', 'lines', 'trend', () => t('Line both ways'), () => t('Extends to both sides.'), '<path d="M2 21 22 3"/><circle cx="9" cy="14.7" r="1.7"/><circle cx="15" cy="9.3" r="1.7"/>', { extendLeft: true, extendRight: true }),
   own('level', 'lines', 'level', () => t('Price level'), () => t('One price, all the way across. It can ring a bell.'), '<path d="M3 12h18"/><circle cx="8" cy="12" r="1.8"/>'),
   own('levelfrom', 'lines', 'level', () => t('Level from here'), () => t('One price from a day onwards.'), '<path d="M5.4 12h15"/><circle cx="5.4" cy="12" r="1.8"/>', { extendLeft: false }),
+  own('levelspan', 'lines', 'trend', () => t('Horizontal segment'), () => t('One price, from one day to another.'), '<path d="M6 12h12"/><circle cx="6" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/>', { flat: true }),
   own('vline', 'lines', 'vline', () => t('Day line'), () => t('One day, from top to bottom.'), '<path d="M12 3v18"/><circle cx="12" cy="8" r="1.8"/>'),
 ];
 const CHANNEL = own('channel', 'channels', 'channel', () => t('Parallel channel'), () => t('A line and its parallel, with a middle line between them.'), '<path d="M4 14.5 20 4.5M4 19.5l16-10"/><circle cx="8" cy="12" r="1.5"/>', { extendRight: true });
@@ -56,8 +57,8 @@ export const ENTRIES: readonly Entry[] = [
 const entries = new Map(ENTRIES.map(x => [x.id, x]));
 export const entryOf = (id: string): Entry | null => entries.get(id) ?? null;
 /** The entry a drawing was, or could have been, made with: for its name and its picture. */
-export function entryFor(d: Pick<Drawing, 'kind' | 'tool' | 'opts' | 'extendLeft' | 'extendRight'>): Entry | null {
+export function entryFor(d: Pick<Drawing, 'kind' | 'tool' | 'opts' | 'extendLeft' | 'extendRight' | 'flat'>): Entry | null {
   if (d.kind === 'kit') return d.tool === 'fork' ? entryOf(`fork-${String(d.opts?.form ?? 'andrews')}`) : entryOf(d.tool ?? '');
-  if (d.kind === 'trend') return entryOf(d.extendLeft && d.extendRight ? 'endless' : d.extendRight ? 'trend' : 'segment');
+  if (d.kind === 'trend') return entryOf(d.flat ? 'levelspan' : d.extendLeft && d.extendRight ? 'endless' : d.extendRight ? 'trend' : 'segment');
   return d.kind === 'level' && !d.extendLeft ? entryOf('levelfrom') : ENTRIES.find(x => x.kind === d.kind && x.tool === null) ?? null;
 }

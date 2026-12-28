@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-horizontal-segment",
+ "date": "2026-12-28",
+ "kind": "new",
+ "text": {
+  "en": "New drawing tool in Live and Macro: the horizontal segment, a line at one price with a start and an end. Drag an end to make it longer or shorter, or drag the line itself to move it.",
+  "de": "Neues Zeichenwerkzeug in Live und Macro: das horizontale Segment, eine Linie bei einem Preis mit Anfang und Ende. Ziehe an einem Ende, um sie zu verlängern oder zu kürzen, oder ziehe die Linie selbst, um sie zu verschieben.",
+  "es": "Nueva herramienta de dibujo para En vivo y Macro: el segmento horizontal, una línea a un precio con inicio y fin. Arrastra un extremo para alargarla o acortarla, o arrastra la propia línea para moverla.",
+  "fr": "Nouvel outil de dessin dans En direct et Macro : le segment horizontal, une ligne à un seul prix avec un début et une fin. Faites glisser une extrémité pour l’allonger ou la raccourcir, ou faites glisser la ligne elle-même pour la déplacer.",
+  "it": "Nuovo strumento di disegno in Live e Macro: il segmento orizzontale, una linea a un prezzo con un inizio e una fine. Trascina un’estremità per allungarlo o accorciarlo, o trascina la linea stessa per spostarlo.",
+  "ja": "ライブとマクロに新しい描画ツール「水平線分」が加わりました。1つの価格に始点と終点のある線を引けます。端をドラッグすると伸ばしたり縮めたりでき、線そのものをドラッグすると移動できます。",
+  "ko": "실시간 보기와 매크로에 새 그리기 도구인 수평 선분이 추가되었습니다. 한 가격에 시작과 끝이 있는 선입니다. 끝을 끌면 길이를 늘이거나 줄일 수 있고, 선 자체를 끌면 이동합니다.",
+  "pt": "Nova ferramenta de desenho no Ao vivo e no Macro: o segmento horizontal, uma linha num preço com início e fim. Arraste uma ponta para alongar ou encurtar, ou arraste a própria linha para mover.",
+  "ru": "Новый инструмент рисования в режимах «Вживую» и «Макро»: горизонтальный отрезок, линия на одной цене с началом и концом. Потяните за край, чтобы удлинить или укоротить её, либо потяните за саму линию, чтобы переместить.",
+  "tr": "Canlı ve Macro’da yeni çizim aracı: yatay doğru parçası; tek bir fiyatta, başlangıcı ve bitişi olan bir çizgi. Uzatıp kısaltmak için bir ucunu, taşımak için çizginin kendisini sürükleyin.",
+  "uk": "Новий інструмент малювання в режимах «Наживо» та «Макро»: горизонтальний відрізок, лінія на одній ціні з початком і кінцем. Потягніть за край, щоб подовжити чи вкоротити її, або потягніть за саму лінію, щоб пересунути.",
+  "zh": "实时和宏观视图新增绘图工具：水平线段，即同一价格上带有起点和终点的线。拖动任一端可拉长或缩短，拖动线条本身可移动。"
+ }
+}

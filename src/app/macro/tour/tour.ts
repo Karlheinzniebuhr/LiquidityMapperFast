@@ -28,7 +28,7 @@ export interface TourHow {
 export interface Place { readonly scene: SceneId; readonly story: Story; readonly window: { t0: number; t1: number } | null }
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** What a scene is drawn with, over the visitor's own settings: the whole history in dollars, with what the coins cost behind it. The heat map waits for its own scene. */
-const PLAIN: Partial<MacroSettings> = { fold: '', measure: '', scale: 'log', grain: 'auto', holders: 'all', ladder: true, times: false };
+const PLAIN: Partial<MacroSettings> = { fold: '', measure: '', scale: 'log', axis: 'price', grain: 'auto', holders: 'all', ladder: true, times: false };
 /** A mouse that moved this far (px) wants to point; then how long it may rest before the hand comes back, and how long the end waits for a press (ms). */
 const MOVED = 14, RESTED = 5000, WAITS = 45_000, LEAD_WAITS = 11_000, LEAD_RESTS = 9000;
 /** The longest its first scene waits for the dials to know their past, and for the price of today (ms). */

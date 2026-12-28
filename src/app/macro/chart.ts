@@ -12,7 +12,7 @@ import { distToSegment, type Projection } from '../draw/geometry.ts';
 import { downLength, paintDown, textRunsDown } from '../vertical-text.ts';
 import { macMenuClick, macPointer, travelled } from '../heatmap/cell-menu.ts';
 import { DAY, GRAIN_MS, barAt, barsOf, dayAt, emptyDays, type Bars, type Days, type Grain } from './candles.ts';
-import { LOSS, MacroView, PROFIT, Stretch, between, dragZoom, nearly, priceTicks, priceZoom, roomFor, steadyPrice, turnPrices, withRoom, zoomPress, type Fit, type Prices, type Scale, type ZoomPress } from './scale.ts';
+import { LOSS, MacroView, PROFIT, Stretch, awayTicks, between, dragZoom, nearly, priceTicks, priceZoom, roomFor, steadyPrice, turnPrices, withRoom, zoomPress, type AxisSays, type Fit, type Prices, type Scale, type ZoomPress } from './scale.ts';
 import { wheelAxes, wheelFactor } from '../panes/heat-zoom.ts';
 import { pulledTo } from './pull.ts';
 import type { CostMap, Holders } from './data.ts';
@@ -24,7 +24,7 @@ import { paintLevel, restAt, type Level } from './ahead-paint.ts';
 import { countsOf, isBeyond, rareSide, rarerSide, streakOn, type Streak } from './streaks.ts';
 import type { Asked } from './streak-card.ts';
 import { paintCrossed } from './followed-paint.ts';
-import { axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, mostOf, multipleText, placeDates, shareText } from './dates.ts';
+import { awayText, axisPrice, barWords, barePrice, changeText, coinsText, dateTicks, dayWords, macroPrice, mostOf, multipleText, placeDates, shareText } from './dates.ts';
 
 /**
  * The Macro chart: every day of a coin on one canvas, whole or a month at a time, on a scale where equal steps are equal growth. What it draws is
@@ -195,6 +195,10 @@ export class MacroChart {
   measure: Measure | null = null;
   /** How far the chart is turned from dollars (0) to multiples of its measure (1). */
   flat = 0;
+  /** What the figures of the price axis say. */
+  says: AxisSays = 'price';
+  /** The price its figures are counted from where they say how far each is from it: the close of the day shown. Null: they are prices, or multiples of a line. */
+  get #now(): number | null { const c = this.days.c[this.days.n - 1]!; return this.says === 'away' && this.flat === 0 && c > 0 ? c : null; }
   /** Whether the prices follow the candles in view; off once a hand has moved them. */
   auto = true;
   /** The course has the chart: it sets the window itself, prices and all, and nothing the visitor drew or left open is on it. */
@@ -432,6 +436,8 @@ export class MacroChart {
   #gone(): void { this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); }
   /** A finger's touch leaves its day pointed at: this lets go of it. */
   letGo(): void { this.#unask(); if (this.pointer) { this.#tellPrice(false); this.pointer = null; this.invalidateOver(); } }
+  /** The prices follow the candles again. */
+  follow(): void { this.#stop(); this.#follow(260); this.#changedView(); }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
   /** The last `years` up to now. */
   last(years: number, ms = 420): void { const end = this.days.from + this.days.n * DAY, span = years * 365.25 * DAY; this.go(end - span, end + this.after(span), ms); }
@@ -551,7 +557,7 @@ export class MacroChart {
     ctx.setTransform(r, 0, 0, r, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = p.bg; ctx.fillRect(0, 0, w, h);
     if (!this.days.n) { ctx.fillStyle = p.muted; ctx.font = FONT; ctx.textAlign = 'center'; ctx.fillText(t('Loading the whole history…'), pw / 2, ph / 2); return; }
     const bars = this.bars(); this.#setPrices(bars);
-    const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), prices = priceTicks(v.p0, v.p1, ph, v.scale).filter(q => q <= mostOf() * 1.0001);
+    const v = this.view, ticks = dateTicks(v.t0, v.t1, pw), now = this.#now, prices = (now === null ? priceTicks(v.p0, v.p1, ph, v.scale) : awayTicks(v.p0, v.p1, now, ph, v.scale)).filter(q => q <= mostOf() * 1.0001);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     if (this.holders !== 'off' && this.cost) this.#paintHolders(ctx, p, pw, ph);
     if (!this.led) this.#paintBand(ctx, p, pw, ph);
@@ -964,26 +970,30 @@ export class MacroChart {
   // ---- axis and strips -------------------------------------------------------------------------------------------------------------
 
   #paintAxis(ctx: CanvasRenderingContext2D, p: Palette, ticks: readonly number[], drawn: readonly KeyTag[]): void {
-    const v = this.view, ph = this.plotH, x = this.#w - this.axisW, last = this.days.n - 1, close = this.days.c[last]! * this.factor(last), up = this.days.c[last]! >= this.days.o[last]!;
+    const away = this.#now !== null, v = this.view, ph = this.plotH, x = this.#w - this.axisW, last = this.days.n - 1, close = this.days.c[last]! * this.factor(last), up = this.days.c[last]! >= this.days.o[last]!;
     ctx.fillStyle = p.panel; ctx.fillRect(x, 0, this.axisW, this.#h); ctx.strokeStyle = p.line; ctx.lineWidth = 1; line(ctx, x + 0.5, 0, x + 0.5, this.#h);
-    const yClose = v.yOf(close, ph), here = yClose > -9 && yClose < ph + 9, wishes: KeyTag[] = [...drawn];
+    const yClose = v.yOf(close, ph), here = yClose > -9 && yClose < ph + 9, tag = clamp(yClose, 9, ph - (away ? 23 : 9)), wishes: KeyTag[] = away ? drawn.map(k => ({ ...k, text: this.#axisText(v.pOf(k.y, ph)) })) : [...drawn];
     this.lines.forEach((l, i) => { const y = l.ghost ? null : this.lineY(l); if (y !== null) wishes.push({ key: `line|${l.id}`, y, rank: i, text: this.#axisText(this.#lineNow(l)), older: false, color: l.color }); });
     const start = this.#guest?.start ?? null, at = start === null ? -1 : v.yOf(start, ph); if (at >= 6 && at <= ph - 6) wishes.push({ key: 'start', y: at, rank: 0, text: this.#axisText(start!), older: false, color: p.muted });
-    this.#tags = placeKeyTags(wishes, here ? [{ y0: yClose - 9, y1: yClose + 9 }] : [], ph);
+    this.#tags = placeKeyTags(wishes, here ? [{ y0: tag - 9, y1: tag + (away ? 23 : 9) }] : [], ph);
     ctx.font = FONT; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillStyle = p.muted;
-    for (const q of ticks) { const y = v.yOf(q, ph); if (y < 8 || y > ph - 8 || (here && Math.abs(y - yClose) < 15) || this.#tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6)) continue; this.#axisFigure(ctx, this.#axisText(q), y); }
+    for (const q of ticks) { const y = v.yOf(q, ph); if (y < 8 || y > ph - (this.auto || this.led ? 8 : this.narrow ? 34 : 28) || (here && y > tag - 15 && y < tag + (away ? 29 : 15)) || this.#tags.some(k => Math.abs(k.y - y) < TAG_H / 2 + 6)) continue; this.#axisFigure(ctx, this.#axisText(q, true), y); }
     paintKeyTags(ctx, this.#tags, x, this.axisW, p, this.slim);
     if (here) {
       const color = this.host.candles().ink(up).body; ctx.save(); ctx.strokeStyle = color; ctx.setLineDash([4, 3]); line(ctx, 0, Math.round(yClose) + 0.5, this.plotW, Math.round(yClose) + 0.5); ctx.restore();
       // On the narrow scale as short as the figures beside it: the stripe left of it stays whole, and the line at the top has the price in full.
-      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : this.slim ? axisPrice(close, true) : barePrice(close), clamp(yClose, 9, ph - 9), 9, color, textOn(color, 1, p));
+      this.#axisTag(ctx, this.flat === 1 ? multipleText(close / this.unit) : this.slim ? axisPrice(close, true) : barePrice(close), tag, 9, color, textOn(color, 1, p));
+      // What the other figures are counted from keeps its price, and is their nought.
+      if (away) this.#axisNote(ctx, this.#axisText(close, true), tag + 16, color, p);
     }
-    // The lamp of the axis: the prices follow the candles, or stand where a hand has put them.
-    ctx.font = SMALL; ctx.fillStyle = p.muted; ctx.textAlign = 'center';
-    if (!this.auto && !this.led) { if (this.slim) ctx.textAlign = 'right'; ctx.fillText(t('Auto off'), this.slim ? this.#w - 3 : x + this.axisW / 2, ph - 8); }
     ctx.textAlign = 'left';
   }
-  #axisText(q: number): string { return this.flat === 1 ? multipleText(q / this.unit) : axisPrice(q, this.slim); }
+  #axisText(q: number, tick = false): string { const now = this.#now; return this.flat === 1 ? multipleText(q / this.unit) : now !== null ? awayText(q / now, this.view.scale === 'log', tick, this.slim) : axisPrice(q, this.slim); }
+  /** The second line of a tag, framed in its colour. */
+  #axisNote(ctx: CanvasRenderingContext2D, text: string, y: number, color: string, p: Palette): void {
+    const x = this.#w - this.axisW; ctx.fillStyle = p.panel; ctx.fillRect(x + 1, y - 7, this.axisW - 1, 14); ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x + 1.5, y - 7, this.axisW - 2, 13.5);
+    ctx.font = SMALL; ctx.fillStyle = p.text; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + (this.slim ? 5 : 6), y + 0.5, this.axisW - 8);
+  }
   #lineNow(l: ChartLine): number { for (let i = l.data.length - 1; i >= 0; i--) if (Number.isFinite(l.data[i]!)) return l.data[i]! * this.factor(i); return NaN; }
   /** Where a line stands on the axis now, where that is in view. */
   lineY(l: ChartLine): number | null { const y = this.view.yOf(this.#lineNow(l) * this.#glideOf(l.id), this.plotH); return y >= 6 && y <= this.plotH - 6 ? y : null; }
@@ -1135,7 +1145,8 @@ export class MacroChart {
   }
   #paintPriceTag(ctx: CanvasRenderingContext2D, y: number, p: Palette): void {
     if (y > this.plotH) return;
-    const q = this.view.pOf(y, this.plotH); this.#axisTag(ctx, this.flat === 1 ? multipleText(q / this.unit) : barePrice(q), y, 8, p.text, p.bg);
+    const q = this.view.pOf(y, this.plotH), away = this.#now !== null, at = away ? Math.min(y, this.plotH - 23) : y; this.#axisTag(ctx, this.flat === 1 ? multipleText(q / this.unit) : away ? this.#axisText(q) : barePrice(q), at, 8, p.text, p.bg);
+    if (away) this.#axisNote(ctx, this.slim ? axisPrice(q, true) : barePrice(q), at + 15, p.text, p);
   }
 
   // ---- hands -----------------------------------------------------------------------------------------------------------------------
@@ -1288,7 +1299,7 @@ export class MacroChart {
     over.addEventListener('dblclick', e => { const { x, y } = this.#at(e), region = this.regionAt(x, y); if (this.edgeAt(x, y) >= 0 && !this.tools?.cursor()) return;
       // A line that was pulled goes back, by itself, by its tag, or by what it left in its place.
       const mine = region === 'axis' ? this.tagAt(y) : region === 'plot' && !this.tools?.cursor() ? this.lineUnder(x, y) : null; if (mine && (mine.ghost || mine.by !== mine.home)) { this.onHome(mine.id); return; }
-      if (region === 'axis') { this.#follow(260); this.#changedView(); } else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
+      if (region === 'axis') this.follow(); else if (performance.now() - drew > 700 && this.tools?.cursor() !== 'crosshair') this.fit(); });
     over.addEventListener('contextmenu', e => { if (this.#aim || right) { e.preventDefault(); return; } const { x, y } = this.#at(e); this.onMenu(e, this.regionAt(x, y)); });
   }
   /** The colour of a rising or a falling candle's body, as the chart draws it. */

@@ -71,4 +71,16 @@ test('the fan follows a way that stands still first over its last days alone, an
   for (const d of [1, 60, 170, 171, 185, 200]) { assert.ok(Math.abs(way.read(d) - real.read[d - 1]!) < 1e-6, `day ${d}: ${way.read(d)} for ${real.read[d - 1]}`); for (const id of RUNS_ON) { const v = real.places.get(id)![d - 1]!; assert.ok(Math.abs(way.place(id, d) - (leansOf(id) < 0 ? 1 - v : v)) < 1e-6, `${id} on day ${d}`); } real.votes.forEach((v, i) => assert.ok(Math.abs(way.vote(i, d) - v[d - 1]!) < 1e-6)); if (d <= 170) assert.equal(way.read(d), still.read(d)); }
   assert.equal(way.closeOn(170), p); assert.ok(Math.abs(way.closeOn(200) / (p * 0.6) - 1) < 1e-12); assert.ok(Math.abs(way.closeOn(185) / (p * Math.sqrt(0.6)) - 1) < 1e-12); const short = f.late(20, p * 0.9, 30); assert.equal(short.hold, 0); assert.equal(short.read(20), f.to(20, p * 0.9).read(20)); assert.ok(Number.isNaN(way.place('sopr', 200)));
 });
+test('a reading asked for is given on every day to come: evenly while that takes no more than a cycle has, then by standing still first, without a jump between the two', () => {
+  const s = new SignalsAhead(grounds, days.n - 1), f = new Fan(s), p = days.c[days.n - 1]!, reads_ = (n: number, a: { price: number; over?: number }): number => (a.over ? f.late(n, a.price, a.over) : f.to(n, a.price)).read(n);
+  for (const n of [100, 365, 749, 1045, 1461]) {
+    const [least, most] = f.ends(n); assert.ok(least < 0.05 && most > 0.93, `${n} days: ${least} to ${most}`); let price = 0, over = n;
+    for (let v = 0.36; v <= 0.92; v += 0.02) {
+      const a = f.wayFor(n, v), got = reads_(n, a); assert.ok(Math.abs(got - v) < 0.01, `${v.toFixed(2)} in ${n} days: ${got}`); assert.ok(a.price >= price * 0.999 && (a.over ?? n) <= over, `${v}`); if (a.over) assert.ok(a.price > p * 7.99); else assert.ok(a.price < p * 8.01);
+      if (price && a.price < p * 7.9) assert.ok(a.price / price < 1.6, `${v} in ${n} days: ${price} to ${a.price}`); price = a.price; over = a.over ?? n;
+    }
+    for (const v of [0.2, 0.1, 0.05]) { const a = f.wayFor(n, v); assert.ok(Math.abs(reads_(n, a) - v) < 0.012, `${v} in ${n} days: ${reads_(n, a)}`); }
+  }
+  assert.equal(f.wayFor(30, 0.9).over, undefined, 'so near it can only go evenly');
+});
 test('what runs on is what past days allowed', () => { assert.equal(RUNS_ON.size, 27); for (const id of [...UNTOLD, ...TOO_ROUGH]) assert.ok(!RUNS_ON.has(id), id); });

@@ -132,6 +132,18 @@ export function changeText(share: number): string {
   // A fall never reads as the whole of it: down 99.93 % is not down 100 %.
   const a = share < 0 && share > -1 && share < -0.995 ? 100 - Math.max(0.05, (1 + share) * 100) : Math.abs(share) * 100; if (share < 0 && a >= 99.5 && a < 100) return `−${numbers(1).format(Math.min(99.9, a))}\u00a0%`; return `${share >= 0 ? '+' : '−'}${numbers(a >= 100 ? 0 : a >= 10 ? 0 : 1).format(a)}\u00a0%`;
 }
+/**
+ * How far a price is from the current one, which it is `k` times, as people say it: +100 %, −50 %; with `times` (a log scale) from ten times on ×10 and from
+ * a thousandth down ÷1,000, where per cents are only noughts and nines. `tick`: a round figure of the axis, without needless digits. `slim`: for a phone's axis.
+ */
+export function awayText(k: number, times: boolean, tick = false, slim = false): string {
+  if (!(k > 0) || !Number.isFinite(k)) return '–'; const short = (v: number): string => v >= 9999.5 ? large(v, 3) : numbers(v >= 100 || Math.abs(v - Math.round(v)) < 0.005 ? 0 : 1).format(v);
+  if (times && k > 9.9995) return `×${short(k)}`; if (times && k < 0.0010005) return `÷${short(1 / k)}`;
+  const p = Number(((k - 1) * 100).toPrecision(9)), a = Math.abs(p); if (a < (tick ? 1e-7 : 0.005)) return slim ? '0%' : '0\u00a0%';
+  // Near the whole of it, as many decimals as what is left needs.
+  const left = k < 0.1 ? Math.max(0, 1 - Math.floor(Math.log10(k * 100))) : 0, d = Math.min(8, Math.max(left, tick ? a < 1 ? 4 : 2 : a < 1 ? 2 : a < 100 ? 1 : 0)), text = tick || slim ? Number(a.toFixed(slim && !tick ? left : d)).toLocaleString('en-US', { maximumFractionDigits: d }) : numbers(d).format(a);
+  return `${p < 0 ? '−' : '+'}${text}${slim ? '' : '\u00a0'}%`;
+}
 /** A share in per cent, with one decimal where it is `fine`. */
 export const shareAs = (share: number, fine: boolean): string => !Number.isFinite(share) ? '–' : `${numbers(fine ? 1 : 0).format(share * 100)}\u00a0%`;
 export const shareText = (share: number): string => shareAs(share, share * 100 < 10 && share !== 0);

@@ -127,7 +127,7 @@ export class MacroDraw {
     return {
       days, turns, pr, cost: !pane && page.coin === 'BTC' && page.settings.state.holders !== 'off' ? page.cost : null, halvings: page.settings.state.halvings && page.coin === 'BTC', ...(pane ? { pane: pane.scale, say: pane.scale.say } : {}),
       bar: at => { if (pane) return null; const bars = chart.bars(), i = barAt(bars, at); return i < 0 ? null : { a: Math.max(0, dayAt(days, bars.t[i]!)), b: Math.min(days.n - 1, dayAt(days, bars.end[i]! - 1)) }; },
-      level: draw.tool === 'level' || (draw.dragging && draw.get(draw.selected)?.kind === 'level'), from: this.#from(pr),
+      level: draw.tool === 'level' || (draw.dragging && (draw.get(draw.selected)?.kind === 'level' || (draw.get(draw.selected)?.flat === true && draw.dragAxis === 'both'))), from: this.#from(pr),
       marks: (q, room) => {
         const out: { name: string; own: boolean; strokes: { a: Pt; b: Pt }[]; points: readonly Anchor[] }[] = [], a = Math.max(0, dayAt(days, pr.t(q.x - room))), b = Math.min(days.n - 1, dayAt(days, pr.t(q.x + room)) + 1), step = Math.max(1, Math.floor((b - a) / 40));
         if (!pane) for (const l of chart.lines) { const strokes: { a: Pt; b: Pt }[] = []; let was: Pt | null = null; for (let i = a; i <= b; i += step) { const v = l.data[i]!, at = Number.isFinite(v) && v > 0 ? { x: pr.x(days.from + (i + 0.5) * DAY), y: pr.y(v) } : null; if (was && at) strokes.push({ a: was, b: at }); was = at; } if (strokes.length) out.push({ name: l.by === 1 ? l.name : `${l.name} ${multipleText(l.by)}`, own: false, strokes, points: [] }); }
@@ -138,7 +138,7 @@ export class MacroDraw {
   }
   /** The point a straight line in hand starts from: the first one placed, or the other end of one being turned. */
   #from(pr: Projection): Anchor | null {
-    const { draw } = this, straight = (d: Pick<Drawing, 'kind' | 'tool' | 'ruler'>): boolean => (d.kind === 'trend' || d.kind === 'channel' || (d.kind === 'kit' && ['lines', 'channels'].includes(toolOf(d.tool)?.family ?? ''))) && (d.ruler === 'growth') === countsGrowth(pr);
+    const { draw } = this, straight = (d: Pick<Drawing, 'kind' | 'tool' | 'ruler' | 'flat'>): boolean => !d.flat && (d.kind === 'trend' || d.kind === 'channel' || (d.kind === 'kit' && ['lines', 'channels'].includes(toolOf(d.tool)?.family ?? ''))) && (d.ruler === 'growth') === countsGrowth(pr);
     if (draw.tool) { const at = draw.draft?.points; return at?.length === 1 && straight(draw.drafted(at)) ? at[0]! : null; }
     const d = draw.dragging && draw.dragAxis === 'both' ? draw.get(draw.selected) : null; if (!d || d.points.length < 2 || !straight(d) || !this.#pointer) return null;
     const near = [...d.points].sort((a, b) => this.#away2(a, pr) - this.#away2(b, pr)); return near[near.length - 1]!;
@@ -193,7 +193,7 @@ export class MacroDraw {
   has(e: Entry): boolean { return !e.btc || this.page.coin === 'BTC'; }
   entriesOf(f: Family): Entry[] { return ENTRIES.filter(e => e.family === f && this.has(e)); }
   /** Whether this is the tool in hand. */
-  holds(e: Entry): boolean { const d = this.draw; return d.tool !== null && entryFor({ kind: d.tool, tool: d.preset.tool, opts: d.preset.opts, extendLeft: d.preset.extendLeft ?? (d.tool === 'level'), extendRight: d.preset.extendRight ?? false } as Drawing)?.id === e.id; }
+  holds(e: Entry): boolean { const d = this.draw; return d.tool !== null && entryFor({ kind: d.tool, tool: d.preset.tool, opts: d.preset.opts, extendLeft: d.preset.extendLeft ?? (d.tool === 'level'), extendRight: d.preset.extendRight ?? false, flat: d.preset.flat } as Drawing)?.id === e.id; }
   take(e: Entry): void { this.preview = null; if (this.holds(e)) { this.draw.disarm(); return; } this.page.settings.set({ tools: { ...this.page.settings.state.tools, [e.family]: e.id } }); this.draw.arm(e.kind, e.preset); }
   /** The points a tool would be placed on by itself, as its kind keeps them. */
   spots(e: Entry): readonly Anchor[] | null { const v = this.page.chart.view, at = pointsFor(e, this.env, v.t0, v.t1); return at && e.kind === 'position' ? this.draw.shapePosition(at) : at; }

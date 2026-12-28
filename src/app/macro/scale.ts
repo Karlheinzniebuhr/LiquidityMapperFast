@@ -10,6 +10,9 @@ import { View } from '../view.ts';
 export const PROFIT = '#0d9488', LOSS = '#9333ea';
 export type Scale = 'log' | 'linear';
 export const SCALES: readonly Scale[] = ['log', 'linear'];
+/** What the axis' figures say: the prices, or how far each is from the current one. */
+export type AxisSays = 'price' | 'away';
+export const AXIS_SAYS: readonly AxisSays[] = ['price', 'away'];
 
 export class MacroView extends View {
   scale: Scale = 'log';
@@ -154,6 +157,17 @@ export class Stretch {
   }
   /** A hand has the prices from now on, as they stand. */
   end(): void { this.rest = null; this.#up = this.#down = 0; }
+}
+
+/**
+ * Prices for the axis' lines where it says how far each is from `now`: at round multiples of it on a log scale (half, twice, ten times), and at even
+ * round steps in per cent, 0 among them, on a linear one.
+ */
+export function awayTicks(p0: number, p1: number, now: number, height: number, scale: Scale, minPx = 34): number[] {
+  if (!(now > 0)) return []; if (scale === 'log') return priceTicks(p0 / now, p1 / now, height, scale, minPx).map(k => k * now);
+  const need = (p1 - p0) / now * minPx / height; if (!(need > 0) || !(height > 0)) return [];
+  const e = 10 ** Math.floor(Math.log10(need)), step = [1, 2, 5, 10].find(s => s * e >= need)! * e, out: number[] = [];
+  for (let i = Math.ceil((p0 / now - 1) / step); 1 + i * step <= p1 / now && out.length < 200; i++) { const k = 1 + Number((i * step).toPrecision(12)); if (k > 0) out.push(k * now); } return out;
 }
 
 /** Prices for the axis' lines: 1, 2 and 5 of each tenfold on a log scale while it spans enough of them, evenly spaced round numbers otherwise. */

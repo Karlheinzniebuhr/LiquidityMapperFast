@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-macro-scale-keys",
+ "date": "2026-12-28",
+ "kind": "new",
+ "text": {
+  "en": "Macro: the price scale now has its own keys in the corner below it. Log and Lin switch between the logarithmic and linear scales, and % shows how far each price is from the current one. After you stretch or move the price scale by hand, Auto fits it to the candles again.",
+  "de": "Macro: Die Preisskala hat jetzt eigene Tasten in der Ecke darunter. Log und Lin wechseln zwischen logarithmischer und linearer Skala, und % zeigt, wie weit jeder Preis vom aktuellen entfernt ist. Wenn du die Preisskala von Hand streckst oder verschiebst, passt Auto sie wieder an die Kerzen an.",
+  "es": "Macro: la escala de precios tiene ahora sus propios botones en la esquina de abajo. Log y Lin alternan entre las escalas logarítmica y lineal, y % muestra a qué distancia está cada precio del actual. Cuando estiras o mueves la escala a mano, Auto la vuelve a ajustar a las velas.",
+  "fr": "Macro : l’échelle des prix a maintenant ses propres touches dans le coin en dessous. Log et Lin basculent entre les échelles logarithmique et linéaire, et % affiche l’écart de chaque prix par rapport au prix actuel. Lorsque vous étirez ou déplacez l’échelle à la main, Auto la réajuste aux bougies.",
+  "it": "Macro: la scala dei prezzi ora ha i suoi tasti nell’angolo subito sotto. Log e Lin alternano scala logaritmica e lineare, e % mostra quanto dista ogni prezzo da quello attuale. Dopo che hai allungato o spostato la scala a mano, Auto la riadatta alle candele.",
+  "ja": "マクロ：価格目盛りの下の隅に専用のボタンが付きました。「対数」と「線形」で対数スケールと線形スケールを切り替え、「%」で各価格が現在の価格からどれだけ離れているかを表示します。価格目盛りを手動で伸縮したり動かしたりしたあとは、「自動」で再びローソク足に合わせられます。",
+  "ko": "매크로: 가격 눈금 아래 모서리에 전용 버튼이 생겼습니다. ‘로그’와 ‘선형’으로 로그 스케일과 선형 스케일을 전환하고, ‘%’로 각 가격이 현재 가격에서 얼마나 떨어져 있는지 볼 수 있습니다. 가격 눈금을 직접 늘이거나 움직인 뒤에는 ‘자동’ 버튼으로 다시 캔들에 맞출 수 있습니다.",
+  "pt": "Macro: a escala de preços agora tem seus próprios botões no canto abaixo dela. Log e Lin alternam entre as escalas logarítmica e linear, e % mostra a distância de cada preço em relação ao atual. Depois que você estica ou move a escala de preços manualmente, Auto a ajusta de novo às velas.",
+  "ru": "Макро: у шкалы цены появились свои кнопки в углу под ней. Лог и Лин переключают график между логарифмической и линейной шкалой, а % показывает, как далеко каждая цена от текущей. Если вы растянули или сдвинули шкалу цены вручную, кнопка Авто снова подгонит её под свечи.",
+  "tr": "Macro: fiyat ölçeğinin artık altındaki köşede kendi düğmeleri var. Log ve Lin, logaritmik ve lineer ölçekler arasında geçiş yapar; % ise her fiyatın güncel fiyata uzaklığını gösterir. Fiyat ölçeğini elle esnettikten ya da kaydırdıktan sonra Auto onu yeniden mumlara sığdırır.",
+  "uk": "Макро: у шкали цін з’явилися власні кнопки в кутку під нею. Лог і Лін перемикають графік між логарифмічною та лінійною шкалами, а % показує, як далеко кожна ціна від поточної. Якщо ви розтягнули чи зсунули шкалу цін вручну, кнопка Авто знову піджене її під свічки.",
+  "zh": "宏观：价格刻度下方角落新增了专属按钮。“对数”和“线性”用于在对数刻度和线性刻度之间切换，“%”显示各价格距现价有多远。手动拉伸或移动价格刻度后，按“自动”即可让它重新贴合 K 线。"
+ }
+}

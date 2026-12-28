@@ -100,3 +100,17 @@ test('a drawing half made goes with its strip, and the right-hand menu puts a le
   s.strips([RSI, NUPL]); const now = chart.paneOf('rsim')!, e = Object.assign(new FakeEvent('contextmenu'), { clientX: x(chart, 80), clientY: now.top + 30 }); chart.onMenu(e as unknown as MouseEvent, 'strip');
   const menu = (document as unknown as { body: FakeElement }).body.querySelectorAll('button').find(b => /Add level at r/.test(b.textContent)); assert.ok(menu, 'said as the strip says it'); (menu as unknown as { onclick(e: unknown): void }).onclick(new FakeEvent('click')); const [d] = draw.list(); assert.equal(d!.kind, 'level'); assert.equal(d!.pane, 'rsim'); near(d!.points[0]!.p, now.pr.p(30), 1e-6);
 }));
+
+test('a level line stays level over the price and in a strip, whatever the height of the second press, and is not a line of growth', () => stand(s => {
+  const { chart, drawing } = s, { draw } = drawing, at = chart.paneOf('rsim')!; drawing.take(entryOf('levelspan')!); s.press(x(chart, 60), 200); s.press(x(chart, 200), 120);
+  drawing.take(entryOf('levelspan')!); s.press(x(chart, 60), at.top + 60); s.press(x(chart, 300), at.top + 20); const [over, under] = draw.list();
+  for (const [d, p] of [[over!, chart.view.pOf(200, chart.plotH)], [under!, at.pr.p(60)]] as const) { assert.equal(d.flat, true); assert.equal(d.ruler, undefined); assert.equal(d.extendRight, false); near(d.points[0]!.p, p, 1e-6); assert.equal(d.points[1]!.p, d.points[0]!.p); }
+  assert.equal(over!.pane, undefined); assert.equal(under!.pane, 'rsim'); near(under!.points[1]!.t, FROM + 300.5 * DAY, 1); assert.equal(drawing.titleOf(over!), 'Horizontal segment');
+}));
+
+test('the axis can say how far each price is from the current one, which keeps its price; against a line it has that line’s multiples', () => stand(async s => {
+  const { chart } = s, said = async (): Promise<string[]> => { s.texts.length = 0; chart.invalidate(); await s.frame(); return s.texts.map(q => q.replace(/ @.*$/, '').replace(/\u00a0/g, ' ')); };
+  chart.view.scale = 'linear'; const prices = await said(); assert.ok(prices.includes('101.0') && prices.includes('80'), prices.join()); assert.ok(!prices.some(q => /^[+−]\d+ %$/.test(q)), prices.join());
+  chart.says = 'away'; const away = await said(); assert.ok(away.includes('101.0') && away.includes('0 %') && away.includes('−20 %'), away.join()); assert.ok(!away.includes('80'));
+  chart.measure = { name: 'a line', ref: flat(50) }; chart.flat = 1; const against = await said(); assert.ok(!against.includes('0 %') && against.some(q => q.startsWith('×')), against.join());
+}));

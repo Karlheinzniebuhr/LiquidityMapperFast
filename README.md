@@ -133,7 +133,7 @@ Most crypto order-flow tools force a compromise between **speed**, **analytical 
 - **VWAP & anchored profiles**: session, rolling, and fixed/calendar-anchored VWAP lines with deviation bands.
 - **TPO (Market Profile) & Volume profile**: period profiles with point of control (POC), value area, initial balance, hollow rows for secondary venues, and instant fold/unfold (`U`); shared anchor rules for Volume profile.
 - **Key levels**: automatic hourly/daily/session reference levels with non-overlapping price-axis tags.
-- **Drawing tools (`D`)**: eight tools on the left rail — **level / ray**, **zone**, **trend line**, **vertical line**, **note** (with leader line), **Fib retracement** (`0.236`–`0.786`), **parallel channel**, and **long / short position** (entry, stop, target) — with undo/redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`).
+- **Drawing tools (`D`)**: nine tools on the left rail — **level / ray**, **horizontal segment**, **zone**, **trend line**, **vertical line**, **note** (with leader line), **Fib retracement** (`0.236`–`0.786`), **parallel channel**, and **long / short position** (entry, stop, target) — with undo/redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`).
 - **Range tool (`X`)**: drag any time span to inspect a synchronous, coverage-aware summary from every visible pane (map, OI, Delta, Bar stats, Long/Short, Funding, Depth, Liquidity Tracker, and Scripts).
 - **Go to (`G`) & Replay**: jump to any recorded timestamp and replay history as if it were live at `1×`, `10×`, `60×`, or `300×` speed with live candle reconstruction.
 

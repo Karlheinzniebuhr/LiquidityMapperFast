@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MacroView, Stretch, between, nearly, roomFor, dragZoom, priceTicks, priceZoom, steadyPrice, turnPrices, withRoom, zoomPress, type Fit } from '../src/app/macro/scale.ts';
+import { MacroView, Stretch, between, nearly, roomFor, awayTicks, dragZoom, priceTicks, priceZoom, steadyPrice, turnPrices, withRoom, zoomPress, type Fit } from '../src/app/macro/scale.ts';
 import { FOOT_H, stripHeights } from '../src/app/macro/chart.ts';
 
 const near = (a: number, b: number, e = 1e-9): void => assert.ok(Math.abs(a - b) <= e * Math.max(1, Math.abs(b)), `${a} is not ${b}`);
@@ -38,6 +38,15 @@ test('the axis has round prices with room between them, whatever the zoom', () =
     assert.ok(ticks.length >= 2 && ticks.length < 40, `${ticks.length} lines from ${p0} to ${p1} at ${h} on ${scale}`);
     for (let i = 1; i < ys.length; i++) assert.ok(ys[i - 1]! - ys[i]! >= 20, `${ticks[i - 1]} and ${ticks[i]} stand ${ys[i - 1]! - ys[i]!} px apart (${p0}-${p1}, ${h}, ${scale})`);
   }
+});
+
+test('counted from the current price the axis has round shares and multiples of it, the price itself among them, with room between them', () => {
+  for (const [p0, p1, now] of [[0.04, 200_000, 87_000], [15_000, 130_000, 87_123], [44_000, 52_000, 47_311], [80_000, 130_000, 60_000], [0.00001, 0.7, 0.12]] as const) for (const scale of ['log', 'linear'] as const) for (const h of [240, 700]) {
+    const v = new MacroView({ t0: 0, t1: 1, p0, p1 }); v.scale = scale; const ticks = awayTicks(p0, p1, now, h, scale), ys = ticks.map(p => v.yOf(p, h));
+    assert.ok(ticks.length >= 2 && ticks.length < 40, `${ticks.length} lines`); if (now > p0 && now < p1) assert.ok(ticks.some(p => Math.abs(p / now - 1) < 1e-9), `no nought from ${p0} to ${p1} on ${scale}`);
+    for (let i = 0; i < ys.length; i++) { assert.ok(ticks[i]! > 0 && ticks[i]! >= p0 * (1 - 1e-9) && ticks[i]! <= p1 * (1 + 1e-9)); if (i) assert.ok(ys[i - 1]! - ys[i]! >= 20); }
+  }
+  assert.deepEqual(awayTicks(50, 200, 100, 200, 'linear').map(p => Math.round(p)), [50, 100, 150, 200]); assert.deepEqual(awayTicks(1, 2, 0, 200, 'log'), []);
 });
 
 test('room above and below is the share asked for on either scale', () => {

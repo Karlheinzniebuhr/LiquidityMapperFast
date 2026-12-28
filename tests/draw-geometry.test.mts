@@ -40,6 +40,12 @@ test('a level runs across the map, or from its anchor to the right as a ray; a v
   assert.deepEqual(handlesOf(newDrawing('vline', [at(2, 1)], T), pr), [{ x: 200, y: 250, t: [0], p: [] }], 'it moves in time alone');
 });
 
+test('a level line ends where its points are, and each of its handles moves one end in time alone', () => {
+  const line = { ...newDrawing('trend', [at(2, 150), at(6, 150)], T), extendRight: false, flat: true as const }, [s] = strokesOf(line, pr);
+  assert.deepEqual([s!.a, s!.b], [{ x: 200, y: 250 }, { x: 600, y: 250 }]);
+  assert.deepEqual(handlesOf(line, pr), [{ x: 200, y: 250, t: [0], p: [] }, { x: 600, y: 250, t: [1], p: [] }]);
+});
+
 test('the pointer finds the selected drawing\'s handles first, then the topmost stroke, then a zone\'s inside; hidden ones never', () => {
   const zone = newDrawing('zone', [at(1, 180), at(4, 160)], T), trend = newDrawing('trend', [at(0, 195), at(9, 125)], T);
   const list = [zone, trend];

@@ -9,8 +9,9 @@ import { restAt } from '../src/app/macro/ahead-paint.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 import type { Input } from '../src/app/macro/catalog.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
+import { standing } from '../src/app/macro/math.ts';
 import { MacroView } from '../src/app/macro/scale.ts';
-import { TOGETHER, VOTERS } from '../src/app/macro/together.ts';
+import { TOGETHER, VOTERS, together } from '../src/app/macro/together.ts';
 import { PALETTES } from '../src/app/theme.ts';
 import { FakePage } from './fake-dom.mts';
 
@@ -35,6 +36,8 @@ function ringed(s: ReturnType<typeof stand>, more: { on?: number; again?: boolea
   Object.assign(s.map.times, { marks: [m], at: (x: number, y: number, touch: boolean) => near(x, y, touch) ? d : null, has: near, press: (x: number, y: number, touch: boolean) => { if (!near(x, y, touch)) return false; asked.push('press'); return true; }, keep: (q: unknown, touch = false) => { asked.push(q ? touch ? 'keep by touch' : 'keep' : 'let go'); s.map.times.kept = q ? 'top1200' : ''; }, letGo: () => { const had = s.map.times.kept !== ''; s.map.times.kept = ''; if (had) asked.push('gone'); return had; } });
   Object.assign(s.page, { votes: { read: Float64Array.from({ length: days.n }, (_, i) => i === 1200 ? 0.7 : 0.4) } }); return { m, asked, X, Y };
 }
+/** What all signals read on each of the days there are. */
+const juryReads = (): Float64Array => together(days.n, id => standing(reads.get(id)!))!.read;
 const three = (p: number): boolean => Number(p.toPrecision(3)) === p;
 
 test('a press right of today keeps the price of that height on that day; Escape lets it go', () => {
@@ -48,8 +51,16 @@ test('in the line of all signals a height is a reading, and the price is the one
   const { ahead } = stand(); assert.ok(ahead.click(700, H + 30, false)); const got = ahead.all!.read; assert.ok(Math.abs(got - 0.7) < 0.01, `${got}`); assert.equal(ahead.kept!.by, TOGETHER); ahead.letGo();
   assert.ok(ahead.click(700, H + 0.5, false)); assert.ok(ahead.kept!.price > last * 10, 'a reading no price gives is the farthest price it leads to'); assert.ok(ahead.kept!.price <= last * 25);
   // Where far more price adds hardly anything it stops: a little short of the most there is, and of the least, whatever higher or lower reading is asked for.
-  const s = stand(), fan = s.ahead.fan!, most = fan.to(201, last * 24).read(201), least = fan.to(201, last / 24).read(201); for (const [y, end] of [[0.5, most - 0.03], [99.5, least + 0.03]] as const) { assert.ok(s.ahead.click(700, H + y, false)); assert.ok(Math.abs(s.ahead.all!.read - end) < 0.006, `${s.ahead.all!.read} and ${end}`); s.ahead.letGo(); }
+  const s = stand(), fan = s.ahead.fan!, [least, most] = fan.ends(201); assert.ok(most > 0.93 && least < 0.05, `${least} to ${most}`); for (const [y, end] of [[0.5, most], [99.5, least]] as const) { assert.ok(s.ahead.click(700, H + y, false)); assert.ok(Math.abs(s.ahead.all!.read - end) < 0.006, `${s.ahead.all!.read} and ${end}`); s.ahead.letGo(); }
   const at = (level: number): number => { s.ahead.click(700, H + 100 * (1 - level), false); const p = s.ahead.kept!.price; s.ahead.letGo(); return p; }; let was = 0; for (const v of [0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.94, 0.98]) { const p = at(v); assert.ok(p >= was, `${v}`); was = p; }
+});
+test('a reading a steady climb cannot give is met by a later one: the ring stands where the hand is, near and far, up to the highest there has been', () => {
+  const { ahead, chart } = stand(); chart.view.t1 = end + 1400 * DAY; const most = [...juryReads()].filter(Number.isFinite).reduce((a, b) => Math.max(a, b)); let was = 0;
+  for (const n of [40, 300, 749, 1045, 1390]) for (const v of [0.6, 0.8, 0.9, most]) {
+    assert.ok(ahead.click(chart.view.xOf(end + (n - 0.5) * DAY, W), H + 100 * (1 - v), false)); const { way } = ahead.rows!, k = ahead.kept!; assert.equal(way.days, n); assert.ok(Math.abs(way.read(n) - v) < 0.012, `${v} in ${n} days: ${way.read(n)}`); assert.ok(k.price <= last * 24.1);
+    if (n > 60) assert.equal(way.hold > 0, k.over !== undefined); if (n === 1045) { assert.ok((k.over ?? n) <= (was || n), 'the higher, the later'); was = k.over ?? n; } ahead.letGo();
+  }
+  assert.ok(was >= 60 && was < 200, `${was} days`);
 });
 test('on a row it is the nearest price at which the signal is among its lowest or its highest; one that ends today asks for nothing', () => {
   const { ahead } = stand('mvrv'), s = new SignalsAhead(grounds), n = 201, over = moveOf('mvrv'), low = s.priceAt('mvrv', n, 0.05, over)!, high = s.priceAt('mvrv', n, 0.95, over)!, near = Math.abs(Math.log(low / last)) < Math.abs(Math.log(high / last)) ? low : high;

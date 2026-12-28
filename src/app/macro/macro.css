@@ -268,6 +268,26 @@ html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 .mc-striptools > span { position: absolute; pointer-events: auto; }
 .aiming .mc-striptools { visibility: hidden; }
 .mc-tall { --lone: var(--lone-tall-11); }
+
+/* The price axis' keys: its scale and what its figures say in the free corner under it, and at its foot the way back to prices that follow the candles. */
+.mc-axis { position: absolute; right: 0; top: 0; bottom: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+.mc-axis[hidden], .mc-axis > [hidden] { display: none; }
+.mc-axis-foot { position: absolute; left: 1px; right: 0; bottom: 0; height: calc(var(--foot) - 1px); display: flex; gap: 1px; }
+.mc-axis button { pointer-events: auto; min-height: 0; min-width: 0; padding: 0; font-size: 10.5px; font-weight: 600; line-height: 1; }
+.mc-axis button::before { content: none; }
+/* Part of the axis, whatever a theme's keys look like: words on its own ground, with a bar in the lamps' colour over the one that is on. */
+.mc-axis-foot > button { border: 0 !important; border-image: none !important; border-radius: 0 !important; background: none !important; color: var(--muted) !important; box-shadow: none !important; text-shadow: none !important; }
+.mc-axis-foot > .mc-axis-scale { flex: 1 1 auto; display: flex; align-items: stretch; }
+.mc-axis-scale > span { flex: 1 1 0; display: flex; align-items: center; justify-content: center; }
+.mc-axis-foot > .mc-axis-away { flex: 0 0 19px; border-left: 1px solid var(--line) !important; }
+.mc-axis-foot .on { color: var(--text) !important; box-shadow: inset 0 2px 0 var(--ui) !important; }
+.mc-axis-foot > button:hover:not(:disabled) { color: var(--text) !important; }
+.mc-axis button:disabled { opacity: .35; }
+.mc-axis > .mc-axis-auto { position: absolute; left: 6px; right: 5px; height: 18px; }
+/* On a phone the corner has room for one word, the scale that holds; the per cents are in the sheet. */
+.mc-axis.slim .mc-axis-away, .mc-axis.slim .mc-axis-scale > span:not(.on) { display: none; }
+.mc-axis.slim .mc-axis-scale > .on { box-shadow: none !important; }
+.mc-axis.slim button::after { content: ""; position: absolute; inset: -14px 0 0 -10px; } .mc-axis.slim > .mc-axis-auto { left: 1px; right: 1px; height: 22px; } .mc-axis.slim > .mc-axis-auto::after { inset: -12px 0 -2px -10px; }
 .script-row-tool > :is(.mc-tall, .mc-dye)[aria-pressed="true"] { opacity: 1; }
 /* A line that goes from hollow to full: the price drawn in the strip's colours. */
 .mc-dye { --lone: var(--lone-dye-11); }

@@ -77,6 +77,8 @@ export interface Drawing {
    * drawing was before the Macro view. It is the same line on either scale and bends on the other.
    */
   ruler?: 'growth';
+  /** A trend line that stays level: one price from one moment to another. Its ends move in time alone, and the line as a whole in price. */
+  flat?: true;
   /**
    * The pane under the price it stands in (the Macro view), by its indicator's id: its points' `p` is then a reading of that indicator, which can
    * be zero or less, and it is drawn there alone. Absent: on the price.
@@ -221,6 +223,8 @@ export function readDrawing(raw: unknown): Drawing | null {
     created: finite(s.created) ? s.created : 0,
     ...(kind === 'kit' ? { tool: s.tool as string, opts: readOpts(s.opts) } : {}),
     ...(s.ruler === 'growth' ? { ruler: 'growth' as const } : {}),
+    // Level only while its two ends are at one price; an older page, which does not know the word, keeps the same line without it.
+    ...(kind === 'trend' && s.flat === true && points[0]!.p === points[1]!.p ? { flat: true as const } : {}),
     ...(pane ? { pane } : {}),
   };
 }

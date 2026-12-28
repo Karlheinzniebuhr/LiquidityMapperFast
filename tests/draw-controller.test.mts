@@ -64,6 +64,23 @@ test('a zone takes two clicks; the same point twice is not the second; Keep the 
   assert.equal(s.draw.list().length, 1); assert.equal(s.draw.tool, 'zone', 'kept armed');
 });
 
+test('a level line is two clicks at the first one\'s price; its ends move in time alone, the line in price, onto a candle\'s high too', () => {
+  const s = setup({ settings: { magnet: 'off' } }), line = () => s.draw.get(s.draw.selected!)!, hours = () => line().points.map(q => Math.round((q.t - T) / H * 10) / 10), prices = () => line().points.map(q => Math.round(q.p * 10) / 10);
+  s.draw.arm('trend', { flat: true });
+  s.draw.click({ x: x(4), y: y(150) }, false, false); assert.equal(s.draw.hint(false), 'Click where it ends.');
+  s.draw.move({ x: x(6), y: y(180) }, false, false); assert.equal(s.draw.cursor!.y, y(150), 'the ring stays at the first one\'s height');
+  s.draw.click({ x: x(4) + 1, y: y(190) }, false, false); assert.equal(s.draw.list().length, 0, 'the same moment twice is no line, however far apart in price');
+  s.draw.click({ x: x(8), y: y(180) }, false, false);
+  assert.equal(line().kind, 'trend'); assert.equal(line().flat, true); assert.equal(line().ruler, undefined); assert.deepEqual(prices(), [150, 150]); assert.deepEqual(hours(), [4, 8]);
+  assert.equal(s.saved!.version, 1, 'an older page keeps the line');
+  assert.ok(s.draw.down({ x: x(8), y: y(150) }, false)); s.draw.move({ x: x(9), y: y(120) }, false, false); s.draw.up();
+  assert.deepEqual(prices(), [150, 150], 'an end pulled down leaves the price be'); assert.deepEqual(hours(), [4, 9]);
+  assert.ok(s.draw.down({ x: x(6), y: y(150) }, false)); s.draw.move({ x: x(5), y: y(140) }, false, false); s.draw.up();
+  assert.deepEqual(prices(), [140, 140], 'the line itself takes both along'); assert.deepEqual(hours(), [3, 8]);
+  s.settings = { magnet: 'weak' }; assert.ok(s.draw.down({ x: x(4), y: y(140) }, false)); s.draw.move({ x: 250, y: y(160) + 3 }, false, false); s.draw.up();
+  assert.deepEqual(prices(), [160, 160], 'on the high of the candle under the pointer');
+});
+
 test('only the selected drawing drags: a handle moves its point, its stroke moves it whole, one step to undo', () => {
   const s = setup({ settings: { magnet: 'off' } });
   s.draw.arm('trend'); s.draw.click({ x: x(1), y: y(150) }, false, false); s.draw.click({ x: x(5), y: y(170) }, false, false);

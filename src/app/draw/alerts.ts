@@ -111,7 +111,7 @@ export function reached(prev: PriceLook | null, look: PriceLook, drawings: reado
     } else {
       const then = linePrice(d, prev.at), now = linePrice(d, look.at);
       if (!(then > 0) || !(now > 0)) continue;
-      if ((was < then && hi >= now) || (was > then && lo <= now)) out.push({ id: d.id, kind: 'trend', price: now });
+      if ((was < then && hi >= now) || (was > then && lo <= now)) out.push({ id: d.id, kind: d.flat ? 'level' : 'trend', price: now });
     }
   }
   return out;

@@ -22,6 +22,16 @@ const GROWTHS: readonly number[] = [...RISING.map(g => -g).reverse(), 0, ...RISI
 const LENGTHS: readonly (readonly number[])[] = [NEAR_DAYS, MOST_DAYS].map(most => GROWTHS.map((g, k) => { const near = Math.abs(GROWTHS[k + (g > 0 ? -1 : g < 0 ? 1 : 0)]!); return near > 0 ? Math.min(most, Math.ceil(REACH / near)) : most; }));
 /** The growths of the way `k`, the next one and one beyond each; past the last ones there is none. */
 const around = (k: number): number[] => [k - 1, k, k + 1, k + 2].map(q => GROWTHS[q] ?? NaN);
+/** How far a price goes evenly from today for a reading, as a multiple of today's, up and down: about as far as from a low to the next top, and from a top to the next low. For a reading beyond, it stands still first and gets there in fewer days. */
+const EVENLY = { up: 8, down: 1 / 4 } as const;
+/** The fewest days it gets there in; and what each number of days tried is of the one before. */
+export const SWIFT = 60;
+const LONGER = 1.35;
+/** The farthest price a reading leads to, as a multiple of today's: some lie where no chart would be left. And how far short of what even that one gives a reading asked for stops: beyond it far more price adds hardly anything. */
+export const FARTHEST = 24;
+const SHORT = { up: 0.03, down: 0.01 } as const;
+/** A reading beyond the even ways is worked out on days this far apart, and between two of them by how near each is: a hand that leads the place about meets a new one now and then alone. */
+const APART = 32;
 /** The order they are followed in where nobody waits for one: from the way that stands still outward, both sides in turn. */
 const ORDER: readonly number[] = GROWTHS.map((_, k) => k).sort((a, b) => Math.abs(a - STILL) - Math.abs(b - STILL) || a - b);
 
@@ -32,11 +42,16 @@ function between(x: readonly number[], a: number, u: number, v: number, b: numbe
 }
 
 interface Ray { readonly read: Float32Array; readonly votes: readonly Float32Array[]; readonly places: ReadonlyMap<string, Float32Array> }
+/** The two such days around a day, and how far it is from the first toward the second. */
+const beside = (n: number): readonly [number, number, number] => { const a = Math.min(MOST_DAYS - 1, Math.max(APART * 2, Math.floor(n / APART) * APART)), b = Math.min(MOST_DAYS, a + APART); return [a, b, Math.max(0, Math.min(1, (n - a) / (b - a)))]; };
+const mix = (a: number, b: number, w: number): number => a * (b / a) ** w;
+/** A price that gives a reading, and how it gets there: evenly from today, or, with `over`, only in the last so many days. */
+export interface Answer { readonly price: number; readonly over?: number }
 /** One way: what the signals say on each of its days, counted from today (1: tomorrow). NaN for a signal that cannot be told. `hold`: how many days the price stands still first (0: it goes evenly from today). */
 export interface Way { readonly days: number; readonly price: number; readonly hold: number; closeOn(day: number): number; read(day: number): number; vote(family: number, day: number): number; place(id: string, day: number): number }
 
 export class Fan {
-  readonly #rays: readonly (Ray | null)[][] = LENGTHS.map(l => l.map(() => null)); readonly #left = [0, 0]; #far = false; #late: { readonly over: number; readonly way: Way } | null = null;
+  readonly #rays: readonly (Ray | null)[][] = LENGTHS.map(l => l.map(() => null)); readonly #left = [0, 0]; #far = false; readonly #swift = new Map<string, number>(); #late: { readonly over: number; readonly way: Way } | null = null;
   constructor(private readonly signals: SignalsAhead) {}
   get start(): number { return this.signals.start; }
   /** A way followed at least that many days: a far one serves the near days too. */
@@ -76,5 +91,32 @@ export class Fan {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.#says(m, n) >= level) hi = m; else lo = m; }
     const x = around(lo), [a, u, v, b] = [lo - 1, lo, hi, hi + 1].map(k => this.#says(k, n)) as [number, number, number, number]; let from = 0, to = 1; for (let i = 0; i < 24; i++) { const m = (from + to) / 2; if (between(x, a, u, v, b, m) >= level) to = m; else from = m; }
     const far = (GROWTHS[lo]! + (GROWTHS[hi]! - GROWTHS[lo]!) * to) * n; return Math.abs(far) <= REACH ? this.start * Math.exp(far) : null;
+  }
+  /** What all of them together would read that many days on, had the price stood still and then gone to `times` today's in the last `over` of them. */
+  #swiftly(n: number, times: number, over: number): number {
+    const key = `${n}|${times.toPrecision(5)}|${over}`; let v = this.#swift.get(key); if (v === undefined) this.#swift.set(key, v = allAhead(this.signals, evenWay(this.start, this.start * times, n, over), n - over).read[n - 1]!); return v;
+  }
+  /** The least and the most all of them together can be asked to read so many days on. */
+  ends(days: number): readonly [number, number] { const n = Math.max(1, Math.round(days)), [a, b, w] = beside(n), at = (times: number): number => n > SWIFT ? this.#swiftly(a, times, SWIFT) * (1 - w) + this.#swiftly(b, times, SWIFT) * w : this.to(n, this.start * times).read(n); return [at(1 / FARTHEST) + SHORT.down, at(FARTHEST) - SHORT.up]; }
+  /**
+   * How the price would have to go for all of them together to read `level` that many days on. Evenly from today, while that leads no further than `EVENLY`; for a reading
+   * beyond, it stands still first and goes as far in as many of the last days as still give it; and where even the fewest do not, it goes further in those. Each begins where the
+   * one before ends, so a reading that moves on moves the price without a jump. Short of the most and the least of all that (`ends`).
+   */
+  wayFor(days: number, level: number): Answer {
+    const n = Math.max(1, Math.min(MOST_DAYS, Math.round(days))), { start } = this, up = level > this.to(n, start).read(n), far = up ? EVENLY.up : EVENLY.down, beyond = up ? FARTHEST : 1 / FARTHEST, even = this.priceAt(n, level);
+    if (even !== null && Math.abs(Math.log(even / start)) <= Math.abs(Math.log(far))) return { price: even };
+    const [least, most] = this.ends(n), v = Math.max(least, Math.min(most, level)); if (n <= SWIFT) { const p = this.priceAt(n, v) ?? start * beyond; return { price: Math.max(start / FARTHEST, Math.min(start * FARTHEST, p)) }; }
+    const [a, b, w] = beside(n), u = this.#answer(a, v, up), z = w > 0 ? this.#answer(b, v, up) : u, over = Math.max(SWIFT, Math.round(mix(u.over, z.over, w))), times = mix(u.times, z.times, w); return over >= n ? { price: start * times } : { price: start * times, over };
+  }
+  /** The same on one of those days, as a multiple of today's price: as far as the even ways lead and in as many of the last days as still give it, or in the fewest and further. */
+  #answer(m: number, v: number, up: boolean): { readonly times: number; readonly over: number } {
+    const far = up ? EVENLY.up : EVENLY.down, sign = up ? 1 : -1, past = (read: number): boolean => sign * (read - v) >= 0;
+    if (past(this.#swiftly(m, far, SWIFT))) {
+      const tries = [SWIFT]; while (tries.at(-1)! * LONGER < m) tries.push(Math.round(tries.at(-1)! * LONGER)); let lo = 0, hi = tries.length; while (hi - lo > 1) { const k = (lo + hi) >> 1; if (past(this.#swiftly(m, far, tries[k]!))) lo = k; else hi = k; }
+      // Between two numbers of days tried, by how near each comes; the last one is all of them, which is the even way.
+      const all = hi === tries.length, near = this.#swiftly(m, far, tries[lo]!), off = all ? this.to(m, this.start * far).read(m) : this.#swiftly(m, far, tries[hi]!); return { times: far, over: mix(tries[lo]!, all ? m : tries[hi]!, near === off ? 0 : Math.max(0, Math.min(1, (v - near) / (off - near)))) };
+    }
+    let near = Math.log(far), off = Math.log(up ? FARTHEST : 1 / FARTHEST); for (let i = 0; i < 6; i++) { const mid = (near + off) / 2; if (past(this.#swiftly(m, Math.exp(mid), SWIFT))) off = mid; else near = mid; } return { times: Math.exp((near + off) / 2), over: SWIFT };
   }
 }

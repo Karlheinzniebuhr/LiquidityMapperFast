@@ -159,7 +159,7 @@ export const EDGE_MIN = 28;
 export const edgeMinFor = (tol: number): number => Math.max(EDGE_MIN, tol * 4);
 
 /**
- * Where a drawing's handles are: one for each point (a vertical line's halfway down the plot, a level's at its anchor), and a zone has the
+ * Where a drawing's handles are: one for each point (a vertical line's halfway down the plot, a level's at its anchor; a level line's move its ends in time alone), and a zone has the
  * corners it has no point at and the middle of each edge besides: eight in all; one that runs on to the right edge has no right side or right
  * corners: six. A middle stands on the part of its edge that is in view, and only where that part is `minEdge` long (`EDGE_MIN`, longer for a finger).
  */
@@ -173,7 +173,7 @@ export function handlesOf(d: Drawing, pr: Projection, minEdge: number = EDGE_MIN
     const b = positionBox(d, pr), side = b.x0 < 0 && b.x1 > 0 ? Math.min(b.x1, pr.w) / 2 : b.x0;
     return [{ x: b.x0, y: b.entry, t: [0], p: [0] }, { x: side, y: b.stop, t: [], p: [1] }, { x: side, y: b.target, t: [], p: [2] }, { x: b.x1, y: b.entry, t: [1, 2], p: [] }];
   }
-  const own: Handle[] = d.points.map((q, i) => ({ x: pr.x(q.t), y: d.kind === 'vline' ? pr.h / 2 : pr.y(q.p), t: [i], p: d.kind === 'vline' ? [] : [i] }));
+  const own: Handle[] = d.points.map((q, i) => ({ x: pr.x(q.t), y: d.kind === 'vline' ? pr.h / 2 : pr.y(q.p), t: [i], p: d.kind === 'vline' || d.flat ? [] : [i] }));
   if (d.kind !== 'zone') return own;
   const [a, b] = own as [Handle, Handle];
   const left = a.x <= b.x ? 0 : 1, top = a.y <= b.y ? 0 : 1;

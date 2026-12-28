@@ -238,9 +238,10 @@ export class MacroBar {
     this.root.replaceChildren(el('div', { class: this.#one ? 'tb-bar mc-rows mc-one' : 'tb-bar mc-rows' }, el('span', { class: 'mc-coin' }, this.#face), el('div', { class: 'mc-head' }, this.#spanKeys(), el('span', { class: 'mc-ends' }, more, ...(plus ? [plus] : []))), ...(this.#one ? [lamps] : []), swipe, h.knob(), pen));
   }
   #sheet(at: HTMLElement): void {
+    const axis = this.#key(t('Price scale in %'), t('Shows how far each price is from the current one: +100 % is twice as much, −50 % half'), b => { this.host.set({ axis: this.host.state().axis === 'away' ? 'price' : 'away' }); lamp(b, this.host.state().axis === 'away'); }, 'led-btn'); lamp(axis, this.host.state().axis === 'away');
     const h = this.host, s = h.state(), row = (...n: HTMLElement[]): HTMLElement => el('div', { class: 'mc-sheet-row' }, ...n), chain = h.coin() === 'BTC';
     openPanel(at, { title: t('Macro view'), width: 340, align: 'right' }, (_tools, body) => {
-      body.append(heading(t('Chart')), row(this.#log!, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b)), ...(h.horizon?.()?.row(closePanel) ?? [])),
+      body.append(heading(t('Chart')), row(this.#log!, axis, this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), a => h.costMenu(a))] : []), this.#key(t('Marks'), '', b => h.marksMenu(b)), ...(h.horizon?.()?.row(closePanel) ?? [])),
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Highs')], ['low', t('Lows')], ...(h.valueFold() ? [['value', tc('Value', 'a zone of the Compass')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),

@@ -200,7 +200,7 @@ function outcomeWord(e: DeliveryEntry): string {
 function bellRow(draw: DrawController, coin: string, d: Drawing, now: number, rerender: () => void): HTMLElement {
   const what = d.kind === 'zone'
     ? t('zone {low} to {high}', { low: fmtPrice(Math.min(d.points[0]!.p, d.points[1]!.p)), high: fmtPrice(Math.max(d.points[0]!.p, d.points[1]!.p)) })
-    : d.kind === 'trend' ? t('trend line') : t('level {price}', { price: fmtPrice(d.points[0]!.p) });
+    : d.kind === 'trend' && !d.flat ? t('trend line') : t('level {price}', { price: fmtPrice(d.points[0]!.p) });
   // A drawing that ended, or one hidden, never goes off: said, and greyed.
   const ended = alertEnded(d, now), quiet = ended || d.hidden;
   const name = el('span', { class: 'notify-bell-name', textContent: `${coin} · ${what}${d.text.trim() ? ` · ${d.text.trim()}` : ''}${ended ? ` · ${t('ended')}` : ''}${d.hidden ? ` · ${t('hidden')}` : ''}` });

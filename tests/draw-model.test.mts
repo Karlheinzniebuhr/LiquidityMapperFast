@@ -39,6 +39,13 @@ test('a saved drawing is read field by field: wrong points drop it, a wrong look
   }
 });
 
+test('a level line is read back as one only while its two ends are at one price, and no other kind takes the word', () => {
+  const flat = { ...newDrawing('trend', [at(0, 80_000), at(3, 80_000)], T), flat: true as const };
+  assert.deepEqual(readDrawing(JSON.parse(JSON.stringify(flat))), flat);
+  assert.equal(readDrawing({ ...flat, points: [at(0, 80_000), at(3, 80_001)] })!.flat, undefined); assert.equal(readDrawing({ ...flat, flat: 'yes' })!.flat, undefined);
+  assert.equal(readDrawing({ ...flat, kind: 'zone', points: [at(0, 80_000), at(3, 81_000)] })!.flat, undefined);
+});
+
 test('a document keeps each coin\'s valid drawings once, at most a coin\'s cap, and a newer document is not read at all', () => {
   const a = newDrawing('level', [at(0, 1)], T), b = newDrawing('vline', [at(1, 1)], T + 1);
   const doc = readDoc({ version: 1, coins: { BTC: [b, a, a, { junk: true }], 'bad coin!': [a], ETH: 'no' } })!;

@@ -14,6 +14,7 @@ import type { Drawing } from '../draw/model.ts';
 import { MacroBar, lampOf, opensOn, type SpanChoice } from './bar.ts';
 import type { GaugeLook, Reading } from './meter.ts';
 import { Moves, samePlaces, withMultiple, type Moved } from './pull.ts';
+import { AxisKeys } from './axis-keys.ts';
 import { Legend, StripTools, type LegendLine, type SideLine } from './legend.ts';
 import { INDICATORS, WOKE_SERIES, hasFor, indicator, inksOf, leansOf, sinceDay, wokeBy, type Indicator, type Input, type Made, type Pair } from './catalog.ts';
 import { onDays, type ChainSeries, type CostMap, type Part, type PriceFile } from './data.ts';
@@ -95,7 +96,7 @@ export class MacroPage {
   readonly settings = new MacroStore(undefined, compactBar());
   readonly tour: TourDoor; readonly course: CourseDoor;
   readonly chart: MacroChart; readonly bar: MacroBar;
-  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly horizon: HorizonView; readonly followed: FollowedView; readonly ahead: AheadView; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
+  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #axisKeys: AxisKeys; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly horizon: HorizonView; readonly followed: FollowedView; readonly ahead: AheadView; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
   readonly #stage = el('div', { class: 'mc-stage' });
   #coin: MacroCoin = 'BTC'; #file: PriceFile | null = null; #days: Days = emptyDays(); #cut: Days = emptyDays();
   #chain = new Map<string, ChainSeries>(); #aligned = new Map<string, Float64Array>(); #asked = new Set<string>();
@@ -121,6 +122,7 @@ export class MacroPage {
       measure: id => this.measure(this.settings.state.measure === id ? '' : id), multiple: (at, id) => this.#multipleMenu(at, id), measuring: () => this.settings.state.measure, home: id => this.sendHome(id), reset: () => this.reset(), light: id => { chart.lit = id ? chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id).map(l => l.id) : []; chart.invalidateOver(); }, sources: short => this.#sources(short),
       asOf: () => this.#asOf === null ? null : dayWords(this.#days.from + this.#asOf * DAY), horizon: () => this.horizon.on, folds: () => { this.#say(); this.#place(); chart.invalidate(); },
     });
+    this.#axisKeys = new AxisKeys(chart, { state: () => this.settings.state, set: patch => this.settings.set(patch) });
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall,
       dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }) });
     chart.onTall = (id, share, done) => this.#tall(id, share, done);
@@ -137,7 +139,7 @@ export class MacroPage {
     } });
     // The bar's lamps are drawn as sharp as the chart in a picture of the page.
     sharpens({ resize: () => { /* drawn in the size asked for */ }, paint: () => { if (this.#shown) this.bar.lampsAgain(); } });
-    chart.legend = this.#legend.root; chart.root.append(this.#legend.root, this.#stripTools.root, this.#replay.root, this.#survived.root);
+    chart.legend = this.#legend.root; chart.root.append(this.#legend.root, this.#stripTools.root, this.#axisKeys.root, this.#replay.root, this.#survived.root);
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
     chart.onPoint = day => { this.#pointed = day; this.bar.needles(); this.#say(); };
     chart.onView = () => { this.bar.spans(); this.#place(); this.#say(); };
@@ -435,7 +437,7 @@ export class MacroPage {
         if (home === 1 && by !== 1) ghosts.push({ id: l.key + GHOST, name: l.name, color, width: k ? 1.1 : 1.8, dashed: false, data: l.data.subarray(0, n), by: 1, home, since, ghost: true }); });
       else strips.push({ id, name: r.i.name(), color, data: r.made.read.subarray(0, n), log: !!r.i.log, place: r.place.subarray(0, n), marks: r.i.marks ?? [], since: Math.max(0, r.since), say: v => r.i.say(v), ...(id === TOGETHER ? { art: this.#allStrip } : {}) });
     }
-    chart.days = this.#cut; chart.view.scale = s.scale; chart.grain = s.grain; for (const l of ghosts) this.#lineOwner.set(l.id, this.#lineOwner.get(l.id.slice(0, -GHOST.length))!); chart.lines = [...lines, ...ghosts]; chart.strips = strips; if (!strips.some(q => q.art === this.#allStrip)) this.#allStrip.quiet(); chart.tall = s.tall; chart.dye = this.#dyeNow();
+    chart.days = this.#cut; chart.view.scale = s.scale; chart.says = s.axis; chart.grain = s.grain; for (const l of ghosts) this.#lineOwner.set(l.id, this.#lineOwner.get(l.id.slice(0, -GHOST.length))!); chart.lines = [...lines, ...ghosts]; chart.strips = strips; if (!strips.some(q => q.art === this.#allStrip)) this.#allStrip.quiet(); chart.tall = s.tall; chart.dye = this.#dyeNow();
     chart.cost = btc ? this.#cost : null; chart.holders = btc ? s.holders : 'off'; chart.tint = s.tint; chart.ladder = btc && s.ladder && s.holders !== 'off'; chart.halvings = s.halvings && btc;
     chart.turns = s.turns ? [...this.#range(), ...this.#turns.filter(q => q.size >= 0.35)] : []; chart.bubbles = this.#asOf === null ? this.#bubbles : this.#bubbles.filter(b => b.day < n);
     const m = s.measure ? this.ready(s.measure) : null; if (m && chart.measure) chart.measure = { name: m.i.name(), ref: times(m.made.lines[0]!.data, this.by(s.measure)).subarray(0, n) };
@@ -451,7 +453,7 @@ export class MacroPage {
     const own = this.chart, v = own.view, ink = (id: string, or: string): string => { const i = this.ready(id)?.i; return i ? (this.#inks.get(i.id) ?? i.color)[p.dark ? 1 : 0] : or; };
     chart.days = own.days; chart.decimals = own.decimals; chart.grain = own.grain; chart.cost = own.cost; chart.holders = own.holders; chart.tint = own.tint; chart.halvings = own.halvings; chart.turns = own.turns; chart.bubbles = own.bubbles; chart.stay = own.stay; chart.measure = own.measure; chart.flat = own.flat; chart.auto = own.auto;
     chart.lines = own.lines.map(l => ({ ...l, color: ink(this.#lineOwner.get(l.id) ?? '', l.color) })); chart.strips = own.strips.flatMap(s => s.art ? s.art.still ? [{ ...s, art: s.art.still }] : [] : [{ ...s, color: ink(s.id, s.color) }]); chart.tall = own.tall; chart.dye = this.#dyeNow(p);
-    chart.view.scale = v.scale; chart.view.t0 = v.t0; chart.view.t1 = v.t1; chart.view.p0 = v.p0; chart.view.p1 = v.p1; chart.invalidate();
+    chart.view.scale = v.scale; chart.says = own.says; chart.view.t0 = v.t0; chart.view.t1 = v.t1; chart.view.p0 = v.p0; chart.view.p1 = v.p1; chart.invalidate();
   }
   /** The highest price so far and the lowest since: where the price is now lies between them, so they are named before all other turns. */
   #range(): Turn[] {
@@ -464,7 +466,7 @@ export class MacroPage {
     const { [id]: was, ...rest } = this.settings.state.tall, tall = share !== null ? { ...rest, [id]: share } : was ? rest : { ...rest, [id]: id === TOGETHER ? 0.64 : 0.45 };
     if (done) this.#put({ tall }); else { this.chart.tall = tall; this.#place(); }
   }
-  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; this.chart.legendFoot = this.#legend.foot + 6; if (!this.horizon.pointed && !this.followed.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
+  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; this.chart.legendFoot = this.#legend.foot + 6; if (!this.horizon.pointed && !this.followed.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#axisKeys.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), moved: this.by(id) !== this.home(id), lines: mine, early: r.since > 0 && day < r.since }); }

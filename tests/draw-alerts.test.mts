@@ -22,6 +22,12 @@ test('a level goes off when the price moves through it or touches it, never whil
   assert.deepEqual(reached(look(99, T), look(101, T + 1_000), [{ ...d, alert: false }, { ...d, hidden: true }]), [], 'no bell, or hidden: nothing');
 });
 
+test('a level line rings as a level does, from its start to its end and at its price', () => {
+  const line = bell({ ...newDrawing('trend', [{ t: T - H, p: 100 }, { t: T + H, p: 100 }], T), extendRight: false, flat: true as const });
+  assert.deepEqual(reached(look(99, T), look(101, T + 1_000), [line]), [{ id: line.id, kind: 'level', price: 100 }]);
+  assert.deepEqual(reached(look(99, T + 2 * H), look(101, T + 2 * H + 1_000), [line]), [], 'it has ended'); assert.ok(alertEnded(line, T + 2 * H));
+});
+
 test('two readings of different markets, too far apart or out of order are never compared', () => {
   const d = level(100);
   assert.deepEqual(reached(look(99, T, null, 'binance:BTCUSDT'), look(101, T + 1_000, null, 'bybit:BTCUSDT'), [d]), [], 'a spot price then a perpetual\'s');

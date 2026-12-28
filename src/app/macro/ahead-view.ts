@@ -1,7 +1,7 @@
 import { HoverCard } from '../hovercard.ts';
 import { t } from '../i18n.ts';
 import { REACH, RUNS_ON, SignalsAhead, moveOf } from './ahead.ts';
-import { Fan, MOST_DAYS, NEAR_DAYS, type Way } from './ahead-fan.ts';
+import { FARTHEST, Fan, MOST_DAYS, NEAR_DAYS, SWIFT, type Way } from './ahead-fan.ts';
 import { passSays, passesOf, type Pass } from './ahead-marks.ts';
 import { paintDoors, paintRing, paintWay, type Doors, type Ring, type WayStep } from './ahead-paint.ts';
 import { DAY } from './candles.ts';
@@ -36,16 +36,14 @@ const ROOM_DAYS = 500, DWELL_MS = 150, PIECES = 72;
 const APART = 8, SLICE_MS = 7;
 /** How near a mouse and a finger have to come to a place that is kept to let go of it; and how far a mouse then moves before it asks again (px). */
 const ON_IT = 9, ON_IT_TOUCH = 16, MOVED = 6;
-/** The farthest price a reading of the signals leads to, as a multiple of today's: some lie where no chart would be left. */
-const FARTHEST = 24;
-/** A reading asked for in the strip stops this short of the most (or least) that even such a price would give: beyond it far more price adds hardly anything. */
-const SHORT = 0.03;
 /** How near a hand over the price has to come to a day that an earlier top or low points to, to stand on it (px). */
 const ON_DAY = 5;
 /** About as wide as the words beside a place come out (px). */
 const WORDS_W = 230;
 /** The fan is made anew once today's price is further from where it was made than this (a growth). */
 const DRIFT = 0.01;
+/** The days in which a price gets to a ring's reading are counted anew once they are this many more or fewer. */
+const SAME_RUN = 3;
 
 /** A price supposed on a day to come: the start of that day, the price, and by what it was meant: the Compass, all signals, or one of them. */
 export interface Place { readonly at: number; readonly price: number; readonly by: string; /** Asked for by a reading, in a strip: the price may lie beyond the scale, which then widens to hold it. */ readonly far?: boolean; /** Asked for by a ring in time: the top or low it belongs to (`markOf`). */ readonly ring?: string; /** The days the price takes to get there, at the end of a time it stands still; without it, it goes evenly from today. */ readonly over?: number }
@@ -128,7 +126,7 @@ export class AheadView implements ChartGuest {
   #keep(to: Place | null, on: Dot | null = null, touch = false): void { if (on || (this.#kept?.ring && this.#kept.ring !== to?.ring)) this.map.times.keep(on, touch); this.#kept = to; }
   /** A ring in time moves on with the low it is counted from, and the price that would give its reading with today's: the place kept there goes along. */
   #keepUp(): void {
-    const k = this.#kept, m = k?.ring ? this.map.times.marks.find(q => markOf(q) === k.ring) : null, v = m ? this.page.votes?.read[m.was] : undefined, to = m && v !== undefined ? this.#ringAt(m, v) : null; if (k && to && (to.at !== k.at || Math.abs(Math.log(to.price / k.price)) > DRIFT)) this.#kept = to;
+    const k = this.#kept, m = k?.ring ? this.map.times.marks.find(q => markOf(q) === k.ring) : null, v = m ? this.page.votes?.read[m.was] : undefined, to = m && v !== undefined ? this.#ringAt(m, v) : null; if (k && to && (to.at !== k.at || Math.abs(Math.log(to.price / k.price)) > DRIFT || Math.abs((to.over ?? 0) - (k.over ?? 0)) > SAME_RUN)) this.#kept = to;
   }
   quiet(): void { this.#aim = null; this.#offers = this.#left = null; this.#rested = 0; window.clearTimeout(this.#wait); this.#dim(); this.#card?.hide(); this.followed?.quiet(); this.#say(); }
   owns(): boolean { return this.followed?.owns() ?? false; }
@@ -156,13 +154,10 @@ export class AheadView implements ChartGuest {
   #within(price: number): number { const start = this.fan?.start; return start === undefined ? price : start * Math.exp(Math.max(-REACH, Math.min(REACH, Math.log(price / start)))); }
   /** A price within the reach of the chart. */
   #near(price: number): number { const start = this.fan?.start ?? price; return Math.max(start / FARTHEST, Math.min(start * FARTHEST, price)); }
-  /** The price by which all signals would read that much so many days on; short of the most and the least they can read by then (`SHORT`). */
-  #reading(fan: Fan, n: number, level: number): number {
-    const p = fan.priceAt(n, level), up = level > fan.to(n, fan.start).read(n), far = p === null || Math.abs(Math.log(p / fan.start)) > Math.log(FARTHEST) / 4; if (!far) return round(p); const [least, most] = this.#ends(fan, n), v = up ? Math.min(level, most) : Math.max(level, least); return round(this.#near((v === level ? p : fan.priceAt(n, v)) ?? (up ? Infinity : 0)));
-  }
-  #ends(fan: Fan, n: number): readonly [number, number] { return [fan.to(n, fan.start / FARTHEST).read(n) + SHORT, fan.to(n, fan.start * FARTHEST).read(n) - SHORT]; }
-  /** What all signals would read at the day a top or low leads to, where that is not what they read then: no price brings them there at a steady pace. */
-  fallsShort({ on }: CycleTime, level: number): number | null { const { fan } = this, n = on - (this.page.days.n - 1); if (!fan || n < 1 || n > MOST_DAYS) return null; const [least, most] = this.#ends(fan, n); return level > most + 0.01 ? most : level < least - 0.01 ? least : null; }
+  /** The price by which all signals would read that much so many days on, and in how many of the last of them it goes there where it does not go evenly (`Fan.wayFor`). */
+  #reading(fan: Fan, n: number, level: number): Pick<Place, 'price' | 'over'> { const { price, over } = fan.wayFor(n, level); return over ? { price: round(price), over } : { price: round(price) }; }
+  /** What all signals would read at most, or at least, at the day a top or low leads to, where that is not what they read then: a day so near that the price can only go there evenly. */
+  fallsShort({ on }: CycleTime, level: number): number | null { const { fan } = this, n = on - (this.page.days.n - 1); if (!fan || n < 1 || n > SWIFT) return null; const [least, most] = fan.ends(n); return level > most + 0.01 ? most : level < least - 0.01 ? least : null; }
   /** The top or low that points to a day, if one does. */
   #pointedTo(at: number): CycleTime | null { const { days } = this.page, d = Math.round((at - days.from) / DAY); return this.map.times.marks.find(m => m.on === d && d >= days.n) ?? null; }
   /** The day such a one points to, close to a point over the price; else the day given. */
@@ -170,7 +165,7 @@ export class AheadView implements ChartGuest {
     const { chart, days } = this.page, most = this.#reaches ?? 0; let best = at, off = ON_DAY; for (const m of this.map.times.marks) { const day = days.from + m.on * DAY, far = Math.abs(chart.view.xOf(day + DAY / 2, chart.plotW) - x); if (m.on >= days.n && day <= most && far <= off) { off = far; best = day; } } return best;
   }
   /** The place a top or low leads to: the day as long after the last low (or top) as it came after its own, at the reading it had. Null where that day is over, or beyond the reach. */
-  #ringAt(m: CycleTime, level: number): Place | null { const { days } = this.page, n = m.on - (days.n - 1), { fan } = this; return fan && n >= 1 && n <= MOST_DAYS ? { at: days.from + m.on * DAY, price: this.#reading(fan, n, level), by: TOGETHER, far: true, ring: markOf(m) } : null; }
+  #ringAt(m: CycleTime, level: number): Place | null { const { days } = this.page, n = m.on - (days.n - 1), { fan } = this; return fan && n >= 1 && n <= MOST_DAYS ? { at: days.from + m.on * DAY, ...this.#reading(fan, n, level), by: TOGETHER, far: true, ring: markOf(m) } : null; }
   /** The price a point of that room means. */
   #meant({ x, y, region }: Pick<Pointer, 'x' | 'y' | 'region'>): Place | null {
     // A ring in time means its own day; one of the past, and the word for those out of sight, nothing yet.
@@ -180,7 +175,7 @@ export class AheadView implements ChartGuest {
     const id = region === 'strip' ? chart.stripAt(y)?.id : undefined, r = id ? chart.roomOf(id) : null; if (!r) return null;
     if (id === COMPASS) { const day = Math.min(at, this.compass.reaches ?? at), p = this.compass.priceFor(r, x, y, day); return p === null ? null : { ...far(p, COMPASS), at: day }; }
     const fan = id === TOGETHER ? this.fan : null, asks = fan ? this.map.asks(y) : null; if (!fan || !asks) return null; const n = this.#daysTo(at), { start } = fan;
-    if (asks.id === TOGETHER) return far(this.#reading(fan, n, asks.level!), TOGETHER);
+    if (asks.id === TOGETHER) return { at, ...this.#reading(fan, n, asks.level!), by: TOGETHER, far: true };
     if (!RUNS_ON.has(asks.id)) return null; const { low, high } = this.#doorsOn(asks.id, n), off = (p: number | null): number => p === null ? Infinity : Math.abs(Math.log(p / start));
     return { ...far(this.#near(low === null && high === null ? start : off(low) <= off(high) ? low! : high!), asks.id), over: moveOf(asks.id) };
   }

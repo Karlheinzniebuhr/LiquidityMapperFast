@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, isoDay, lengthOf, macroPrice, multipleText, placeDates, shareText } from '../src/app/macro/dates.ts';
+import { awayText, axisPrice, barWords, changeText, coinsText, dateTicks, dayWords, isoDay, lengthOf, macroPrice, multipleText, placeDates, shareText } from '../src/app/macro/dates.ts';
 import { DAY } from '../src/app/macro/candles.ts';
 
 test('the dates of the axis stand at the starts of days, months and years, apart enough to read, at every zoom', () => {
@@ -28,6 +28,13 @@ test('a price is as short as it reads well, from a thousandth of a cent to a hun
 /** A number and its sign are never on two lines: the space between them does not break. */
 const loose = (s: string): string => { assert.ok(!s.includes(' %'), s); return s.replace('\u00a0', ' '); };
 test('a fall is never said to be the whole of it unless it is', () => { assert.deepEqual([12.4, 0.034, -0.77, -0.9993, -0.9999, -0.996, -1, 0, 0.0002, NaN].map(changeText).map(loose), ['+1,240 %', '+3.4 %', '−77 %', '−99.9 %', '−99.9 %', '−99.6 %', '−100 %', '0 %', '0 %', '–']); });
+test('how far a price is from the current one: per cents near it, and on a log scale multiples where they would be only noughts or nines', () => {
+  const ticks = (times: boolean, slim = false) => [0.0001, 0.001, 0.01, 0.05, 0.1, 0.5, 1, 1.005, 2, 5, 10, 100, 20_000].map(k => awayText(k, times, true, slim));
+  assert.deepEqual(ticks(true).map(loose), ['÷10K', '÷1,000', '−99 %', '−95 %', '−90 %', '−50 %', '0 %', '+0.5 %', '+100 %', '+400 %', '×10', '×100', '×20K']);
+  assert.deepEqual(ticks(true, true).slice(2, 9), ['−99%', '−95%', '−90%', '−50%', '0%', '+0.5%', '+100%'], 'a phone has no room for the space');
+  assert.deepEqual([0.8765, 1.2, 1.0012, 3.456, 0.9999].map(k => awayText(k, false)).map(loose), ['−12.4 %', '+20.0 %', '+0.12 %', '+246 %', '−0.01 %']);
+  assert.deepEqual([0, -1, NaN].map(k => awayText(k, true)), ['–', '–', '–']);
+});
 test('a price that nearly doubled is up, not down', () => { assert.deepEqual([0.996, 0.998, 0.9999, 1.004, 0.99].map(changeText).map(loose), ['+100 %', '+100 %', '+100 %', '+100 %', '+99 %']); });
 test('multiples, shares, coins and lengths of time', () => {
   assert.deepEqual([0.8213, 4, 23.41, 180.4, Infinity].map(multipleText), ['×0.821', '×4', '×23.4', '×180', '–']); assert.deepEqual([0.062, 0.45, 0, NaN].map(shareText).map(loose), ['6.2 %', '45 %', '0 %', '–']); assert.deepEqual([0.4, 812, 34_910, 1_523_000, 19_940_000].map(coinsText), ['0.4', '812', '34.9K', '1.52M', '19.94M']);

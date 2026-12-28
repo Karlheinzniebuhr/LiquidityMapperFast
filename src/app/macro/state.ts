@@ -1,6 +1,6 @@
 import { DRAW_DEFAULTS, readDrawSettings, type DrawSettings } from '../draw/settings.ts';
 import type { Grain } from './candles.ts';
-import { SCALES, type Scale } from './scale.ts';
+import { AXIS_SAYS, SCALES, type AxisSays, type Scale } from './scale.ts';
 import { FOLDS, type FoldBy } from './fold.ts';
 import type { Holders } from './data.ts';
 import type { Count, Counted } from './dates.ts';
@@ -95,6 +95,8 @@ export interface MacroSettings {
   /** The candles: of the length that suits the zoom, or held at one. */
   grain: Grain | 'auto';
   scale: Scale;
+  /** What the price axis says: prices, or how far each is from the current one. */
+  axis: AxisSays;
   /** The indicators drawn, over the price or in a strip under it, by id. */
   on: string[];
   /** The bar's instruments, in the order they stand. */
@@ -145,7 +147,7 @@ export const MOST_PAIRS = 2;
 
 /** What a first visit finds. Under the price stands the heat map of all signals (Karl, 2026-12-23); the Compass's strip opens from its gauge in the bar. */
 export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
-  grain: 'auto', scale: 'log', on: ['sma200w', 'realized', 'together'],
+  grain: 'auto', scale: 'log', axis: 'price', on: ['sma200w', 'realized', 'together'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
   compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false, starts: 'first' }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true, market: { shown: '', live: '' }, pairs: [],
@@ -176,7 +178,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
   if (s.tools && typeof s.tools === 'object') for (const [family, id] of Object.entries(s.tools)) if (ID.test(family) && typeof id === 'string' && ID.test(id)) tools[family] = id;
   if (s.tall && typeof s.tall === 'object') for (const [id, k] of Object.entries(s.tall)) if (ID.test(id) && typeof k === 'number' && k >= 0.03 && k <= 0.9) tall[id] = k;
   return {
-    grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale),
+    grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale), axis: oneOf(s.axis, AXIS_SAYS, d.axis),
     on: ids(s.on, MOST_ON) ?? [...d.on], pins: ids(s.pins, MOST_PINS) ?? [...d.pins], by,
     holders: oneOf(s.holders, ['off', 'all', 'old'] as const, d.holders), tint: typeof s.tint === 'number' && s.tint >= 0.15 && s.tint <= 1 ? s.tint : d.tint, ladder: flag(s.ladder, d.ladder),
     measure: typeof s.measure === 'string' && (s.measure === '' || ID.test(s.measure)) ? s.measure : d.measure,

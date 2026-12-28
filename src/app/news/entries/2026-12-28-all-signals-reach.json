@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-all-signals-reach",
+ "date": "2026-12-28",
+ "kind": "better",
+ "text": {
+  "en": "Macro: on All signals, the path ahead can now be pulled as high as the earlier tops, and as low as the earlier lows. It used to stop where a steady move stops. For readings beyond that, the price now stays flat first and moves only at the end, and the label says over how many days.",
+  "de": "Macro: Unter Alle Signale kannst du den künftigen Pfad jetzt bis zu den früheren Hochs und Tiefs ziehen. Bisher endete er, wo eine gleichmäßige Bewegung endet. Für Messwerte darüber hinaus steht der Preis zunächst still und bewegt sich erst am Ende; die Beschriftung zeigt, über wie viele Tage.",
+  "es": "Macro: en Todas las señales, ahora puedes llevar el trazo futuro hasta los máximos y mínimos anteriores. Antes se detenía donde se detiene un movimiento constante. Si la lectura va más allá, el precio se queda quieto al principio y solo se mueve al final; la etiqueta indica durante cuántos días.",
+  "fr": "Macro : sur Tous les signaux, vous pouvez désormais tirer le tracé à venir jusqu’aux anciens sommets et creux. Avant, il s’arrêtait là où s’arrête un mouvement régulier. Pour les relevés au-delà, le prix reste d’abord immobile et ne bouge qu’à la fin ; l’étiquette indique sur combien de jours.",
+  "it": "Macro: su Tutti i segnali, ora puoi trascinare il percorso futuro fino ai massimi e ai minimi precedenti. Prima si fermava dove si ferma un movimento costante. Per le letture oltre quel limite, il prezzo ora resta fermo all’inizio e si muove solo alla fine; l’etichetta indica in quanti giorni.",
+  "ja": "マクロ：総合シグナルでは、この先の経路を過去の天井と同じ高さまで引き上げたり、過去の底と同じ低さまで引き下げたりできるようになりました。これまでは、一定のペースの推移で届く範囲で止まっていました。その範囲を超える指標値では、価格が最初は横ばいで、最後だけ変動するようになり、何日間変動するかがラベルに表示されます。",
+  "ko": "매크로: 전체 신호에서 이제 앞으로의 경로를 이전 고점만큼 높게 끌어올리고 이전 저점만큼 낮게 끌어내릴 수 있습니다. 전에는 일정한 속도로 움직여 닿을 수 있는 범위에서 멈췄습니다. 그 범위를 벗어나는 지표값에서는 이제 가격이 처음에는 움직이지 않다가 마지막에만 변동하며, 며칠 동안 변동하는지는 라벨에 표시됩니다.",
+  "pt": "Macro: em Todos os sinais, o traçado à frente agora pode ser puxado até os topos anteriores e até os fundos anteriores. Antes, ele parava onde um movimento constante para. Para leituras além desse ponto, o preço agora fica parado primeiro e se move só no final, e o rótulo diz em quantos dias.",
+  "ru": "Макро: в разделе «Все сигналы» траекторию впереди теперь можно тянуть до прежних вершин и минимумов. Раньше она останавливалась на границе равномерного движения. Для показаний за этой границей цена сначала стоит на месте, а движется только в конце, и подпись показывает, в течение скольких дней.",
+  "tr": "Macro: Tüm sinyaller’de ileriye uzanan yol artık eski zirveler kadar yukarı, eski dipler kadar aşağı çekilebilir. Önceden sabit hızlı hareketin durduğu yerde dururdu. Bunun ötesindeki gösterge değerlerinde fiyat önce sabit kalır, yalnızca sonda hareket eder ve etikette kaç gün hareket ettiği yazar.",
+  "uk": "Макро: у розділі «Усі сигнали» траєкторію попереду тепер можна тягнути до минулих вершин і мінімумів. Раніше вона зупинялася на межі рівномірного руху. Для показників за цією межею ціна тепер спочатку стоїть на місці, а рухається лише наприкінці, і підпис показує, протягом скількох днів.",
+  "zh": "宏观：在综合信号中，未来的路径现在可以拉高到此前的高点，也可以拉低到此前的低点。以前，匀速变化能到哪里，路径就在哪里停下。对于超出这一范围的读数，价格现在会先保持不变，仅在最后变动，标签会注明变动的天数。"
+ }
+}
