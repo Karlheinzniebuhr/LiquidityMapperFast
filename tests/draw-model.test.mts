@@ -45,6 +45,7 @@ test('a document keeps each coin\'s valid drawings once, at most a coin\'s cap, 
   assert.deepEqual(doc.coins.BTC!.map(d => d.id), [a.id, b.id], 'oldest first, each once, junk dropped');
   assert.deepEqual(Object.keys(doc.coins), ['BTC']);
   assert.equal(readDoc({ version: DRAW_DOC_VERSION + 1, coins: {} }), null, 'a newer page wrote it: left alone');
+  assert.deepEqual(Object.keys(readDoc({ version: 1, coins: { 'ETH/BTC': [a], 'BTC/USDT.D.cap': [a] } })!.coins), ['ETH/BTC', 'BTC/USDT.D.cap'], 'one divided by another has drawings of its own');
   assert.deepEqual(readDoc(null), { version: 1, coins: {} });
   const many = Array.from({ length: MAX_PER_COIN + 5 }, (_, i) => newDrawing('level', [at(i, 1)], T + i));
   assert.equal(readDoc({ version: 1, coins: { BTC: many } })!.coins.BTC!.length, MAX_PER_COIN, 'the newest kept');

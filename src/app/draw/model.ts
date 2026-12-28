@@ -272,7 +272,7 @@ export function bellsIn(doc: DrawDoc): Map<string, Pick<Drawing, 'alert' | 'aler
   for (const list of Object.values(doc.coins)) for (const d of list) out.set(d.id, { alert: d.alert, alertOnce: d.alertOnce });
   return out;
 }
-const COIN = /^[A-Za-z0-9._-]{1,24}$/;
+const COIN = /^[A-Za-z0-9._/-]{1,24}$/;
 
 /**
  * A saved document, checked: a newer version than this page reads is not read at all (null, so nothing of it is overwritten by mistake: the
