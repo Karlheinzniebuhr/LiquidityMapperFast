@@ -478,8 +478,20 @@ test('a 404 ends it at any step: a look is not followed by a hand-over, nor a ha
   });
 });
 
+test('a page nobody is logged in on leaves the pass another page handed over where it is', async t => {
+  // A second copy of the page on another port has a membership of its own to look at, and the same recorder behind it.
+  for (const state of ['none', 'ended'] as const) await t.test(state, async t => {
+    const { member, page, pass, says, start, plusChanged } = openPage(t, { state, pass: null });
+    page.held = true;
+    await start(); await says(true); await plusChanged(); await pass(HOUR_MS / 2);
+    assert.deepEqual([page.asked, page.held, member.failed], [[], true, false]);
+    await says(false); await says(true); await pass(HOUR_MS / 2);
+    assert.deepEqual([page.asked, page.held], [[], true], 'nor when the recorder comes back');
+  });
+});
+
 test('logging out against a recorder that lost the route says so once; one that has it is told, and told again until it answers', async t => {
-  for (const [recorder, expected] of [['old', ['DELETE 10']], ['new', ['DELETE 10', 'DELETE 180']], ['down', ['DELETE 10', 'DELETE 180', 'DELETE 200', 'DELETE 220']]] as const) {
+  for (const [recorder, expected] of [['old', ['DELETE 10']], ['new', ['DELETE 10']], ['down', ['DELETE 10', 'DELETE 180', 'DELETE 200', 'DELETE 220']]] as const) {
     await t.test(recorder, async t => {
       const held = { state: 'on', pass: makePass(10, NOW + 10 * HOUR_MS) } as { state: 'on' | 'none'; pass: string | null };
       const { member, page, pass, says, start, plusChanged } = openPage(t, held);

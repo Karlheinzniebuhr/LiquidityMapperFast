@@ -195,7 +195,8 @@ export class HealMember {
     if (this.#has === null && (!forget || pass !== null)) return;
     if (pass === null || ends === null) {
       const out = this.plus.state === 'none' || this.plus.state === 'ended' || (rawPass !== null && entOf(rawPass) < PLUS_ENT);
-      if (forget || out || (this.#sent !== '' && !this.allowed)) { this.#sent = ''; this.#refusedAt = 0; this.#owed = true; }
+      // Only what this page has handed over: one that never had a pass (another copy of the page, not logged in) would take away another's.
+      if (forget || (this.#sent !== '' && (out || !this.allowed))) { this.#sent = ''; this.#refusedAt = 0; this.#owed = true; }
       if (!this.allowed) this.state = NONE;
       if (this.#owed) { await this.#ask('DELETE'); this.#owed = this.failed; }
       return;
