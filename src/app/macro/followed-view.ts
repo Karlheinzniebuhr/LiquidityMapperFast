@@ -1,4 +1,4 @@
-import { compactBar } from '../device.ts';
+import { compactBar, isHandset } from '../device.ts';
 import { el, setHidden } from '../dom.ts';
 import { distToSegment } from '../draw/geometry.ts';
 import { HoverCard } from '../hovercard.ts';
@@ -294,9 +294,9 @@ export class FollowedView {
     }
     if (this.page.settings.state.followed.calm) out.push(t('scaled to today’s swings')); return out;
   }
-  /** Where the day stands further out than any earlier period did: that, and what it is held against instead. */
+  /** Where the day stands further out than any earlier period did: that, and what it is held against instead, for which a phone's row has no room (the level and its dots show it). */
   #farther({ near, level }: Shown): string[] {
-    if (!near) return []; const low = near.side === 'below'; if (level === null) return [low ? t('Never this low against the line before this fall, so the nearest earlier lows are shown') : t('Never this high against the line before this rise, so the nearest earlier highs are shown')];
+    if (!near) return []; const low = near.side === 'below'; if (isHandset()) return [low ? t('Never this low before this fall') : t('Never this high before this rise')]; if (level === null) return [low ? t('Never this low against the line before this fall, so the nearest earlier lows are shown') : t('Never this high against the line before this rise, so the nearest earlier highs are shown')];
     return [low ? t('Never this low before this fall, so the nearest earlier lows are shown') : t('Never this high before this rise, so the nearest earlier highs are shown')];
   }
   /** Where there was no earlier time: that the reading had never been so low, or so high, and how far it had gone until then. */

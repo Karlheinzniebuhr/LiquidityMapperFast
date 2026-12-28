@@ -310,3 +310,7 @@ test('words at the lines’ ends stand apart in the order of the lines, inside t
   assert.deepEqual(spread([], 14, 0, 100), []); assert.deepEqual(spread([-50], 14, 10, 100), [10]); assert.deepEqual(spread([500], 14, 10, 100), [100]); const many = spread([50, 50, 50], 14, 0, 400); assert.deepEqual(many, [36, 50, 64]);
 });
 test('a growth is always said in per cent', () => { assert.match(grewText(1.78), /^\+78\s%$/); assert.match(grewText(0.7), /^−30\s%$/); assert.match(grewText(12), /^\+1,100\s%$/); });
+
+test('on a phone a reading never reached before is said in the few words its row has room for', () => withPage(() => {
+  const said = (strip: Float64Array, at: number): string => { const s = stand(GROWN, { line: null, strip }); s.view.press({ id: 'ratio', at, day: 2399, color: '' }); return s.words().find(o => o.startsWith('Never')) ?? ''; }; assert.equal(said(DEEP, 38), 'Never this low before this fall'); assert.equal(said(DEEP.map(v => 100 - v), 62), 'Never this high before this rise');
+}, true));
