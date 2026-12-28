@@ -70,15 +70,27 @@ export function lengthWords(days: number): string {
 }
 
 /** What the chart's prices are counted in: dollars, or another coin they are divided by (pair.ts); prices far under a bitcoin in its hundred-millionths, as traders count them. */
-interface Unit { readonly before: string; readonly after: string; readonly times: number }
-const DOLLARS: Unit = { before: '$', after: '', times: 1 }; let unit = DOLLARS;
-/** From here on prices are written in this: `by` a coin, null dollars; `close`: about how much one costs. There is one chart at a time, so one for the page. */
-export function countIn(by: string | null, close = 1): void { unit = by === null ? DOLLARS : by === 'BTC' && close < 1e-4 ? { before: '', after: '\u00a0sats', times: 1e8 } : { before: '', after: `\u00a0${by}`, times: 1 }; }
-/** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789; in another coin 0.0352 BTC. */
-export function macroPrice(p: number): string { return Number.isFinite(p) && p > 0 ? `${unit.before}${barePrice(p)}${unit.after}` : '–'; }
-/** The same without what it is counted in, for the axis. */
+interface Unit { readonly before: string; readonly after: string; readonly times: number; readonly as: Counted }
+/** A price; what many coins are worth together, in millions, billions and trillions; or a share in per cent. */
+export type Counted = 'price' | 'value' | 'share';
+/** What figures are counted in: `by` a coin, '' nothing that has a name, null dollars; `times`: what they are multiplied by to be written so. */
+export interface Count { readonly by: string | null; readonly as: Counted; readonly times?: number }
+const unitOf = ({ by, as, times = 1 }: Count, close: number): Unit => as === 'price' && by === 'BTC' && close < 1e-4 ? { before: '', after: '\u00a0sats', times: 1e8, as } : { before: by === null && as !== 'share' ? '$' : '', after: as === 'share' ? '\u00a0%' : by ? `\u00a0${by}` : '', times, as };
+let unit = unitOf({ by: null, as: 'price' }, 1);
+/** From here on prices are written in this; `close`: about how much one costs. There is one chart at a time, so one for the page. */
+export function countIn(by: string | null | Count, close = 1): void { unit = unitOf(typeof by === 'object' && by ? by : { by, as: 'price' }, close); }
+/** A figure written in a count of its own, whatever the chart's is. */
+export function writtenIn(count: Count, p: number): string { const was = unit; unit = unitOf(count, p); try { return macroPrice(p); } finally { unit = was; } }
+/** A price written as short as it reads well over sixteen years: $0.07, $294, $3,122, $68,789; in another coin 0.0352 BTC. A sum of values: $1.77T, 2.89M BTC; a share: 12.6 %. */
+export function macroPrice(p: number): string { return Number.isFinite(p) && p > 0 ? `${unit.before}${unit.as === 'value' ? large(p * unit.times, 3, true) : unit.as === 'share' ? percent(p * unit.times) : barePrice(p)}${unit.after}` : '–'; }
+/** An amount in the largest of thousands, millions, billions and trillions, to so many figures; `whole`: with the noughts at its end, so that figures in a row are as long. */
+function large(v: number, figures: number, whole = false): string {
+  const r = Number(v.toPrecision(figures)), [k, u] = r >= 1e12 ? [1e12, 'T'] as const : r >= 1e9 ? [1e9, 'B'] as const : r >= 1e6 ? [1e6, 'M'] as const : r >= 1e3 ? [1e3, 'K'] as const : [1, ''] as const, text = (r / k).toPrecision(figures); return `${whole && !text.includes('e') ? text : String(Number(text))}${u}`;
+}
+const percent = (p: number): string => numbers(p >= 10 ? 1 : p >= 1 ? 2 : Math.min(6, Math.ceil(-Math.log10(p)) + 1)).format(p);
+/** The same without what it is counted in, for the axis; a sum with the one figure more that its file has, a share with its sign. */
 export function barePrice(price: number): string {
-  const p = price * unit.times; if (!Number.isFinite(p) || !(p > 0)) return '–';
+  const p = price * unit.times; if (!Number.isFinite(p) || !(p > 0)) return '–'; if (unit.as !== 'price') return unit.as === 'value' ? large(p, 4) : `${percent(p)}${unit.after}`;
   return numbers(p >= 1000 ? 0 : p >= 100 ? 1 : p >= 1 ? 2 : Math.min(10, Math.ceil(-Math.log10(p)) + 2)).format(p);
 }
 /** A price of the axis standing alone, without a coin's name: $20K. */
@@ -87,7 +99,7 @@ const fixed: Intl.NumberFormat[] = [];
 const numbers = (decimals: number): Intl.NumberFormat => fixed[decimals] ??= new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 /** An axis price: no more decimals than the step between its lines needs; `slim`: for a phone's narrow axis, in thousands from the first on, to three figures. */
 export function axisPrice(price: number, slim = false): string {
-  const p = price * unit.times;
+  const p = price * unit.times; if (unit.as === 'share') return `${Number(p.toPrecision(slim ? 3 : 4))}${slim ? '' : '\u00a0'}%`; if (unit.as === 'value') return large(p, slim ? 3 : 4);
   if (p >= 1e6) return `${Number((p / 1e6).toPrecision(3))}M`;
   if (slim && p >= 1000) return `${Number((p / 1e3).toPrecision(3))}K`;
   if (p >= 10_000) return `${Number((p / 1e3).toPrecision(4))}K`;

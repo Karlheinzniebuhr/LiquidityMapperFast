@@ -10,7 +10,7 @@ import type { FoldBy } from './fold.ts';
 import type { HorizonKey } from './horizon-key.ts';
 import { HIGH, LOW, gauge, lampInks, sameGaugeLook, turnGauge, type GaugeLook, type Reading } from './meter.ts';
 import { viewDeck } from './switch.ts';
-import { COIN_KEYS, MACRO_COINS, dividedBy, partsOf, phoneOrder, type Coin, type MacroCoin, type MacroSettings } from './state.ts';
+import { COIN_KEYS, MACRO_COINS, dividedBy, isShare, measureOf, nameOf, partsOf, phoneOrder, type Coin, type MacroCoin, type MacroSettings } from './state.ts';
 import { pixelRatio } from '../pixel-ratio.ts';
 import { shotKey } from '../screenshot/button.ts';
 
@@ -195,7 +195,7 @@ export class MacroBar {
     this.root.classList.toggle('cockpit', !compactBar());
     if (compactBar()) { this.#buildCompact(coin, s); return; }
     // What it is divided by stays when another coin is pressed, so that one pair after another is a press each.
-    const coins = MACRO_COINS.slice(0, COIN_KEYS).map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(dividedBy(c, partsOf(h.coin())[1]))); this.#coins.set(c, b); return b; });
+    const coins = MACRO_COINS.slice(0, COIN_KEYS).map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(dividedBy(c, partsOf(h.coin())[1], measureOf(h.coin())))); this.#coins.set(c, b); return b; });
     const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
     const decks: HTMLElement[] = [
       viewDeck(h.knob()),
@@ -254,7 +254,7 @@ export class MacroBar {
     if (!sameGaugeLook(this.#look, h.look())) { this.#look = h.look(); for (const [id, k] of this.#inst) { const next = gauge(this.#look, 'key', leansOf(id)); k.gauge.replaceWith(next); k.gauge = next; } }
     if (key !== this.#built) { this.#built = key; this.#build(); this.fit(); }
     const [shown, by] = partsOf(coin), say = (b: HTMLButtonElement, text: string, on: boolean): void => { if (b.textContent !== text) b.textContent = text; b.classList.toggle('on', on); };
-    for (const [c, b] of this.#coins) b.classList.toggle('on', c === shown); say(this.#more, this.#coins.has(shown) ? t('More') : shown, !this.#coins.has(shown)); say(this.#by, `/ ${by ?? 'USD'}`, by !== null); say(this.#face, coin, false); this.#face.classList.toggle('mc-two', by !== null);
+    const own = this.#coins.has(shown as Coin); for (const [c, b] of this.#coins) b.classList.toggle('on', c === shown); say(this.#more, own ? t('More') : shown, !own); const name = nameOf(coin), cap = name !== coin; say(this.#by, `${cap ? 'cap ' : ''}/ ${by ?? (isShare(shown) ? '–' : 'USD')}`, by !== null || cap); say(this.#face, name, false); this.#face.classList.toggle('mc-two', name.length > 5); this.#face.classList.toggle('mc-long', name.length > 9);
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
     lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#pen, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }

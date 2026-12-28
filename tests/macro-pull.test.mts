@@ -66,9 +66,9 @@ function legend(run: (say: (lines: LegendLine[], moved: boolean) => void, root: 
   const pg = new FakePage(), done = pg.install();
   try {
     const n = 5, c = Float64Array.from({ length: n }, (_, i) => 100 + i), asked: string[] = [], tell = (what: string) => (...a: unknown[]): void => { asked.push([what, ...a.filter(x => typeof x === 'string')].join(' ')); };
-    const bars = { n, grain: 'day', t: Float64Array.from({ length: n }, (_, i) => i * 864e5), end: Float64Array.from({ length: n }, (_, i) => (i + 1) * 864e5), o: c, h: c, l: c, c };
-    const chart = { days: { from: 0, n, o: c, h: c, l: c, c, v: c }, pointer: null, flat: 0, unit: 1, bars: () => bars, barUnder: () => null } as unknown as MacroChart;
-    const host = { coin: () => 'BTC', title: () => 'BTC', about: tell('about'), remove: tell('remove'), measure: tell('measure'), multiple: tell('multiple'), home: tell('home'), reset: tell('reset'), measuring: () => '', light: () => {}, sources: () => 'Binance', asOf: () => null, horizon: () => false, folds: tell('folds') } as unknown as LegendHost;
+    const bars = { n, grain: 'day', t: Float64Array.from({ length: n }, (_, i) => i * 864e5), end: Float64Array.from({ length: n }, (_, i) => (i + 1) * 864e5), o: c, h: c, l: c, c, first: Int32Array.from(c.keys()), last: Int32Array.from(c.keys()) };
+    const chart = { days: { from: 0, n, o: c, h: c, l: c, c, v: c }, pointer: null, flat: 0, unit: 1, bars: () => bars, barUnder: () => null, closeOn: (d: number) => c[d] } as unknown as MacroChart;
+    const host = { coin: () => 'BTC', title: () => 'BTC', parts: () => [], about: tell('about'), remove: tell('remove'), measure: tell('measure'), multiple: tell('multiple'), home: tell('home'), reset: tell('reset'), measuring: () => '', light: () => {}, sources: () => 'Binance', asOf: () => null, horizon: () => false, folds: tell('folds') } as unknown as LegendHost;
     const l = new Legend(chart, host), root = l.root as unknown as FakeElement;
     const line = (id: string, by: number, home = 1): LegendLine => ({ id, name: `Line ${id}`, short: id, by, moved: by !== home, early: false, lines: [{ id, name: id, color: '#abc', width: 1, dashed: false, data: c, by, home, since: 0 } as ChartLine] });
     run((lines, moved) => l.say(lines, n - 1, moved), root, asked, line, chart, l, host as unknown as Record<string, unknown>);
@@ -109,7 +109,7 @@ test('on a phone the legend names the day the gauges are read on, then what the 
   // A month's candle of the first ninety days, and the pointer on one of its days.
   legend((_say, root, _asked, _line, chart, l) => {
     onPhone(() => {
-      const days = chart.days, months = { n: 2, grain: 'month', t: Float64Array.from([0, 31 * 864e5]), end: Float64Array.from([31 * 864e5, 59 * 864e5]), o: [100, 200], h: [220, 260], l: [90, 180], c: [200, 250] }, c = chart as unknown as Record<string, unknown>;
+      const days = chart.days, months = { n: 2, grain: 'month', t: Float64Array.from([0, 31 * 864e5]), end: Float64Array.from([31 * 864e5, 59 * 864e5]), o: [100, 200], h: [220, 260], l: [90, 180], c: [200, 250], first: [0, 31], last: [30, 58] }, c = chart as unknown as Record<string, unknown>;
       c['bars'] = () => months; c['closeOn'] = (d: number) => days.c[d]; const said = (cls = 'mc-candle'): string => { const e = root.querySelector(`.${cls}`)!; return e.hidden ? '' : (e.children as FakeElement[]).map(k => k.textContent.trim()).filter(Boolean).join(' · '); };
       l.say([], 3, false); assert.equal(said(), `Jan 4, 1970 · ${macroPrice(103)} · Month${changeText(0.25)}`, 'the day and its own price, not the month\'s name and close'); assert.equal(said('mc-four'), '');
       c['pointer'] = { x: 5, y: 5, region: 'plot' }; c['barUnder'] = () => ({ bars: months, i: 0, x: 5 }); l.say([], 2, false); const bare = (v: number): string => macroPrice(v).slice(1);
@@ -136,3 +136,12 @@ test('on a phone the names lie behind one key, with a mark in each line\'s colou
     });
   } finally { if (had === undefined) delete g['localStorage']; else g['localStorage'] = had; }
 }));
+
+test('of one divided by another the legend says what each of the two stands at, on a phone where it said how far the price is from its high', () => {
+  const two = (first: number, last: number, at: number): unknown[] => [{ name: 'BTC', value: `$49,38${at}`, change: -0.02 }, { name: 'USDT.D', value: `8.${first}${last} %`, change: 0.014 }], plain = (e: FakeElement): string => e.textContent.replaceAll('\u00a0', ' ');
+  legend((say, root, _asked, line, chart, _l, host) => {
+    const note = root.querySelector('.mc-note')!, days = chart.days as { h: Float64Array }; days.h = Float64Array.of(300, 101, 102, 103, 104); say([line('a', 1)], false); assert.equal(plain(note), 'Binance'); assert.match(plain(root.querySelector('.mc-candle')!), /from the high/);
+    host['parts'] = two; say([line('a', 1)], false); assert.equal(plain(note), 'BTC$49,384−2.0 % · USDT.D8.44 %+1.4 % · Binance'); host['asOf'] = () => 'Mar 1, 2020'; say([line('a', 1)], false); assert.match(plain(note), /by then · BTC\$49,384−2\.0 % · USDT\.D/);
+  });
+  legend((say, root, _asked, line, chart, _l, host) => onPhone(() => { const days = chart.days as { h: Float64Array }; days.h = Float64Array.of(300, 101, 102, 103, 104); const high = (): string => plain(root.querySelector('.mc-high')!); say([line('a', 1)], false); assert.match(high(), /from the high/); host['parts'] = two; say([line('a', 1)], false); assert.equal(high(), 'BTC$49,384−2.0 %USDT.D8.44 %+1.4 %'); assert.doesNotMatch(plain(root.querySelector('.mc-note')!), /BTC/); }));
+});

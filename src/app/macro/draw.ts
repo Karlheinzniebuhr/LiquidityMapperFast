@@ -23,13 +23,14 @@ import { indicator } from './catalog.ts';
 import type { ChartTools, Pane } from './chart.ts';
 import { readingText } from './compass-paint.ts';
 import { COMPASS } from './compass-view.ts';
-import { dayWords, macroPrice, multipleText } from './dates.ts';
+import { barePrice, dayWords, macroPrice, multipleText } from './dates.ts';
 import { DrawCard } from './draw-card.ts';
 import { ToolFly } from './draw-fly.ts';
 import { magnetPanel } from './draw-magnet.ts';
 import { paintCaught, paintHits, paintReach, paintRings } from './draw-over.ts';
 import { catchOn, type MacroTarget, type Scene } from './magnet.ts';
 import type { MacroPage } from './page.ts';
+import { nameOf } from './state.ts';
 import { ALL_SIGNALS, TOGETHER } from './together.ts';
 import { turnsOn, type Turn } from './turns.ts';
 
@@ -164,7 +165,7 @@ export class MacroDraw {
     };
   }
   /** The drawings on the price, or in a strip under it. */
-  paint(ctx: CanvasRenderingContext2D, pr: Projection, pane = ''): KeyTag[] { const say = pane ? this.#sayOf(pane) : null; return paintDrawings(ctx, this.draw, pr, this.page.palette, pane).map(k => { const p = this.draw.get(k.key.slice(5))?.points[0]?.p ?? NaN; return { ...k, text: say ? say(p) : macroPrice(p).slice(1) }; }); }
+  paint(ctx: CanvasRenderingContext2D, pr: Projection, pane = ''): KeyTag[] { const say = pane ? this.#sayOf(pane) : null; return paintDrawings(ctx, this.draw, pr, this.page.palette, pane).map(k => { const p = this.draw.get(k.key.slice(5))?.points[0]?.p ?? NaN; return { ...k, text: say ? say(p) : p > 0 ? barePrice(p) : '' }; }); }
   paintOver(ctx: CanvasRenderingContext2D, pr: Projection): void {
     const { draw, page } = this, { chart } = page, held = draw.cursor, snap = held?.snap as MacroTarget | null | undefined, sel = draw.get(draw.selected), lit = draw.hover ? draw.get(draw.hover.id) : null; this.#paintOn(ctx, pr, '');
     for (const { id } of chart.strips) { const at = id === this.#pane || id === sel?.pane || id === lit?.pane ? chart.paneOf(id) : null; if (at) { ctx.save(); ctx.translate(0, at.top); this.#paintOn(ctx, at.pr, id); ctx.restore(); } }
@@ -291,7 +292,7 @@ export class MacroDraw {
 
   openList(at: HTMLElement): void {
     this.#fly.close();
-    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: this.page.coin }), width: 390, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
+    const panel = openPanel(at, { title: t('Drawings on {coin}', { coin: nameOf(this.page.coin) }), width: 390, stays: true, onClose: () => { this.#listOpen = null; this.draw.hover = null; this.page.chart.invalidateOver(); } }, (tools, body) => this.#listInto(tools, body)); this.#listOpen = panel; this.beside(panel, at);
   }
   #listInto(tools: HTMLElement, body: HTMLElement): void {
     const { draw, page } = this, s = page.settings.state.draw, all = [...draw.list()].reverse(), set = (patch: Partial<typeof s>): void => page.settings.set({ draw: { ...page.settings.state.draw, ...patch } });

@@ -5,7 +5,7 @@
 export const DAY = 86_400_000;
 
 /** Days one after another, none missing: day `i` starts at `from + i * DAY` (UTC). */
-export interface Days { readonly from: number; readonly n: number; readonly o: Float64Array; readonly h: Float64Array; readonly l: Float64Array; readonly c: Float64Array; readonly v: Float64Array }
+export interface Days { readonly from: number; readonly n: number; readonly o: Float64Array; readonly h: Float64Array; readonly l: Float64Array; readonly c: Float64Array; readonly v: Float64Array; /** Of one divided by another: the days of the two (pair.ts). */ readonly sides?: readonly [Days, Days] }
 
 export type Grain = 'day' | 'week' | 'month';
 export const GRAINS: readonly Grain[] = ['day', 'week', 'month'];

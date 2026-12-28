@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MACRO_COINS, MACRO_DEFAULTS, MACRO_KEY, MOST_ON, MOST_PINS, MacroStore, dividedBy, isMacroCoin, pairName, partsOf, readMacroSettings } from '../src/app/macro/state.ts';
+import { addressed } from '../src/app/macro/address.ts';
+import { MACRO_COINS, MACRO_DEFAULTS, MACRO_KEY, MARKETS, MOST_ON, MOST_PINS, MacroStore, countedIn, dividedBy, isCoin, isMacroCoin, measureOf, nameOf, opensOnCoin, pairName, partsOf, readMacroCoin, readMacroSettings } from '../src/app/macro/state.ts';
 import { INDICATORS, NEUTRAL_IDS, indicator, leansOf } from '../src/app/macro/catalog.ts';
 import { lampOf } from '../src/app/macro/bar.ts';
 import { MACRO_KEYS } from '../src/app/macro/keys.ts';
@@ -56,3 +57,27 @@ test('a key does one thing: the view’s own letters are none of those both view
   for (const id of Object.values(QUICK)) assert.ok(entryOf(id), id); for (const id of Object.keys(ALIASES)) assert.ok(entryOf(id), `${id} is a tool`); assert.deepEqual(ENTRIES.filter(e => !ALIASES[e.id]).map(e => e.id), [], 'every tool has another name to be found by');
 });
 test('the address says which view, and the switch is the first box of the bar', () => { assert.deepEqual([asksForMacro('?coin=ETH&view=macro'), asksForMacro('?view=live'), asksForMacro('')], [true, false, false]); assert.equal(ROWS_ORDER[0], 'view'); assert.equal(new Set(ROWS_ORDER).size, ROWS_ORDER.length); });
+
+test('any coin and any chart of the whole market stands on either side of a division, but for itself and a share over a sum', () => {
+  const all = [...MACRO_COINS, ...MARKETS]; for (const a of all) for (const b of all) { const name = dividedBy(a, b), whole = a !== b && !(a.endsWith('.D') && ['TOTAL', 'TOTALES', 'OTHERS'].includes(b)); assert.equal(name, whole ? `${a}/${b}` : a); assert.ok(isMacroCoin(name), name); assert.deepEqual(partsOf(name), whole ? [a, b] : [a, null]); }
+  for (const no of ['OTHERS.D/TOTAL', 'TOTAL/TOTAL', 'OTHERS/USD', 'BTC/USDT', 'TOTAL.cap', 'BTC.D', 'OTHERS/USDT.D.cap', 'BTC.capcap', 'BTC/ETH.cap/SOL', '']) assert.ok(!isMacroCoin(no), no); assert.ok(!isCoin('TOTAL') && isCoin('ETH'), 'a coin of that name on an exchange is not meant');
+});
+test('a coin by its market cap has a name of its own; over a sum of market values it counts by nothing else', () => {
+  assert.deepEqual([dividedBy('BTC', null, 'cap'), dividedBy('ETH', 'BTC', 'cap'), dividedBy('BTC', 'USDT.D', 'cap'), dividedBy('OTHERS', 'BTC', 'cap'), dividedBy('TOTAL', null, 'cap'), dividedBy('OTHERS', 'USDT.D', 'cap'), dividedBy('SOL', 'TOTAL', 'cap'), dividedBy('SOL', 'TOTAL')], ['BTC.cap', 'ETH/BTC.cap', 'BTC/USDT.D.cap', 'OTHERS/BTC.cap', 'TOTAL', 'OTHERS/USDT.D', 'SOL/TOTAL', 'SOL/TOTAL']);
+  assert.deepEqual((['BTC', 'BTC.cap', 'ETH/BTC', 'ETH/BTC.cap', 'SOL/TOTAL', 'OTHERS/TOTAL', 'BTC/USDT.D.cap'] as const).map(measureOf), ['price', 'cap', 'price', 'cap', 'cap', 'price', 'cap']); assert.deepEqual(partsOf('BTC/USDT.D.cap'), ['BTC', 'USDT.D']);
+  assert.equal(readMacroCoin('SOL/TOTAL.cap'), 'SOL/TOTAL', 'said twice it is the same chart'); assert.equal(readMacroCoin('ETH/BTC/SOL'), null); assert.equal(readMacroCoin(5), null); assert.deepEqual([nameOf('ETH/BTC.cap'), nameOf('BTC/USDT.D'), pairName('BTC'), pairName('BTC.cap'), pairName('USDT.D')], ['ETH/BTC cap', 'BTC/USDT.D', 'BTC/USD', 'BTC cap', 'USDT.D']);
+});
+test('a chart is written in what it is counted in: dollars, a coin, per cent of the whole, or as a bare number', () => {
+  const of = (...names: Parameters<typeof countedIn>[0][]): unknown[] => names.map(countedIn); assert.deepEqual(of('BTC', 'BTC.cap', 'TOTAL', 'USDT.D'), [{ by: null, as: 'price' }, { by: null, as: 'value' }, { by: null, as: 'value' }, { by: null, as: 'share' }]);
+  assert.deepEqual(of('ETH/BTC', 'OTHERS/BTC', 'ETH/BTC.cap', 'BTC/USDT.D', 'BTC/USDT.D.cap', 'TOTAL/USDT.D', 'OTHERS.D/USDT.D', 'USDT.D/BTC'), [{ by: 'BTC', as: 'price' }, { by: 'BTC', as: 'value' }, { by: '', as: 'price' }, { by: '', as: 'price' }, { by: '', as: 'value' }, { by: '', as: 'value' }, { by: '', as: 'price' }, { by: '', as: 'price' }]);
+  assert.deepEqual(of('SOL/TOTAL', 'SOL/OTHERS', 'OTHERS/TOTAL', 'TOTAL/OTHERS', 'USDT.D/BTC.cap'), [{ by: '', as: 'share', times: 100 }, { by: '', as: 'share', times: 100 }, { by: '', as: 'share', times: 100 }, { by: '', as: 'price' }, { by: '', as: 'price', times: 1e12 }]);
+});
+test('the view opens on the chart its address names, else on the one last chosen while the live view was on this coin, else on that coin', () => {
+  const kept = { shown: 'ETH/USDT.D', live: 'BTC' }; assert.equal(opensOnCoin('?view=macro&market=OTHERS%2FBTC', kept, 'BTC'), 'OTHERS/BTC'); assert.equal(opensOnCoin('?view=macro&market=BTC/USDT.D.cap', kept, 'SOL'), 'BTC/USDT.D.cap');
+  assert.equal(opensOnCoin('?view=macro', kept, 'BTC'), 'ETH/USDT.D'); assert.equal(opensOnCoin('?view=macro&market=nonsense', kept, 'SOL'), 'SOL', 'the live view has gone to another coin since'); assert.equal(opensOnCoin('', kept, 'HYPE'), null); assert.equal(opensOnCoin('', { shown: '', live: '' }, 'BTC'), 'BTC');
+  const at = 'https://liquiditymapper.com/?coin=ETH'; assert.equal(addressed(at, true, 'BTC/USDT.D.cap'), 'https://liquiditymapper.com/?coin=ETH&view=macro&market=BTC/USDT.D.cap'); assert.equal(addressed(addressed(at, true, 'ETH/BTC'), true), 'https://liquiditymapper.com/?coin=ETH&view=macro&market=ETH/BTC', 'told nothing new it stays'); assert.equal(addressed(addressed(at, true, 'ETH/BTC'), false), at);
+});
+test('the chart last chosen and the last two pairs are kept, and nothing that is no chart', () => {
+  const back = (saved: unknown): unknown => { const { market, pairs } = readMacroSettings(saved); return [market, pairs]; }; assert.deepEqual(back({ market: { shown: 'BTC/USDT.D', live: 'BTC' }, pairs: ['SOL/ETH', 'LTC/BTC.cap', 'ADA/BTC'] }), [{ shown: 'BTC/USDT.D', live: 'BTC' }, ['SOL/ETH', 'LTC/BTC.cap']]);
+  assert.deepEqual(back({ market: { shown: '<b>', live: 7 }, pairs: ['BTC', 5, 'x/y', 'SOL/ETH', 'SOL/ETH'] }), [{ shown: '', live: '' }, ['SOL/ETH']]); assert.deepEqual(back({ market: 'BTC', pairs: 'ETH/BTC' }), [{ shown: '', live: '' }, []]);
+});

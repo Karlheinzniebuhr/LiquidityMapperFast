@@ -4,15 +4,17 @@ import { isoDay } from './dates.ts';
 /**
  * The files behind the Macro view, checked as they are read: a file that is not of its form is not drawn at all (null), never drawn wrong.
  *  - prices/COIN.json: every day of a coin, joined end to end from the sources named in it.
+ *  - market.json: what the whole market was worth at each day's end, and parts of it.
+ *  - supply.json: how many of each coin were in circulation, on the days it takes to know it on every day.
  *  - chain/ID.json: one daily on-chain series.
  *  - cost.bin: how many bitcoins last moved at each price, every Sunday since 2010 (all of them, and those that had not moved for five months).
  *  - left.bin: how many of the coins that last moved on each day were still there at each month's end.
  * Pure but for the unpacking, which the browser does; tests/macro-data.test.mts reads the real files.
  */
 
-/** A source of a coin's prices and the day it begins. */
-export interface Part { readonly name: string; readonly from: number }
-export interface PriceFile { readonly coin: string; readonly days: Days; readonly parts: readonly Part[]; readonly decimals: number; /** Freak wicks cut back when the file was made: the day and what the print was. */ readonly cut: ReadonlyMap<number, { side: 'high' | 'low'; p: number }> }
+/** A source of a coin's prices and the day it begins; `of`: of the market's values, or of the coins in circulation, and no price. */
+export interface Part { readonly name: string; readonly from: number; readonly of?: 'market' | 'supply' }
+export interface PriceFile { readonly coin: string; readonly days: Days; readonly parts: readonly Part[]; readonly decimals: number; /** Freak wicks cut back when the file was made: the day and what the print was. */ readonly cut: ReadonlyMap<number, { side: 'high' | 'low'; p: number }>; /** The days nobody noted down, on which its close before stands still. */ readonly lacks?: ReadonlySet<number> }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const numbers = (v: unknown): v is number[] => Array.isArray(v) && v.every(x => typeof x === 'number' && Number.isFinite(x));
@@ -33,11 +35,52 @@ export function readPrices(raw: unknown): PriceFile | null {
     if (!(low > 0) || h[i]! < 0 || l[i]! < 0) return null;
     days.o[i] = open / step; days.c[i] = close / step; days.h[i] = high / step; days.l[i] = low / step; prev = close;
   }
-  const parts: Part[] = [];
-  if (Array.isArray(raw.sources)) for (const s of raw.sources) if (Array.isArray(s) && typeof s[0] === 'string' && Number.isFinite(dayOf(s[1]))) parts.push({ name: s[0], from: dayOf(s[1]) });
+  const parts = partsIn(raw.sources);
   const cut = new Map<number, { side: 'high' | 'low'; p: number }>();
   if (Array.isArray(raw.cut)) for (const s of raw.cut) if (Array.isArray(s) && Number.isFinite(dayOf(s[0])) && (s[1] === 'high' || s[1] === 'low') && typeof s[2] === 'number') cut.set((dayOf(s[0]) - from) / DAY, { side: s[1], p: s[2] });
   return { coin: raw.coin, days, parts, decimals, cut };
+}
+
+const partsIn = (sources: unknown): Part[] => (Array.isArray(sources) ? sources as unknown[] : []).flatMap(s => Array.isArray(s) && typeof s[0] === 'string' && Number.isFinite(dayOf(s[1])) ? [{ name: s[0], from: dayOf(s[1]) }] : []);
+
+/**
+ * What market.json holds of each day's end, in dollars: the 125 largest coins together, the same without that day's ten largest, three stablecoins by name,
+ * and all the stablecoins among the 125, from the day on which those are left out of TOTALES (market.ts).
+ */
+export const MARKET_ROWS = ['total', 'others', 'usdt', 'usdc', 'dai', 'stables'] as const;
+export type MarketRow = (typeof MARKET_ROWS)[number];
+/** Value `i` is that of the end of the day `from + i`: NaN before a row begins, and in all of them on a day nobody noted down. */
+export interface MarketFile { readonly from: number; readonly n: number; readonly parts: readonly Part[]; /** The dollars its whole numbers count. */ readonly step: number; readonly rows: Readonly<Record<MarketRow, Float64Array>> }
+/** The market's file: a row begins with its first value and ends with the file, each value as its difference from the one before, null for a day that is lacking. */
+export function readMarket(raw: unknown): MarketFile | null {
+  if (!isObject(raw) || raw.version !== 1 || typeof raw.step !== 'number' || !(raw.step > 0)) return null;
+  const from = dayOf(raw.from), step = raw.step, n = Array.isArray(raw.total) ? raw.total.length : 0, rows = {} as Record<MarketRow, Float64Array>; if (!Number.isFinite(from) || !n) return null;
+  for (const id of MARKET_ROWS) {
+    const all: unknown = raw[id], out = rows[id] = new Float64Array(n).fill(NaN); if (!Array.isArray(all) || all.length > n) return null; let v = 0;
+    for (const [i, d] of (all as unknown[]).entries()) { if (d === null) continue; if (typeof d !== 'number' || !Number.isFinite(d)) return null; v += d; if (v < 0) return null; out[n - all.length + i] = v * step; }
+  }
+  const { total, others } = rows; for (let i = 0; i < n; i++) if (total[i]! <= 0 || others[i]! > total[i]! || MARKET_ROWS.some(id => i >= n - (raw[id] as unknown[]).length && Number.isNaN(rows[id][i]) !== Number.isNaN(total[i]))) return null;
+  return Number.isNaN(total[0]) || Number.isNaN(total[n - 1]) ? null : { from, n, parts: partsIn(raw.sources).map(p => ({ ...p, of: 'market' })), step, rows };
+}
+
+/**
+ * How many of a coin were in circulation: on the days `t`, one after another, and between two of them on a straight line, which is within a thousandth of
+ * every day's own number. It holds for the days after the last of them too, up to `until` as it was looked at, and beyond.
+ */
+export interface Supply { readonly t: readonly number[]; readonly coins: readonly number[]; /** The coins its whole numbers count. */ readonly step: number }
+export interface SupplyFile { /** The first day nobody has looked at yet. */ readonly until: number; readonly parts: readonly string[]; readonly of: ReadonlyMap<string, Supply> }
+/** The file of the coins in circulation: of each coin its first day, its step, the days from one entry to the next, and the differences in whole steps. */
+export function readSupply(raw: unknown): SupplyFile | null {
+  if (!isObject(raw) || raw.version !== 1 || !Number.isFinite(dayOf(raw.until)) || !isObject(raw.coins)) return null; const until = dayOf(raw.until) + DAY, of = new Map<string, Supply>();
+  for (const [coin, all] of Object.entries(raw.coins)) {
+    if (!Array.isArray(all)) return null; const [from, step, gaps, steps] = all as unknown[]; if (!Number.isFinite(dayOf(from)) || typeof step !== 'number' || !(step > 0) || !Array.isArray(gaps) || !Array.isArray(steps) || !gaps.length || gaps.length !== steps.length || ![...gaps as unknown[], ...steps as unknown[]].every(Number.isInteger)) return null;
+    let day = dayOf(from), k = 0; const t: number[] = [], coins: number[] = []; for (const [i, gap] of (gaps as number[]).entries()) { day += gap * DAY; k += (steps as number[])[i]!; if (i ? gap < 1 : gap !== 0) return null; if (k <= 0 || day >= until) return null; t.push(day); coins.push(k * step); }
+    of.set(coin, { t, coins, step });
+  }
+  return { until, parts: (Array.isArray(raw.sources) ? raw.sources as unknown[] : []).filter((s): s is string => typeof s === 'string'), of };
+}
+export function writeSupply(f: SupplyFile): string {
+  return JSON.stringify({ version: 1, until: isoDay(f.until - DAY), sources: f.parts, coins: Object.fromEntries([...f.of].map(([coin, { t, coins, step }]) => { const k = coins.map(v => Math.round(v / step)); return [coin, [isoDay(t[0]!), step, t.map((d, i) => i ? Math.round((d - t[i - 1]!) / DAY) : 0), k.map((v, i) => v - (k[i - 1] ?? 0))]]; })) });
 }
 
 /** One daily series: value `i` is that of the day `from + i`. */
@@ -192,6 +235,13 @@ export function writePrices(f: PriceFile): string {
   }
   const cut = [...f.cut].map(([i, x]) => [isoDay(days.from + i * DAY), x.side, x.p]);
   return JSON.stringify({ version: 1, coin: f.coin, from: isoDay(days.from), decimals, sources: f.parts.map(p => [p.name, isoDay(p.from)]), ...(cut.length ? { cut } : {}), o, h, l, c, v });
+}
+
+/** What the market's file keeps of a value: four figures, in whole steps. */
+export const marketNumber = (v: number, step: number): number => Math.round(Number(v.toPrecision(4)) / step) * step;
+export function writeMarket(f: MarketFile): string {
+  const row = (id: MarketRow): (number | null)[] => { const all = f.rows[id], first = all.findIndex(v => !Number.isNaN(v)); let was = 0; return first < 0 ? [] : Array.from(all.subarray(first), v => { if (Number.isNaN(v)) return null; const k = Math.round(v / f.step), d = k - was; was = k; return d; }); };
+  return JSON.stringify({ version: 1, from: isoDay(f.from), step: f.step, sources: f.parts.map(p => [p.name, isoDay(p.from)]), ...Object.fromEntries(MARKET_ROWS.map(id => [id, row(id)])) });
 }
 
 /** `unpack` the other way round. `deflate` is the writer's own, as the browser has none that is as thorough. */

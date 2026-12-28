@@ -5,6 +5,7 @@ import { closeMenus } from '../menu.ts';
 import { toast } from '../toast.ts';
 import { MACRO_TOUR_KEY, loadRecord, shouldInvite } from '../tour/record.ts';
 import { closePanel } from '../ui.ts';
+import { VIEW_PARAM, address } from './address.ts';
 import { viewKnob, type Knob, type KnobFeel } from './knob.ts';
 import type { MacroDeps, MacroPage } from './page.ts';
 
@@ -29,10 +30,10 @@ export interface SwitchHost extends Omit<MacroDeps, 'leave' | 'knob'> {
   changed(now: ViewName): void;
 }
 /** `CLICK_MS`: what the knob takes to its next stop. The page goes once it has clicked there, so the one is seen to do the other. */
-const MS = 950, TURN_MS = 700, CLICK_MS = 190, PARAM = 'view';
+const MS = 950, TURN_MS = 700, CLICK_MS = 190;
 const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** Whether the page's address asks for the Macro view. */
-export const asksForMacro = (search: string): boolean => new URLSearchParams(search).get(PARAM) === 'macro';
+export const asksForMacro = (search: string): boolean => new URLSearchParams(search).get(VIEW_PARAM) === 'macro';
 
 export class ViewSwitch {
   now: ViewName = 'live'; page: MacroPage | null = null;
@@ -143,10 +144,6 @@ export class ViewSwitch {
 /** The stretch of time the history's chart shows when the live view on it stands exactly where it stands in the window: where the movement begins and ends, so neither end jumps. */
 function over(page: MacroPage, from: LiveWindow): { t0: number; t1: number } { const per = (from.t1 - from.t0) / from.box.width, t0 = from.t0 - (from.box.left - page.chart.root.getBoundingClientRect().left) * per; return { t0, t1: t0 + page.chart.plotW * per }; }
 
-function address(macro: boolean): void {
-  const url = new URL(location.href); if (macro) url.searchParams.set(PARAM, 'macro'); else url.searchParams.delete(PARAM);
-  if (url.href !== location.href) window.history.replaceState(window.history.state, '', url);
-}
 /** The decks of a bar turn over one after another, as the figures of a departure board do; the switch itself stays where it is. */
 function turnOver(bar: HTMLElement, down: boolean): void {
   if (still()) return;

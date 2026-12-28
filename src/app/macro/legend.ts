@@ -12,6 +12,8 @@ import { DAY, type Grain } from './candles.ts';
  */
 export interface LegendHost {
   coin(): string; title(): string;
+  /** Of one divided by another, what each of the two was at the end of day `at`, and how far it went in the candle of the days from `first` to `last`; none of a chart of one. */
+  parts(first: number, last: number, at: number): readonly SideLine[];
   /** The indicator a curve belongs to, its name and how many of its days the price closed above it. */
   about(at: HTMLElement, id: string): void; remove(id: string): void; measure(id: string): void; multiple(at: HTMLElement, id: string): void;
   /** Put a line that was pulled away back in its own place; and all of the chart as it opens. */
@@ -26,6 +28,7 @@ export interface LegendHost {
   /** Whether Horizon has a row under the lines; and told when the names are folded away or brought back. */
   horizon(): boolean; folds(): void;
 }
+export interface SideLine { readonly name: string; readonly value: string; readonly change: number }
 export interface LegendLine { readonly id: string; readonly name: string; readonly short: string; readonly by: number; /** Off its own place. */ readonly moved: boolean; readonly lines: readonly ChartLine[]; readonly early: boolean }
 
 /** Whether the names were left open on this phone: kept in this browser, never in a layout. */
@@ -37,7 +40,7 @@ export class Legend {
   #candle = el('div', { class: 'mc-candle' });
   /**
    * A phone's second line. Its key folds the lines' names away and brings them back, with a mark in each line's colour: open, they cover much of so
-   * small a chart, so they lie behind it until they are asked for. Then how far the price is from its high; and a third, the four prices of a candle under a finger.
+   * small a chart, so they lie behind it until they are asked for. Then how far the price is from its high, or what the two of a pair are at; and a third, the four prices of a candle under a finger.
    */
   #fold = el('button', { type: 'button', class: 'mc-namekey', hidden: true, ariaLabel: t('Line names and values'), tip: t('Line names and values') });
   #off = el('span', { class: 'mc-candle mc-high' }); #whole = el('span', { class: 'mc-candle mc-four', hidden: true });
@@ -50,7 +53,7 @@ export class Legend {
   readonly followed = el('div', { class: 'mc-hz mc-fw', hidden: true });
   /** Room under the lines for a word of the page's own that holds for this chart too (Argus's warning, inner/argus). */
   readonly guest = el('div', { class: 'mc-guest' });
-  #cut = el('span'); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#from);
+  #cut = el('span'); #sides = el('span', { class: 'mc-sides' }); #from = el('span'); #note = el('div', { class: 'mc-note' }, this.#cut, this.#sides, this.#from);
   #reset = el('button', { type: 'button', class: 'mc-reset', hidden: true, tip: t('Returns every line and strip to its place, fits prices to the candles, and resets the time range to how the chart opens. Your drawings stay.') }, el('span', { textContent: t('Reset the chart') }));
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement }>();
   /** The row of an indicator, for what opens beside it; folded away, the key they lie behind. */
@@ -83,11 +86,11 @@ export class Legend {
     // A phone has no room for the whole candle. First the day, the one every gauge and line is read on, and its price; then what the candle that holds it has
     // changed, called by its length (Karl, 2026-12-23: a month's name and candle stood over one day's readings). While a finger rests on one, its four prices
     // are a line under that, bare: the price over them has the dollar.
-    const slim = compactBar(), bare = (label: string, v: number): HTMLElement => part(label, say(v).replace(/^\$/, ''));
+    const slim = compactBar(), bare = (label: string, v: number): HTMLElement => part(label, say(v).replace(/^\$/, '')), sides = host.parts(bars.first[i]!, bars.last[i]!, slim ? day : bars.last[i]!).map(s => el('span', { class: 'mc-part mc-side' }, el('i', { textContent: s.name }), el('b', { textContent: s.value }), el('b', { textContent: changeText(s.change) })));
     setHidden(this.#under, !slim); if (!slim) setHidden(this.#whole, true);
     if (slim) {
       this.#candle.replaceChildren(el('b', { class: 'mc-day', textContent: dayWords(days.from + day * DAY) }), part('', say(chart.closeOn(day))), part(grainName(bars.grain), changeText(c / o - 1), up ? 'up' : 'down'));
-      const off = this.#fromHigh(day); this.#off.replaceChildren(...off); setHidden(this.#off, !off.length); this.#whole.replaceChildren(...(under ? [bare(t('O'), o), bare(t('H'), h), bare(t('L'), l), bare(t('C'), c)] : [])); setHidden(this.#whole, !under);
+      const off = sides.length ? sides : this.#fromHigh(day); this.#off.replaceChildren(...off); setHidden(this.#off, !off.length); this.#whole.replaceChildren(...(under ? [bare(t('O'), o), bare(t('H'), h), bare(t('L'), l), bare(t('C'), c)] : [])); setHidden(this.#whole, !under);
     } else this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
       part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l)), part(t('C'), say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
     const far = host.horizon(), key = `${slim}|${far}|${lines.map(x => `${x.id}:${x.name}`).join('|')}`;
@@ -101,9 +104,9 @@ export class Legend {
       at.row.classList.toggle('moved', x.moved); setHidden(at.home, !x.moved); at.row.classList.toggle('early', x.early); at.measure.setAttribute('aria-pressed', String(host.measuring() === x.id));
     }
     // Folded, it says no more than that the chart is cut off, where it is.
-    const asOf = host.asOf(), cut = asOf ? t('Cut off at {day}: only what was known by then', { day: asOf }) : '', from = folded ? '' : `${cut ? ' · ' : ''}${host.sources(slim)}`;
-    if (this.#cut.textContent !== cut) this.#cut.textContent = cut; if (this.#from.textContent !== from) this.#from.textContent = from;
-    this.#note.classList.toggle('cut', asOf !== null); setHidden(this.#note, !cut && !from);
+    const asOf = host.asOf(), cut = asOf ? t('Cut off at {day}: only what was known by then', { day: asOf }) : '', from = folded ? '' : `${cut || sides.length && !slim ? ' · ' : ''}${host.sources(slim)}`;
+    this.#sides.replaceChildren(...(slim ? [] : [cut && sides.length ? ' · ' : '', ...sides.flatMap((s, k) => k ? [' · ', s] : [s])])); if (this.#cut.textContent !== cut) this.#cut.textContent = cut; if (this.#from.textContent !== from) this.#from.textContent = from;
+    this.#note.classList.toggle('cut', asOf !== null); setHidden(this.#note, !cut && !from && (slim || !sides.length));
   }
   #fromHigh(day: number): HTMLElement[] {
     const { days } = this.chart; let top = 0, at = 0; for (let i = 0; i <= day && i < days.n; i++) if (days.h[i]! > top) { top = days.h[i]!; at = i; }

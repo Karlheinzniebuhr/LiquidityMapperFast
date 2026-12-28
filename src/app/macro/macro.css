@@ -122,8 +122,31 @@ html[data-bar="compact"] .mc-bar .mc-rows { display: grid; grid-template: "coin 
 /* The coin's key, like the live view's. As wide for every coin, so that no other key moves when one is chosen; a pair's name is set smaller for that. */
 html[data-bar="compact"] .mc-rows > .mc-coin { grid-area: coin; position: relative; display: grid; min-width: 76px; }
 html[data-bar="compact"] .mc-coin > .mc-two { letter-spacing: -.02em; font-size: 11.5px; }
+html[data-bar="compact"] .mc-coin > .mc-long { letter-spacing: -.04em; font-size: 10px; }
 /* The window of coins: its keys in even columns, the pair on the chart large over them. */
-.mc-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; margin: 4px 0 10px; }
+.mc-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 3px 4px; margin: 3px 0 5px; }
+.mc-picks > button { height: 22px; padding-inline: 2px; white-space: nowrap; }
+.mc-picks.mc-made { grid-template-columns: repeat(4, 1fr); }
+/* With pairs of one's own beside the four there are two rows, of three each. */
+.mc-picks.mc-made:has(> :nth-child(5)) { grid-template-columns: repeat(3, 1fr); }
+.mc-picks:not(.mc-made) > .long { letter-spacing: -.03em; }
+.mc-made > .long { font-size: 12px; }
+.mc-picks > .longest { letter-spacing: -.03em; font-size: 10.5px; }
+html[data-bar="compact"] .mc-picks:not(.mc-made) > .long { font-size: 11px; }
+.mc-picks > .mc-not, .mc-counts > .mc-not:not(.on) { opacity: .38; cursor: default; }
+.mc-pair ~ h4, .mc-headed > h4 { margin: 5px 0 0; }
+.mc-pair ~ h4 + .mc-picks, .mc-headed + .mc-picks { margin-top: 5px; }
+/* What the coins count by stands at the end of their heading, over the same line. */
+.mc-headed { position: relative; }
+.mc-headed > h4 { padding-top: 5px; }
+.mc-counts { position: absolute; right: 0; bottom: 4px; }
+.mc-counts button { height: 20px; padding: 0 9px; font-size: 11px; }
+.mc-ruled { border-top: 1px solid var(--line); margin-bottom: 6px; }
+html[data-bar="compact"] .mc-picks { row-gap: 4px; }
+html[data-bar="compact"] .panel .mc-picks > button[type] { height: 34px; min-height: 34px; }
+html[data-bar="compact"] .panel .mc-counts > button[type] { height: 32px; min-height: 32px; font-size: 12px; }
+html[data-bar="compact"] .mc-headed > h4 { padding-top: 17px; }
+.mc-begins { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
 .mc-pair { display: flex; align-items: baseline; gap: 7px; font-size: 20px; }
 .mc-pair > span { color: var(--muted); }
 .mc-pair > button { margin-left: auto; align-self: center; font-size: 12px; }

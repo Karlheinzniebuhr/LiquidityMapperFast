@@ -94,6 +94,7 @@ export class FakeElement {
     if (child instanceof FakeElement && page && page.activeElement && (page.activeElement === child || child.contains(page.activeElement))) page.activeElement = page.body;
   }
   remove(): void { this.parent?.removeChild(this); }
+  before(...nodes: FakeElement[]): void { const at = this.parent, i = at?.children.indexOf(this) ?? -1; if (at && i >= 0) at.children.splice(i, 0, ...nodes.map(n => at.#adopt(n))); }
   replaceWith(node: FakeElement): void { const at = this.parent, i = at?.children.indexOf(this) ?? -1; if (!at || i < 0) return; at.children.splice(i, 1, at.#adopt(node)); at.#forget(this); }
   contains(other: unknown): boolean { let n = other instanceof FakeElement || other instanceof FakeText ? other : null; while (n) { if (n === this) return true; n = n.parent; } return false; }
   addEventListener(type: string, fn: Listener): void { let s = this.#listeners.get(type); if (!s) this.#listeners.set(type, s = new Set()); s.add(fn); }
