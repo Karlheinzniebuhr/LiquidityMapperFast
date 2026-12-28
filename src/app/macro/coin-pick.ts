@@ -39,7 +39,7 @@ export function openCoins(at: HTMLElement, host: CoinHost): void {
     const coin = host.coin(), [one, by] = partsOf(coin), there = (c: MacroCoin): boolean => { const n = needs(c); return (!n.market || has.market) && (!n.cap || has.cap); };
     const show = (c: MacroCoin): string => t('Show {pair}', { pair: nameOf(c) }), grid = (...keys: HTMLElement[]): HTMLElement => el('div', { class: 'mc-picks' }, ...keys), spaced = (c: MacroCoin): string => nameOf(c).replace(/ ?\/ ?/, ' / ');
     // The three sums on a row of their own, the shares under them.
-    const market = (shares: readonly HTMLElement[], sums: readonly HTMLElement[]): HTMLElement => el('div', { class: `mc-picks mc-market${shares.length < 4 ? ' mc-three' : ''}` }, ...sums, ...shares);
+    const market = (shares: readonly HTMLElement[], sums: readonly HTMLElement[]): HTMLElement => el('div', { class: `mc-picks mc-market${shares.length < 4 ? ' mc-shares-3' : ''}` }, ...sums, ...shares);
     // The first of the two: what it was divided by stays where it can.
     const first = (x: Shown): HTMLElement => { const next = dividedBy(x, by, as); return key(x, x === one, isMarket(x) ? meansOf(x) : show(next), () => go(next)); };
     const under = (x: Shown): HTMLElement => { const next = dividedBy(one, x, as); return !canDivide(one, x) ? key(x, false, x === one ? t('Already selected above') : t('A market share is already divided by the whole market'), null) : key(x, x === by, show(next), () => go(next)); };

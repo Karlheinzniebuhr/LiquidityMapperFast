@@ -136,7 +136,7 @@ html[data-bar="compact"] .mc-coin > .mc-longest { max-width: 95px; white-space: 
 /* The market's three sums on one row, its shares on the next. */
 .mc-picks.mc-market { grid-template-columns: repeat(12, 1fr); }
 .mc-market > button { grid-column: span 3; }
-.mc-market > :nth-child(-n+3), .mc-market.mc-three > button { grid-column: span 4; }
+.mc-market > :nth-child(-n+3), .mc-market.mc-shares-3 > button { grid-column: span 4; }
 /* What divides: as wide as its name is long. */
 .mc-picks.mc-by-row { display: flex; }
 .mc-by-row > button { flex: 1 1 auto; padding-inline: 5px; }
