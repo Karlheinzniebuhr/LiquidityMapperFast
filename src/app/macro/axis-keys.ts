@@ -1,7 +1,10 @@
 import { t, tc } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
+import { lone } from '../ui/lone.ts';
 import { FOOT_H, type MacroChart } from './chart.ts';
 import type { MacroSettings } from './state.ts';
+
+const PERCENT = '<circle cx="6.5" cy="7" r="3.4"/><circle cx="17.5" cy="17" r="3.4"/><path d="M17.5 4L6.5 20"/>';
 
 /**
  * The keys of the price axis. In the corner under it, which the chart leaves empty: whether equal steps are equal growth or equal dollars, and whether its
@@ -15,7 +18,7 @@ export class AxisKeys {
   // One key with both words, the one that holds lit: pressed anywhere it goes over to the other, and back.
   #log = el('span', { textContent: t('Log') }); #lin = el('span', { textContent: tc('Lin', 'the price axis, short for linear: at most 4 letters') });
   #scale = el('button', { type: 'button', class: 'mc-axis-scale' }, this.#log, this.#lin);
-  #away = el('button', { type: 'button', class: 'mc-axis-away', textContent: '%', ariaLabel: t('Distance from the current price'), tip: t('Shows how far each price is from the current one: +100 % is twice as much, −50 % half') });
+  #away = lone(el('button', { type: 'button', class: 'mc-axis-away', ariaLabel: t('Distance from the current price'), tip: t('Shows how far each price is from the current one: +100 % is twice as much, −50 % half') }), PERCENT, 11, 2.6);
   #auto = el('button', { type: 'button', class: 'mc-axis-auto', hidden: true, textContent: t('Auto'), tip: t('Fit the price scale to the candles again') });
   #placed = '';
   constructor(private chart: MacroChart, private host: AxisHost) {
