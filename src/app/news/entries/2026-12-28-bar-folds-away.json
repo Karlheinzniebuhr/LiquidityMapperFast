@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-bar-folds-away",
+ "date": "2026-12-28",
+ "kind": "fixed",
+ "text": {
+  "en": "“Hide the controls” now folds the whole top bar away again. In narrower windows, three buttons and an empty strip used to stay behind.",
+  "de": "„Bedienleiste ausblenden“ klappt jetzt wieder die ganze obere Leiste ein. In schmaleren Fenstern blieben bisher drei Schaltflächen und ein leerer Streifen übrig.",
+  "es": "«Ocultar los controles» vuelve a plegar toda la barra superior. En ventanas más estrechas quedaban a la vista tres botones y una franja vacía.",
+  "fr": "« Masquer les commandes » replie de nouveau toute la barre du haut. Dans les fenêtres plus étroites, trois boutons et une bande vide restaient visibles.",
+  "it": "«Nascondi i comandi» torna a richiudere tutta la barra in alto. Nelle finestre più strette restavano visibili tre pulsanti e una striscia vuota.",
+  "ja": "「コントロールを隠す」矢印で、上部のバー全体を再び折りたためるようになりました。以前はやや狭いウィンドウで、3つのボタンと空白の帯が残っていました。",
+  "ko": "‘컨트롤 숨기기’를 누르면 상단 바 전체가 다시 접힙니다. 이전에는 폭이 좁은 창에서 버튼 세 개와 빈 띠가 남아 있었습니다.",
+  "pt": "“Ocultar os controles” volta a recolher toda a barra superior. Em janelas mais estreitas, três botões e uma faixa vazia ficavam na tela.",
+  "ru": "Стрелка «Скрыть панель управления» снова сворачивает верхнюю панель целиком. В более узких окнах раньше оставались три кнопки и пустая полоса.",
+  "tr": "“Kontrolleri gizle” oku üst çubuğun tamamını yeniden kapatıyor. Daha dar pencerelerde üç düğme ve boş bir şerit ekranda kalıyordu.",
+  "uk": "Стрілка «Сховати панель керування» знову повністю згортає верхню панель. У вужчих вікнах раніше залишалися три кнопки й порожня смуга.",
+  "zh": "点击“隐藏控制栏”，现在又能收起整个顶部栏了。之前在较窄的窗口里，会留下三个按钮和一条空白。"
+ }
+}
