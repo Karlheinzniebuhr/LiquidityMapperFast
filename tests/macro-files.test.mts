@@ -6,12 +6,12 @@ import path from 'node:path';
 import { DAY } from '../src/app/macro/candles.ts';
 import { INDICATORS, WOKE_SERIES } from '../src/app/macro/catalog.ts';
 import { SERIES as COURSE_SERIES } from '../src/app/macro/course/truth.ts';
-import { readChain, readCost, readLeft, readPrices, unpack, type ChainSeries, type CostMap, type LeftTable, type PriceFile } from '../src/app/macro/data.ts';
+import { MARKET_ROWS, readChain, readCost, readLeft, readMarket, readPrices, readSupply, unpack, writeMarket, writeSupply, type ChainSeries, type CostMap, type LeftTable, type MarketFile, type PriceFile, type SupplyFile } from '../src/app/macro/data.ts';
 import { isoDay } from '../src/app/macro/dates.ts';
 import { MACRO_COINS } from '../src/app/macro/state.ts';
 import { macroFiles, type Options, type Outcome, type PartName } from '../scripts/macro-files.mts';
 import {
-  GENESIS, SOFT, better, chainFile, costFile, inDollars, joinedPrices, laidChain, laidPrices, leftFile, monthEndsAfter, priceFile, questions, seriesOn, sundaysAfter, type Kind, type Row,
+  CMC_IDS, GENESIS, SOFT, better, chainFile, costFile, inDollars, joinedPrices, laidChain, laidPrices, leftFile, monthEndsAfter, priceFile, questions, seriesOn, sundaysAfter, type Kind, type Row,
 } from '../scripts/macro-pack.mts';
 
 /**
@@ -47,6 +47,8 @@ const heldOn = (day: string): Record<string, unknown> => {
   return { height: days - 1, date: day, supply: supply.reduce((a, b) => a + b, 0), origins: { supply } };
 };
 type Said = unknown | Response | Error;
+/** What stands for the list of the largest coins, which the tests of the whole market make themselves. */
+const LIST = { data: [] };
 interface Run extends Outcome { readonly dir: string; readonly lines: string[]; readonly atOnce: number; readonly asks: string[] }
 const dirs: string[] = [], folder = (): string => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'macro-files-')); dirs.push(d); return d; };
 test.after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
@@ -60,6 +62,7 @@ async function run(now: number, only: PartName[], o: { twist?: (url: URL, answer
     if (p.endsWith('/first_height/day1')) return { data: span(GENESIS).map((_, i) => i) };
     const u = /\/urpd\/(\w+)\/([\d-]+)$/.exec(p); if (u) return profile(u[1]!, u[2]!);
     const l = /\/utxo-set\/([\d-]+)$/.exec(p); if (l) return heldOn(l[1]!);
+    if (url.hostname === 'pro-api.coinmarketcap.com') return LIST;
     throw new Error(`nobody asks for ${url.href}`);
   };
   const outcome = await macroFiles({ previous: o.site ? SITE : null, fallback: OWN, out: dir, full: false, only, ...o.options }, {
@@ -240,4 +243,45 @@ test('a series laid on a file: from the answer\'s days that are over, at five di
   const held: ChainSeries = { id: 'x', from: GENESIS, data: Float64Array.of(1, 2, 3, 4, 5, 6) }, say = (from: number, ...data: number[]): ChainSeries => ({ id: 'x', from: GENESIS + from * DAY, data: Float64Array.from(data) });
   assert.deepEqual([...laidChain(held, say(1, 2, 3, 4.5, 5.5, 6.5, 7.123456, 99), GENESIS + 7 * DAY).data], [1, 2, 3, 4.5, 5.5, 6.5, 7.1235]);
   assert.throws(() => laidChain(held, say(4, 5, 6, 7, 8), GENESIS + 7 * DAY), /no number for 2009-01-04/, 'an answer that begins too late'); assert.throws(() => laidChain(held, say(1, 2.1, 3, 4, 5, 6, 7), GENESIS + 7 * DAY), /its source says 2.1 for 2009-01-02, the file 2/);
+});
+
+/** The whole market: a made-up file up to `last`, the coins in circulation as far, and CoinMarketCap's list of 125 coins as it stood at a moment. */
+const wholeMarket = (last: number): MarketFile => ({ from: last - 9 * DAY, n: 10, step: 1e4, parts: [{ name: 'Another', from: last - 9 * DAY, of: 'market' }], rows: Object.fromEntries(MARKET_ROWS.map((id, k) => [id, Float64Array.from({ length: 10 }, (_, i) => id === 'stables' && i < 5 ? NaN : [5.5e11, 2.6e11, 6e10, 2e10, 1e9, 9e10][k]! + i * 1e8)])) as MarketFile['rows'] });
+const counted = (last: number): SupplyFile => ({ until: last + DAY, parts: ['A count'], of: new Map([['BTC', 2e7], ['ETH', 1.2e8], ['SOL', 6e8], ['ICP', 5e8]].map(([c, n]) => [c as string, { t: [last - 300 * DAY, last - 30 * DAY], coins: [(n as number) * 0.9, n as number], step: (n as number) / 2e4 }])) });
+const NOW_THERE = new Map([['BTC', 20_001_000], ['ETH', 1.206e8], ['SOL', 2.4e9]]);
+const listed = (now: number): { status: { timestamp: string }; data: { id: number; tags: string[]; circulating_supply: number; quote: { symbol: string; market_cap: number; last_updated: string }[] }[] } => {
+  const at = new Date(now - 5000).toISOString(), named = [CMC_IDS['BTC']!, 825, 3408, 4943, 20_004, 20_005, CMC_IDS['ETH']!, CMC_IDS['SOL']!], worth = [200e9, 61e9, 21e9, 1.5e9];
+  return { status: { timestamp: at }, data: Array.from({ length: 125 }, (_, i) => { const id = named[i] ?? 20_000 + i, coin = Object.entries(CMC_IDS).find(([, n]) => n === id)?.[0]; return { id, circulating_supply: NOW_THERE.get(coin ?? '') ?? 5, tags: i === 5 ? ['stablecoin-protocol'] : i > 0 && i < 5 ? ['x', 'stablecoin'] : [], quote: [{ symbol: 'USD', market_cap: worth[i] ?? 3e9 - i * 1e7, last_updated: at }] }; }).reverse() };
+};
+const MIDNIGHT = Date.UTC(2027, 0, 5), dirWith = (f: MarketFile | null, s: SupplyFile | null = null): string => { const d = folder(); if (f) fs.writeFileSync(path.join(d, 'market.json'), writeMarket(f)); if (s) fs.writeFileSync(path.join(d, 'supply.json'), writeSupply(s)); return d; };
+const marketRun = (f: MarketFile | null, now: number, twist: () => Said, s: SupplyFile | null = null): Promise<Run> => run(now, ['market'], { options: { fallback: dirWith(f, s) }, twist: (_, answer) => answer === LIST ? twist() : new Error('nobody asks for this') });
+test('the whole market has one day more a day, from one question, and none where there is no file or the day is there', async () => {
+  const now = MIDNIGHT + 3.3 * H, held = wholeMarket(MIDNIGHT - 2 * DAY), r = await marketRun(held, now, () => listed(now)); assert.equal(r.asks.length, 1, 'one question'); assert.ok(r.asks[0]!.startsWith('https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/listings/latest?limit=125'));
+  const next = readMarket(json('market.json', r.dir))!; assert.equal(next.n, 11); assert.equal(isoDay(next.from + 10 * DAY), '2027-01-04'); assert.deepEqual(next.parts.map(p => p.name), ['Another', 'CoinMarketCap']); for (const id of MARKET_ROWS) assert.deepEqual([...next.rows[id].subarray(0, 10)], [...held.rows[id]], id);
+  const all = listed(now).data.map(c => c.quote[0]!.market_cap).sort((a, b) => b - a), sum = (of: number[]): number => of.reduce((s, v) => s + v, 0), last = Object.fromEntries(MARKET_ROWS.map(id => [id, next.rows[id][10]!]));
+  const near = (a: number, b: number): boolean => Math.abs(a / b - 1) < 6e-4; assert.ok(near(last['total']!, sum(all)) && near(last['others']!, sum(all.slice(10)))); assert.deepEqual([last['usdt'], last['usdc'], last['dai']], [61e9, 21e9, 1.5e9]); assert.ok(near(last['stables']!, 61e9 + 21e9 + 1.5e9 + 2.96e9), 'by the tag, a protocol of stablecoins not');
+  const again = await marketRun(next, now + H, () => listed(now)); assert.equal(again.asks.length, 0, 'the day is there'); const none = await marketRun(null, now, () => listed(now)); assert.equal(none.asks.length, 0); assert.ok(!fs.existsSync(path.join(none.dir, 'market.json'))); assert.ok(![...r.lines, ...again.lines, ...none.lines].some(l => l.startsWith('!')), r.lines.join(' | '));
+});
+test('the coins in circulation come from the same answer: an entry where a number has moved, none for a coin that is not in it or cannot be right', async () => {
+  const now = MIDNIGHT + 3.3 * H, day = MIDNIGHT - DAY, held = counted(MIDNIGHT - 2 * DAY), r = await marketRun(wholeMarket(MIDNIGHT - 2 * DAY), now, () => listed(now), held); assert.equal(r.asks.length, 1, 'one question for both'); const next = readSupply(json('supply.json', r.dir))!; assert.equal(next.until, MIDNIGHT); assert.deepEqual(next.parts, ['A count', 'CoinMarketCap']);
+  assert.deepEqual(next.of.get('BTC'), held.of.get('BTC'), 'less than a thousandth'); assert.deepEqual(next.of.get('ETH')!.t.slice(2), [day - DAY, day], 'a leap, so the day before keeps what it had'); assert.deepEqual(next.of.get('ETH')!.coins.slice(1).map(v => Math.round(v)), [1.2e8, 1.2e8, 1.206e8]);
+  assert.deepEqual(next.of.get('SOL'), held.of.get('SOL')); assert.ok(r.lines.some(l => /supply\.json: SOL not taken over/.test(l)), r.lines.join(' | ')); assert.deepEqual(next.of.get('ICP'), held.of.get('ICP'), 'not among the 125');
+  const alone = await marketRun(null, now, () => listed(now), held); assert.equal(alone.asks.length, 1); assert.equal(readSupply(json('supply.json', alone.dir))!.until, MIDNIGHT); const busy = await marketRun(wholeMarket(MIDNIGHT - 2 * DAY), now, () => new Response('', { status: 429 }), held); assert.equal(busy.asks.length, 2, 'once more later, and that for both'); assert.equal(readSupply(json('supply.json', busy.dir))!.until, held.until);
+});
+test('a day nobody noted down stays empty in the file, and is never made up', async () => {
+  const now = MIDNIGHT + 3.3 * H, held = wholeMarket(MIDNIGHT - 4 * DAY), r = await marketRun(held, now, () => listed(now)), next = readMarket(json('market.json', r.dir))!;
+  assert.equal(next.n, 13); for (const id of MARKET_ROWS) assert.deepEqual([...next.rows[id].subarray(10)].map(v => Number.isNaN(v)), [true, true, false], id); assert.equal((json('market.json', r.dir) as { total: unknown[] }).total[10], null);
+  // Asked too late in the day for the answer to stand for the evening before: that day stays out, and nobody is asked.
+  const late = await marketRun(held, MIDNIGHT + 9 * H, () => listed(MIDNIGHT + 9 * H)); assert.equal(late.asks.length, 0); assert.equal(readMarket(json('market.json', late.dir))!.n, 10); assert.ok(late.lines.some(l => l.includes('too late in the day')), late.lines.join(' | '));
+});
+test('an answer that is none, is old, or cannot be right leaves the market\'s file as it was, and a line says why', async () => {
+  const now = MIDNIGHT + 3.3 * H, held = wholeMarket(MIDNIGHT - 2 * DAY), but = (f: (l: ReturnType<typeof listed>) => void) => (): unknown => { const l = listed(now); f(l); return l; };
+  const tries: [string, () => Said, RegExp][] = [
+    ['busy', () => new Response('', { status: 429 }), /429|answer/], ['nothing', () => new Error('no line'), /answer|no line/], ['no list', () => ({ status: {} }), /no list/], ['too few', but(l => { l.data.pop(); }), /not 125/], ['one twice', but(l => { l.data[0]!.id = l.data[1]!.id; }), /not 125/],
+    ['a coin worth nothing', but(l => { l.data[7]!.quote[0]!.market_cap = 0; }), /not 125/], ['in euros', but(l => { l.data[7]!.quote[0]!.symbol = 'EUR'; }), /not 125/], ['yesterday\'s', () => listed(MIDNIGHT - 2 * H), /before the day was over/], ['no DAI', but(l => { l.data.find(c => c.id === 4943)!.id = 77; }), /not among/], ['ten times too large', but(l => { for (const c of l.data) c.quote[0]!.market_cap *= 10; }), /went from/],
+  ];
+  for (const [what, twist, why] of tries) {
+    const r = await marketRun(held, now, twist); assert.deepEqual(json('market.json', r.dir), JSON.parse(writeMarket(held)), what); assert.ok(r.lines.some(l => why.test(l)), `${what}: ${r.lines.join(' | ')}`); assert.ok(r.asks.length <= 2, `${what}: asked ${r.asks.length} times`);
+  }
+  let n = 0; const second = await marketRun(held, now, () => n++ ? listed(now) : new Response('', { status: 429 })); assert.equal(second.asks.length, 2, 'asked once more'); assert.equal(readMarket(json('market.json', second.dir))!.n, 11);
 });

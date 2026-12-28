@@ -4,8 +4,8 @@
 import { deflateRawSync } from 'node:zlib';
 import { DAY, startOf, type Days } from '../src/app/macro/candles.ts';
 import {
-  COST_ROWS, CostMap, chainNumber, datesOf, readChain, readCost, readLeft, readPrices, stepOf, weeksOf, writeChain, writeCost, writeLeft, writePrices,
-  type ChainSeries, type CostWeek, type LeftDate, type Part, type PriceFile,
+  COST_ROWS, CostMap, MARKET_ROWS, chainNumber, datesOf, marketNumber, readChain, readCost, readLeft, readMarket, readPrices, readSupply, stepOf, weeksOf, writeChain, writeCost, writeLeft, writeMarket, writePrices, writeSupply,
+  type ChainSeries, type CostWeek, type LeftDate, type MarketFile, type MarketRow, type Part, type PriceFile, type Supply, type SupplyFile,
 } from '../src/app/macro/data.ts';
 import { isoDay } from '../src/app/macro/dates.ts';
 import { readProfile } from '../src/app/macro/load.ts';
@@ -78,6 +78,24 @@ export const priceFile: Kind<PriceFile> = {
     const a = next.days, b = held.days;
     if (next.coin !== held.coin || a.from !== b.from || JSON.stringify(next.parts) !== JSON.stringify(held.parts)) return 'another coin, another source or another beginning';
     for (let i = 0; i < b.n - SOFT; i++) if (a.o[i] !== b.o[i] || a.h[i] !== b.h[i] || a.l[i] !== b.l[i] || a.c[i] !== b.c[i] || a.v[i] !== b.v[i]) return changed(b.from + i * DAY);
+    return null;
+  },
+};
+/** market.json as it is added to: a day once noted down is never asked for again, so none may change. */
+export const marketFile: Kind<MarketFile> = {
+  read: async bytes => readMarket(parsed(bytes)), write: m => new TextEncoder().encode(writeMarket(m)), end: m => m.from + m.n * DAY,
+  fault(next, held) {
+    if (next.from !== held.from || next.step !== held.step || JSON.stringify(next.parts.slice(0, held.parts.length)) !== JSON.stringify(held.parts)) return 'another source or another beginning';
+    for (let i = 0; i < held.n; i++) if (MARKET_ROWS.some(id => !Object.is(next.rows[id][i], held.rows[id][i]))) return changed(held.from + i * DAY);
+    return null;
+  },
+};
+/** supply.json as it is added to: a coin has another entry when its number has moved, and those there are stay. */
+export const supplyFile: Kind<SupplyFile> = {
+  read: async bytes => readSupply(parsed(bytes)), write: s => new TextEncoder().encode(writeSupply(s)), end: s => s.until,
+  fault(next, held) {
+    if ([...held.of.keys()].join() !== [...next.of.keys()].join()) return 'other coins'; if (next.until < held.until) return 'it ends sooner';
+    for (const [coin, was] of held.of) { const now = next.of.get(coin)!; if (now.step !== was.step || was.t.some((t, i) => now.t[i] !== t || Math.round(now.coins[i]! / now.step) !== Math.round(was.coins[i]! / was.step))) return `other numbers of ${coin}`; }
     return null;
   },
 };
@@ -201,6 +219,48 @@ export function inDollars(pair: readonly Row[], btc: readonly Row[]): Row[] {
     const mid = (b[1] + b[4]) / 2, open = five(o * b[1]), close = five(c * b[4]);
     return [[day, open, Math.max(open, close, five(h * mid)), Math.min(open, close, five(l * mid)), close, v * mid]];
   });
+}
+
+/** CoinMarketCap's own numbers of the three stablecoins that have a row of their own; its answers and files name it so. */
+const STABLES: Readonly<Record<'usdt' | 'usdc' | 'dai', number>> = { usdt: 825, usdc: 3408, dai: 4943 }, CMC = 'CoinMarketCap';
+/** Its numbers of the coins with a history here (state.ts, MACRO_COINS): a name is worn by more than one coin there. */
+export const CMC_IDS: Readonly<Record<string, number>> = {
+  BTC: 1, ETH: 1027, XRP: 52, SOL: 5426, BNB: 1839, DOGE: 74, ADA: 2010, TRX: 1958, LINK: 1975, ZEC: 1437, NEAR: 6535, AVAX: 5805,
+  UNI: 7083, LTC: 2, AAVE: 7278, FET: 3773, XLM: 512, BCH: 1831, HBAR: 4642, FIL: 2280, DOT: 6636, DASH: 131, INJ: 7226, ICP: 8916,
+};
+/** What the 125 largest coins are worth together and in parts, and how many are in circulation of those among them that have a history here, from CoinMarketCap's list, asked since the day began at `today`. */
+export function marketNow(raw: unknown, today: number): Record<MarketRow, number> & { readonly supply: ReadonlyMap<string, number> } {
+  const j = raw as { data?: unknown; status?: { timestamp?: unknown } } | null, said = Date.parse(String(j?.status?.timestamp)); if (!Array.isArray(j?.data)) throw new Error(`${CMC}: no list of coins in the answer`);
+  const coins = (j.data as { id?: unknown; tags?: unknown; quote?: unknown; circulating_supply?: unknown }[]).map(c => {
+    const all: unknown[] = Array.isArray(c?.quote) ? c.quote : [(c?.quote as { USD?: unknown } | undefined)?.USD], usd = all[0] as { symbol?: unknown; market_cap?: unknown; last_updated?: unknown } | undefined;
+    return { id: c?.id, many: c?.circulating_supply, stable: Array.isArray(c?.tags) && c.tags.includes('stablecoin'), at: Date.parse(String(usd?.last_updated)), worth: usd?.symbol === undefined || usd.symbol === 'USD' ? usd?.market_cap : null };
+  });
+  if (coins.length !== 125 || new Set(coins.map(c => c.id)).size !== 125 || !coins.every((c): c is typeof c & { worth: number } => typeof c.worth === 'number' && c.worth > 0 && Number.isFinite(c.worth))) throw new Error(`${CMC}: not 125 coins with their values in the answer`);
+  if (!(said >= today) || !coins.every(c => c.at >= today - DAY / 24)) throw new Error(`${CMC}: an answer from before the day was over`);
+  const sum = (of: typeof coins): number => of.reduce((s, c) => s + c.worth, 0), one = (id: number): number => { const c = coins.find(q => q.id === id); if (!c?.stable) throw new Error(`${CMC}: a stablecoin of the file is not among the 125`); return c.worth; };
+  const supply = new Map(Object.entries(CMC_IDS).flatMap(([coin, id]) => { const many = coins.find(c => c.id === id)?.many; return typeof many === 'number' && many > 0 && Number.isFinite(many) ? [[coin, many] as const] : []; }));
+  return { supply, total: sum(coins), others: sum([...coins].sort((a, b) => b.worth - a.worth).slice(10)), usdt: one(STABLES.usdt), usdc: one(STABLES.usdc), dai: one(STABLES.dai), stables: sum(coins.filter(c => c.stable)) };
+}
+/** The market's file with one more day. Days between its end and that one, which nobody noted down, stay empty. A total that is another market's, by its size, is not believed. */
+export function laidMarket(held: MarketFile, day: number, now: Readonly<Record<MarketRow, number>>): MarketFile {
+  const i = place(day, held.from), lacking = i - held.n; if (lacking < 0) throw new Error(`it has ${isoDay(day)} already`);
+  for (const id of ['total', 'others'] as const) { const was = held.rows[id][held.n - 1]!; if (!(Math.abs(Math.log2(now[id] / was)) < 1 + lacking / 30)) throw new Error(`${CMC}: ${id} went from ${(was / 1e9).toFixed(0)} to ${(now[id] / 1e9).toFixed(0)} billion dollars`); }
+  const rows = Object.fromEntries(MARKET_ROWS.map(id => { const row = new Float64Array(i + 1).fill(NaN); row.set(held.rows[id]); row[i] = marketNumber(now[id], held.step); return [id, row]; })) as Record<MarketRow, Float64Array>;
+  return { ...held, n: i + 1, rows, parts: held.parts.at(-1)?.name === CMC ? held.parts : [...held.parts, { name: CMC, from: day, of: 'market' }] };
+}
+/**
+ * The coins in circulation a day further. A coin whose number has moved by more than a thousandth since its last entry has a new one; where it leapt, one
+ * for the day before too, so that the line between two entries does not run up to a leap for weeks. One that is not among the 125, or whose number is less
+ * than half or more than twice what it was, keeps the last one; `odd` names the latter.
+ */
+export function laidSupply(held: SupplyFile, day: number, now: ReadonlyMap<string, number>): { next: SupplyFile; odd: string[] } {
+  if (day < held.until) throw new Error(`it has ${isoDay(day)} already`); const odd: string[] = [];
+  const of = new Map([...held.of].map(([coin, s]): [string, Supply] => {
+    const was = s.coins.at(-1)!, on = s.t.at(-1)!, many = Math.round((now.get(coin) ?? was) / s.step) * s.step, moved = Math.abs(many / was - 1); if (!(moved > 0.001)) return [coin, s];
+    if (many < was / 2 || many > was * 2) { odd.push(coin); return [coin, s]; }
+    const hold = moved > 0.002 && day - on > DAY; return [coin, { ...s, t: [...s.t, ...(hold ? [day - DAY] : []), day], coins: [...s.coins, ...(hold ? [was] : []), many] }];
+  }));
+  return { next: { until: day + DAY, parts: held.parts.includes(CMC) ? held.parts : [...held.parts, CMC], of }, odd };
 }
 
 /** The cost map's rows, to lay an answer on. */
