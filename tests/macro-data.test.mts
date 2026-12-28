@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DAY, dayAt } from '../src/app/macro/candles.ts';
+import { MACRO_COINS } from '../src/app/macro/state.ts';
 import { dayOf, joined, onDays, readBitview, readChain, readCost, readLeft, readPrices, unpack } from '../src/app/macro/data.ts';
 
 const at = (name: string): string => `src/app/public/macro/${name}`, json = (name: string): unknown => JSON.parse(readFileSync(at(name), 'utf8'));
 const bytes = (name: string): ArrayBuffer => { const b = readFileSync(at(name)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 
 test('every coin\'s file is whole: sane candles, day after day, from the sources it names', () => {
-  const files = readdirSync(at('prices')); assert.equal(files.length, 10);
+  const files = readdirSync(at('prices')); assert.deepEqual(files.map(f => f.slice(0, -5)).sort(), [...MACRO_COINS].sort(), 'one for each coin that is offered, and no other');
   for (const f of files) {
     const p = readPrices(json(`prices/${f}`)); assert.ok(p, f);
     const { days: d } = p!; assert.equal(`${p!.coin}.json`, f); assert.equal(d.from % DAY, 0); assert.equal(p!.parts[0]!.from, d.from);

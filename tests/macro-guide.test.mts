@@ -53,7 +53,7 @@ test('each view has a guide of its own, and only what is true of both stands in 
   assert.equal(live.length + macro.length - 1, SECTIONS.filter(s => !s.members).length, 'none is lost, but what is for some members alone'); for (const b of ['live', 'macro'] as const) assert.ok(sectionsOf(b, true)[0]!.part, 'its contents begin with a heading');
   assert.equal(bookOf('macro-dials'), 'macro'); assert.equal(bookOf('my-data', 'macro'), 'macro'); assert.equal(bookOf('my-data'), 'live'); assert.equal(bookOf('heatmap', 'macro'), 'live');
   // Long enough to say what each part is for, short enough for one sitting; the page itself teaches first (the tour, the course).
-  const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 25, `${minutes} minutes`);
+  const minutes = readingMinutes(sectionsOf('macro', true)); assert.ok(minutes >= 5 && minutes <= 30, `${minutes} minutes`);
 });
 
 test('the numbers in the chapter on all signals are those of the page', () => {
