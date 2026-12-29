@@ -250,6 +250,8 @@ export interface StripDraw {
   hovered: number;
   /** What the strip's names keep clear of (the note under the map's legend where it reaches the strip), or none. */
   clear?: { x0: number; x1: number; y0: number; y1: number } | null;
+  /** Where a phone's lanes begin, which carry their own names at the foot: the recorded part's name stands left of its bars rather than over them, where there is room. */
+  lanes?: number | null;
 }
 
 /** Where the strip's names stand: the top of their plates (14 px tall), on a plot `ph` tall with the strip `height` tall. */
@@ -316,8 +318,8 @@ export function paintVolumeStrip(ctx: CanvasRenderingContext2D, bars: readonly S
   // the note over the map's foot (`clear`: on a short map even its one line can reach the names).
   let taken = 2;
   const names = stripNamesTop(ph, H), clear = d.clear, printed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  const name = (text: string, x: number, color: string): void => {
-    const w = ctx.measureText(text).width + 8, at = Math.max(taken, x);
+  const name = (text: string, x: number, color: string, end = Infinity): void => {
+    const w = ctx.measureText(text).width + 8, right = Math.max(taken, x), at = right + w > end && x - 4 - w >= taken ? x - 4 - w : right;
     if (at + w > d.pw - 2) return;
     if (clear && at < clear.x1 && at + w > clear.x0 && names < clear.y1 && names + 14 > clear.y0) return;
     ctx.globalAlpha = 0.85; ctx.fillStyle = p.panel; ctx.fillRect(at, names, w, 14);
@@ -331,7 +333,7 @@ export function paintVolumeStrip(ctx: CanvasRenderingContext2D, bars: readonly S
     ctx.globalAlpha = 0.9; ctx.strokeStyle = p.poc; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(Math.round(seam) + 0.5, top + 2); ctx.lineTo(Math.round(seam) + 0.5, floor); ctx.stroke(); ctx.setLineDash([]);
   }
   if (firstCandle >= 0) name(d.candles, bars[firstCandle]!.x - bars[firstCandle]!.w / 2, p.poc);
-  if (firstRecorded >= 0) name(d.recorded, bars[firstRecorded]!.x - bars[firstRecorded]!.w / 2 + 2, p.text);
+  if (firstRecorded >= 0) name(d.recorded, bars[firstRecorded]!.x - bars[firstRecorded]!.w / 2 + 2, p.text, d.lanes ?? Infinity);
   ctx.restore();
   return printed;
 }

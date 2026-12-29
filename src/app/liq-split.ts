@@ -376,7 +376,8 @@ export function pinnedCaptions(items: readonly { w: number; row?: boolean }[], k
  * - `upright`: where a row's words are wider than what they stand over, a plate turned a quarter in each lane, read from bottom to top, with the
  *   whole name (from top to bottom, its characters standing, in Chinese, Japanese and Korean: vertical-text.ts);
  * - `row`: lanes thinner than such a plate, one row at the plot's edge in the lanes' order (`pinnedCaptions`).
- * A phone's names are always `upright` (Karl, 2026-12-22), one lane or many, but where the plot is too low for them (held sideways).
+ * A phone's names are always `upright` (2026-12-22), one lane or many, but where the plot is too low for them (held sideways); they stand at
+ * the lanes' feet (`namesAtFoot`).
  * `own` is everything else, as it always was: two lanes, or plates that fit inside their lanes (`captionPlace`, `placeCaptions`).
  */
 export type NamesStep = 'own' | 'rows' | 'upright' | 'row';
@@ -409,11 +410,11 @@ export function laneNamesStep(items: readonly LaneName[], was: NamesStep | null 
     && (!two || groupRuns(items).every(([a, b]) => items[a]!.groupW + room <= items[b]!.lane.x1 - items[a]!.lane.x0))) return 'rows';
   return items.every(item => wide(item) >= UPRIGHT_MIN_W + spare('upright', 2)) ? 'upright' : 'row';
 }
-/** Where a phone's upright names stand across: each over the middle of what shows of its lane, moved left only as far as the plot's edge and the next name ask. */
-export function packUpright(items: readonly { lane: Lane }[], right: number, h: number): { x0: number; x1: number }[] {
+/** Where a phone's upright names stand across: each at the right of what shows of its lane, moved left only as far as the plot's edge and the next name ask. */
+export function packUpright(items: readonly { lane: Lane }[], right: number, most: number): { x0: number; x1: number }[] {
   const spots = items.map(({ lane }) => {
-    const x0 = Math.max(0, lane.x0), x1 = Math.min(right, lane.x1), w = Math.max(UPRIGHT_MIN_W, Math.min(h, Math.floor(x1 - x0) - 1)), x = Math.round((x0 + x1 - w) / 2);
-    return { x0: x, x1: x + w };
+    const x0 = Math.max(0, lane.x0), x1 = Math.round(Math.min(right, lane.x1)), w = Math.max(UPRIGHT_MIN_W, Math.min(most, Math.floor(x1 - x0) - 1));
+    return { x0: x1 - w, x1 };
   });
   let edge = right;
   for (let i = spots.length - 1; i >= 0; i--) {
@@ -432,18 +433,15 @@ export interface NamePlate { item: number; says: 'group' | 'kind' | 'whole' | 'o
  * over, as the corner tools and the legend keep their places, and go where they belong once it lets go. Upright names with no place for the whole of
  * them anywhere on the plot are cut to the room under `top`, and left out where that is too little to read.
  * Lanes out of date (`old`) say so under their names, `oldW` px of words: once under a group's where all of its lanes are, else each in its lane.
- * `packed` (a phone, whose lanes are often thinner than a line of words): an upright plate its lane cannot hold is as wide as a line of words and
- * stands as near its lane as its neighbours and the plot's edge let it (`packUpright`), so every lane keeps its name, in the lanes' order.
  */
-export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; h: number; oldW: number; wasY?: number | null; held?: boolean; packed?: boolean }):
+export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; h: number; oldW: number; wasY?: number | null; held?: boolean }):
   { y: number; plates: NamePlate[]; brackets: { x0: number; x1: number; y: number }[] } {
   const { h, right, oldW } = o, plates: NamePlate[] = [], brackets: { x0: number; x1: number; y: number }[] = [];
   if (!items.length) return { y: o.top, plates, brackets };
   const two = step === 'rows' && namesInTwo(items), old = items.some(item => item.old);
   const whole = step === 'upright' ? Math.max(...items.map(item => item.tall + (item.old ? oldW + 2 : 0))) : h + (two ? h + BRACKET_GAP : 0) + (old ? h + 2 : 0);
   // The block of names, from its first lane to its last: the highest place with the room it needs, and how far down it is free from there.
-  const spots = o.packed && step === 'upright' ? packUpright(items, right, h) : null;
-  const x0 = Math.min(items[0]!.lane.x0, spots?.[0]?.x0 ?? Infinity), under = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0), from = (a: number, need = whole): number => {
+  const x0 = items[0]!.lane.x0, under = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0), from = (a: number, need = whole): number => {
     const over = under(a);
     let y = o.top;
     for (let moves = 0; moves <= over.length; moves++) {
@@ -462,8 +460,7 @@ export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], 
   };
   if (step === 'upright') {
     const room = foot - y;
-    items.forEach(({ lane: own, tall, old }, i) => {
-      const lane = spots ? spots[i]! : own;
+    items.forEach(({ lane, tall, old }, i) => {
       const name = Math.min(tall, old ? Math.max(UPRIGHT_LEAST, room - oldW - 2) : room);
       if (name < Math.min(tall, UPRIGHT_LEAST)) return;
       put(i, 'whole', lane.x0, lane.x1, h, UPRIGHT_MIN_W, y, name);
@@ -487,6 +484,56 @@ export function laneNames(step: 'rows' | 'upright', items: readonly LaneName[], 
     if (all) level(a, 'old', x0, x1, oldW, below);
   }
   return { y, plates, brackets };
+}
+
+/** How wide a phone's upright plate is: a line of its words and a little. */
+export const FOOT_W = 16;
+/** Where a phone's names stood last: their foot, and how far each stood from its lane's right edge, as a share of the lane's width: its lines widen with it. */
+export interface FootNames { y: number; off: readonly number[] }
+/**
+ * Where a phone's upright names stand: on the plot's foot, each at the right of its lane. The running totals over the lanes (lane-curves.ts) begin at the
+ * right edge at the price and run off to the left, so the lower right corner is where a lane shows the least; until 2026-12-29 the names stood under the
+ * legend, in the middle of their lanes and over the lines' steps. `room` says how far a name stays clear of its lane's lines (`roomBeside`); a lane too
+ * thin for a plate has none of its own, and its name stands as near it as its neighbours and the plot's edge let it (`packUpright`), in the lanes' order.
+ * All of them share one foot: the lowest with the whole of them clear of `keepOut`, else with what can be read of them. That foot (`was`) holds while it is
+ * right with a little to spare, and where each stands across too while a hand moves the map (`held`). An out-of-date lane says so under its name.
+ */
+export function namesAtFoot(items: readonly LaneName[], o: { keepOut: readonly Rect[]; top: number; right: number; bottom: number; oldW: number; was?: FootNames | null; held?: boolean;
+  room?: (lane: Lane, at: { x0: number; x1: number; y0: number; y1: number }, was: number | null) => { x0: number; x1: number } }): FootNames & { plates: NamePlate[] } {
+  const { right, oldW, held = false, was = null } = o, plates: NamePlate[] = [], off: number[] = [];
+  if (!items.length) return { y: o.bottom, off, plates };
+  const spots = packUpright(items, right, FOOT_W), x0 = Math.min(items[0]!.lane.x0, spots[0]!.x0), whole = Math.max(...items.map(item => item.tall + (item.old ? oldW + 2 : 0)));
+  const beside = (a: number): Rect[] => o.keepOut.filter(r => a < r.x1 && right > r.x0);
+  // The lowest foot with `need` px free over it.
+  const lowest = (a: number, need: number): number | null => {
+    const over = beside(a);
+    let foot = o.bottom;
+    for (let moves = 0; moves <= over.length; moves++) {
+      const hit = over.filter(r => r.y0 < foot && r.y1 > foot - need);
+      if (!hit.length) return foot - need >= o.top ? foot : null;
+      foot = Math.min(...hit.map(r => r.y0)) - 2;
+    }
+    return null;
+  };
+  const from = (a: number): number | null => lowest(a, whole) ?? lowest(a, Math.min(whole, UPRIGHT_LEAST)), y = was && (held || was.y === from(x0 - 12)) ? was.y : from(x0);
+  if (y === null) return { y: o.bottom, off, plates };
+  const room = y - (held ? o.top : Math.max(o.top, ...beside(x0).filter(r => r.y1 <= y - Math.min(whole, UPRIGHT_LEAST)).map(r => r.y1)));
+  items.forEach(({ lane, tall, old }, i) => {
+    const spot = spots[i]!, late = old && room - Math.min(tall, UPRIGHT_LEAST) - 2 >= Math.min(oldW, UPRIGHT_LEAST) ? Math.min(oldW, Math.max(UPRIGHT_LEAST, room - tall - 2)) : 0, name = Math.min(tall, room - (late ? late + 2 : 0));
+    const wide = Math.max(1, lane.x1 - lane.x0);
+    off.push((lane.x1 - spot.x1) / wide);
+    if (name < Math.min(tall, UPRIGHT_LEAST)) return;
+    const top = y - name - (late ? late + 2 : 0), x0 = Math.max(0, lane.x0), before = was?.off[i] === undefined ? null : was.off[i]! * wide, w = spot.x1 - spot.x0;
+    let at = spot;
+    if (o.room && spot.x1 - x0 > UPRIGHT_MIN_W) {
+      const x1 = held && before !== null ? Math.max(x0 + w, Math.min(spot.x1, Math.round(lane.x1 - before))) : null;
+      at = x1 === null ? o.room(lane, { x0, x1: spot.x1, y0: top, y1: y }, before) : { x0: x1 - w, x1 };
+    }
+    off[i] = (lane.x1 - at.x1) / wide;
+    plates.push({ item: i, says: 'whole', x: at.x0, y: top, w: at.x1 - at.x0, h: name });
+    if (late) plates.push({ item: i, says: 'old', x: at.x0, y: y - late, w: at.x1 - at.x0, h: late });
+  });
+  return { y, off, plates };
 }
 /**
  * Where the stripe's caption plates stand (each `w` wide at `x`, `h` tall, the plot `bottom` px tall), in the order given. Where the rows

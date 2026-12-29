@@ -42,7 +42,7 @@ import { traderSteps, type TraderStep } from '../one-trader.ts';
 import { circleColor, oneTraderLines, paintCircleLit } from '../take-circle.ts';
 import { dayNumber, depthStartLines, depthStartShown } from '../depth-start.ts';
 import { LIQ_PROFILE_ROWS, binsBetween, binsPerRow, captionPlace, dollarPriceOf, levelsInCoins, liqCurves, liqProfile, liqStanding, onTheWay, partsBetween, partsSaid, profileMaxima, rowInCoins, rulerMax, beyondView, seamStats, standingBelow, standingBetween, standingBins, standingSaid, TAKE_DASH, type CurvePoint, type Lane, type LevelsKind, type LiqLevels, type LiqRow, type LiqParts, type LiqSet, type LiqStanding } from '../liq-levels.ts';
-import { SPLIT_COLUMN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, COMPACT_LANE_W, fitLanes, groupedPlan, lanesRoom, liqColumnWidth, liveShare, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
+import { FOOT_W, SPLIT_COLUMN_W, UPRIGHT_MIN_W, captionKeepOut, cornerSpan, laneNames, laneNamesStep, namesAtFoot, COMPACT_LANE_W, fitLanes, groupedPlan, lanesRoom, liqColumnWidth, liveShare, ownScalesOf, pinnedCaptions, placeCaptions, scaleRuns, scalesOfRuns, splitHeadsOf, splitWidth, stripePlan, subColumnsOf, subIndexAt, whyLines, type LaneName, type NamesStep, type Rect, type StripePlan, type Sub, type SubScale } from '../liq-split.ts';
 import { MAP_PLOT_FLOOR } from '../layouts/dock-model.ts';
 import { bubbleHidden, bubbleRadius, printPriceLines, readWhole, topPrints, type Print } from '../prints.ts';
 import { circleLimit, circleScale, fitCandles, hollowFits, traceFits } from '../phone-map.ts';
@@ -89,7 +89,7 @@ import { phoneLanesWords, apartTitles, columnNotes, columnTip, columnTitles, liq
 import { levelsOrderSide } from '../order-side.ts';
 import { asOfLabelY, edgeLabel, momentPlace, ribbonRuns, ringPrices, type RibbonColumn, type ZoneSide } from '../depth-zone.ts';
 import { mirrorSplits, phoneProbeFacts, probeBoxLines, readingTexts, setBoxLines, stripeBoxLines } from '../liq-box.ts';
-import type { CurveCircle } from '../lane-curves.ts';
+import { roomBeside, type CurveCircle } from '../lane-curves.ts';
 import { layNote, noStripeHeld, paintStripe, stripeNote, stripeStands, type LaneCaption, type StripeHeld, type StripePainted } from '../liq-stripe.ts';
 import { levelsMap, toggleLevels } from '../levels-control.ts';
 import { linesToAsk } from '../sizes.ts';
@@ -687,7 +687,9 @@ export class HeatPane {
   #liqPinned = false;
   /** The names over the lanes, for lanes of many groups too narrow for their plates (`laneNames`): this frame's, and how the last ones stood (`laneNamesStep`). */
   #laneNames: { step: 'rows' | 'upright'; items: (LaneCaption & LaneName)[] } | null = null;
-  #laneNamed: { key: string; step: NamesStep; y: number | null } | null = null;
+  #laneNamed: { key: string; step: NamesStep; y: number | null; off: readonly number[] } | null = null;
+  /** The keys at the plot's foot, as last read (`#footKeys`). */
+  #footAt: { key: string; boxes: Rect[] } = { key: '', boxes: [] };
   /** Where this frame's volume strip printed its names (`paintVolumeStrip`), which the stripe's captions keep clear of. */
   #stripNames: { x0: number; x1: number; y0: number; y1: number }[] = [];
   onStats: () => void = () => {};
@@ -3898,8 +3900,8 @@ export class HeatPane {
       if (!(m.t > v.t0 && m.t < v.t1)) continue;
       const x = Math.round(v.xOf(m.t, pw)) + 0.5;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.5; ctx.setLineDash([1, 3]); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ph); ctx.stroke(); ctx.setLineDash([]);
-      // Beside the block of the next hour the words have no room right of a line near "now": they stand left of it, over the volume bars.
-      const w = this.#blockAt ? ctx.measureText(m.label).width : 0, left = this.#blockAt !== null && x + 5 + w > this.#plotEnd(pw), foot = left && this.volumeTop !== null ? this.volumeTop - 3 : ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0);
+      // Beside the block of the next hour, or a phone's lanes, the words have no room right of a line near "now": they stand left of it, over the volume bars.
+      const lanes = this.#footLanes(state), beside = this.#blockAt !== null || lanes !== null, w = beside ? ctx.measureText(m.label).width : 0, left = beside && x + 5 + w > Math.min(this.#plotEnd(pw), lanes ?? Infinity), foot = left && this.volumeTop !== null ? this.volumeTop - 3 : ph - 6 - (x < this.#layerKeyEnd ? this.#footLift : 0);
       ctx.textAlign = left ? 'right' : 'left';
       if (left) { ctx.fillStyle = p.bg; ctx.globalAlpha = 0.8; ctx.fillRect(x - 8 - w, foot - 12, w + 6, 14); }
       ctx.fillStyle = p.muted; ctx.globalAlpha = 0.85; ctx.fillText(m.label, left ? x - 5 : x + 5, foot);
@@ -4012,14 +4014,14 @@ export class HeatPane {
     // Three lanes or more too narrow for their plates are each named over their own lane (`laneNamesStep`), and pinned too only where a lane is
     // thinner than an upright plate.
     const small = narrow || isPhone(), said = items.length > 0 && items.every(item => item.words), own = small ? !said : items.filter(item => item.words && !item.dashed).length < 3, size = rowNameSize(narrow);
-    const key = own ? '' : `${size}|${items.map(item => `${item.words}${item.old ? '!' : ''}`).join('|')}`, was = this.#laneNamed?.key === key ? this.#laneNamed : null;
+    const key = own ? '' : `${size}${small ? '|foot' : ''}|${items.map(item => `${item.words}${item.old ? '!' : ''}`).join('|')}`, was = this.#laneNamed?.key === key ? this.#laneNamed : null;
     const down = textRunsDown(), names = own ? [] : items.map(item => {
       const whole = SAMPLE + wide(title, item.words) + 12;
       return { ...item, need: whole, tall: Math.ceil((item.dashed ? SAMPLE : 0) + (down ? downLength(ctx, item.words) : wide(title, item.words)) + 12), groupW: Math.ceil(wide(title, item.group)) + 12, kindW: Math.ceil((item.dashed ? SAMPLE : 0) + wide(title, item.kind)) + 12 };
     });
     const low = small && Math.max(0, ...names.map(name => name.tall)) > this.plotH * 0.6;
     const step = own || low ? 'own' : small ? 'upright' : laneNamesStep(names, was?.step ?? null);
-    this.#laneNamed = step === 'own' && small ? null : own ? null : { key, step, y: was && (was.step === step || this.#followHeld()) ? was.y : null };
+    this.#laneNamed = step === 'own' && small ? null : own ? null : { key, step, ...(was && (was.step === step || this.#followHeld()) ? { y: was.y, off: was.off } : { y: null, off: [] }) };
     this.#laneNames = null;
     if (step === 'rows' || step === 'upright') {
       this.#laneNames = { step, items: names }; this.#liqPlates = null; this.#liqPinned = false;
@@ -4090,18 +4092,32 @@ export class HeatPane {
     ctx.restore();
   }
 
+  /** Where the lanes begin, as last painted, whose names stand at the foot (`namesAtFoot`): a phone's and a narrow plot's; null without any. */
+  #footLanes(state: AppState): number | null { return state.liqLevels.on && (this.plotW < NARROW_PLOT || isPhone()) ? this.#liqLanes?.lanes[0]?.lane.x0 ?? null : null; }
+
+  /** The keys at the plot's foot, a phone's switch of the map's layers and Live: read again only when what places them can have changed, as `#cornerTools`. */
+  #footKeys(): Rect[] {
+    const html = document.documentElement.dataset, end = this.#layerKeyEnd, key = `${this.plotW}|${this.plotH}|${this.#left}|${end}|${this.#liveButton.hidden}|${html.frame ?? ''}|${html.layout ?? ''}|${html.bar ?? ''}`;
+    if (key !== this.#footAt.key) { const live = this.liveArea; this.#footAt = { key, boxes: [...(end ? [{ x0: 0, x1: end, y0: this.plotH - 4 - this.#footLift, y1: Infinity }] : []), ...(live ? [{ ...live, y1: Infinity }] : [])] }; }
+    return this.#footAt.boxes;
+  }
+
   /**
    * The names over the lanes (`laneNames`: a group's once over its lanes with a bracket, and the kinds; or upright, one a lane). They begin under
    * the corner tools' row wherever it stands: it stays where it is while a hand moves the map, so names on that row would drop under it and come
-   * back up at every pan to the left. The legend keeps its width meanwhile too, so the names keep their height and pass under it.
+   * back up at every pan to the left. The legend keeps its width meanwhile too, so the names keep their height and pass under it. A phone's and a
+   * narrow plot's stand at the lanes' feet instead, clear of the lines over them (`namesAtFoot`).
    */
   #paintLaneNames(ctx: CanvasRenderingContext2D, { step, items }: { step: 'rows' | 'upright'; items: readonly (LaneCaption & LaneName)[] }): void {
     const p = this.#palette, wide = this.plotW, pw = this.#plotEnd(wide), size = rowNameSize(wide < NARROW_PLOT), SAMPLE = 12, warn = t('Out of date'), corner = this.#cornerTools(wide), named = this.#laneNamed, down = step === 'upright' && textRunsDown();
     ctx.save();
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = bodyFont(10);
-    const held = this.#followHeld(), note = this.#liqNoteBox, { y, plates, brackets } = laneNames(step, items, { held, packed: wide < NARROW_PLOT || isPhone(), keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: this.#stripNames }),
-      top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0), right: pw, bottom: this.plotH - 2, h: PLATE_H, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12, wasY: named?.y ?? null });
-    if (named) named.y = y;
+    const held = this.#followHeld(), note = this.#liqNoteBox, foot = step === 'upright' && (wide < NARROW_PLOT || isPhone()), keys = foot ? this.#footKeys() : [], lines = this.#liqLanes?.lines ?? [];
+    const o = { held, keepOut: captionKeepOut({ corner: null, legend: this.#legendBox, note, names: [...this.#stripNames, ...keys] }), top: Math.max(plateTop(document.documentElement.dataset.frame), corner ? corner.y1 + 4 : 0),
+      right: pw, bottom: this.plotH - 2, oldW: Math.ceil(down ? downLength(ctx, warn) : ctx.measureText(warn).width) + 12 };
+    const { y, plates, brackets, off } = foot ? { ...namesAtFoot(items, { ...o, was: named && named.y !== null ? { y: named.y, off: named.off } : null, room: (lane, at, was) => roomBeside(lines, lane, at, FOOT_W, UPRIGHT_MIN_W, was) }), brackets: [] }
+      : { ...laneNames(step, items, { ...o, h: PLATE_H, wasY: named?.y ?? null }), off: [] };
+    if (named) Object.assign(named, { y, off });
     if (held) {
       ctx.beginPath(); ctx.rect(0, 0, wide, this.plotH); ctx.rect(0, 0, this.#legendBox.right, this.#legendBox.bottom); if (note) ctx.rect(note.x0, note.top, note.x1 - note.x0, note.bottom - note.top);
       ctx.clip('evenodd');
@@ -4705,7 +4721,7 @@ export class HeatPane {
     this.#stripNames = paintVolumeStrip(ctx, bars, { pw: this.#plotEnd(pw), ph, height, palette: this.#tradedPalette(state), bars: state.traded.bars, emphasis: state.traded.emphasis, highlights,
       recorded: `${t('Volume')} · ${tfName}`, candles: estimated ? t('≈ {market} {tf} candles', { market, tf: tfName }) : t('{market} {tf} candles', { market, tf: tfName }), hovered,
       // The note under the legend, where a short map's one line reaches the names (`layNote`): a name under it is left out.
-      clear: state.liqLevels.on && this.#liqNoteBox ? { x0: this.#liqNoteBox.x0 - 4, x1: this.#liqNoteBox.x1 + 4, y0: this.#liqNoteBox.top, y1: this.#liqNoteBox.bottom } : null });
+      clear: state.liqLevels.on && this.#liqNoteBox ? { x0: this.#liqNoteBox.x0 - 4, x1: this.#liqNoteBox.x1 + 4, y0: this.#liqNoteBox.top, y1: this.#liqNoteBox.bottom } : null, lanes: this.#footLanes(state) });
     this.#strip = { bars, rows, ids, tf, top, market, tfName, reports: binance, total };
   }
 

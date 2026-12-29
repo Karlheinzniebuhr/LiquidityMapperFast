@@ -318,3 +318,14 @@ test('the strip says where it printed its names, and the map keeps the plates of
   assert.match(heat, /names: this\.#stripNames/);
   assert.match(heat, /rank: item\.dashed \? 1 : 0/, 'the take profits\' plate goes first where one must');
 });
+
+test('beside a phone\'s lanes the recorded part\'s name stands left of its bars where there is room, so that the lanes keep their foot; without lanes near it stays right of them', () => {
+  const bar = (i: number, source: StripBar['source']): StripBar => ({ t: i, x: 10 + i * 20, w: 14, buy: 100, sell: 50, source, split: true, exact: true, trades: 0, i: -1 } as StripBar);
+  const bars = [...Array.from({ length: 14 }, (_, i) => bar(i, 'candle')), bar(14, 'recorded'), bar(15, 'recorded')], w = 'Volume · 1h'.length * 5.6 + 8, x = 10 + 14 * 20 - 7 + 2;
+  const draw = { pw: 392, ph: 120, height: 34, palette: PALETTES.dark!, bars: 'split' as const, emphasis: false, highlights: null, recorded: 'Volume · 1h', candles: 'Binance 1h candles', hovered: -1 };
+  const at = (lanes?: number | null, of = bars): number[] => { const n = paintVolumeStrip(namesCtx().ctx, of, { ...draw, lanes }).at(-1)!; return [Math.round(n.x0), Math.round(n.x1)]; };
+  assert.deepEqual(at(), [x, Math.round(x + w)]); assert.deepEqual(at(null), at()); assert.deepEqual(at(x + w), at(), 'lanes that begin past its end are no matter');
+  assert.deepEqual(at(320), [Math.round(x - 4 - w), x - 4], 'it would reach the lanes');
+  // The live edge near the plot's left: no room beside the candles' own name, so it stays.
+  const few = [bar(0, 'candle'), bar(1, 'recorded'), bar(2, 'recorded')], stays = at(null, few); assert.deepEqual(at(60, few), stays);
+});

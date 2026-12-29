@@ -154,7 +154,8 @@ test('the map names the lanes so on a desktop, a phone\'s always upright, under 
   const pane = fs.readFileSync('src/app/panes/heat-pane.ts', 'utf8'), stripePainter = fs.readFileSync('src/app/liq-stripe.ts', 'utf8');
   assert.match(pane, /own = small \? !said : items\.filter\(item => item\.words && !item\.dashed\)\.length < 3,/);
   assert.match(pane, /this\.#liqPinned = small \|\| step === 'row';/);
-  assert.match(pane, /top: Math\.max\(plateTop\([^)]*\), corner \? corner\.y1 \+ 4 : 0\), right: pw,/);
-  assert.match(pane, /const held = this\.#followHeld\(\), note = this\.#liqNoteBox, \{ y, plates, brackets \} = laneNames\(step, items, \{ held,/);
+  assert.match(pane, /top: Math\.max\(plateTop\([^)]*\), corner \? corner\.y1 \+ 4 : 0\),\s+right: pw,/);
+  assert.match(pane, /const held = this\.#followHeld\(\), note = this\.#liqNoteBox, foot = step === 'upright' && \(wide < NARROW_PLOT \|\| isPhone\(\)\),/);
+  assert.match(pane, /= foot \? \{ \.\.\.namesAtFoot\(items, \{ \.\.\.o, was: [^\n]*brackets: \[\] \}\s+: \{ \.\.\.laneNames\(step, items, \{ \.\.\.o, /);
   assert.match(stripePainter, /group: view \? groupName\(view\.group\) : '', kind: view \? laneKind\(curveOf\(view\)\) : ''/);
 });

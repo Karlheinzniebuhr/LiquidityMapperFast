@@ -13,7 +13,7 @@ import { fitText } from './text-fit.ts';
 import { PLATE_H } from './map-top.ts';
 import { t } from './i18n.ts';
 import type { View } from './view.ts';
-import { CIRCLES_FROM, comesIn, paintLaneCurves, stripeStrength, type CurveCircle } from './lane-curves.ts';
+import { CIRCLES_FROM, comesIn, paintLaneCurves, stripeStrength, type CurveCircle, type CurveLine } from './lane-curves.ts';
 
 /** Each lane's rows as last painted (the lanes of levels left to right, the take profits'), kept while their keys hold (`laneRows`), and the strength they share. */
 export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: LaneHeat; takes: LaneHeat | null } | null }
@@ -35,6 +35,7 @@ export interface StripePainted {
   takes: { lane: Lane; drawn: LaneRows; whose: string | null } | null;
   captions: LaneCaption[] | null;
   circles: CurveCircle[];
+  lines: CurveLine[];
 }
 
 /** A lane's set: the source itself for its own one series, its right column, else that view's own (the column's rule: heat-pane.ts `#splitColumns`). */
@@ -65,7 +66,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   // Lanes group by group have each group's among them.
   const takes = !plan.blocks && !o.takesInColumn && stood(sets[0]!) && stood(src) && src.takesState === 'ready' ? src.takes : null;
   const one = many || plan.blocks ? null : stripeLanes(x0, pw, !!takes), at = plan.blocks ? { takes: null, lanes: blockLanes(x0, pw, planBlocks(plan)) } : one ? { takes: one.takes, lanes: [one.levels] } : splitLanes(x0, pw, !!takes, sets.length);
-  const painted: StripePainted = { lanes: [], takes: null, captions: null, circles: [] };
+  const painted: StripePainted = { lanes: [], takes: null, captions: null, circles: [], lines: [] };
   // The take profits drawn over a lane of levels, where its view has them.
   const takesOver = (set: LiqSet): LiqStanding | null => src.takesStateOf(set.view) === 'ready' ? src.takesStandingOf(set.view) : null;
   // Each lane's rows, kept by its set's key, which names its view (its group) and the family of its orders, so a lane of one group never
@@ -97,7 +98,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
       : { long: p.candleDown, short: p.candleUp, text: p.text, muted: p.muted, bg: p.bg }, alone);
     painted.lanes.push({ lane, set, drawn: as, whose: plan.lanes[i]!.whose });
   });
-  if (o.curvesFrom !== undefined) painted.circles = paintLaneCurves(ctx, { lanes: painted.lanes.map(({ lane, set }) => ({ lane, levels: set.levels!, standing: set.standing(), takes: takesOver(set), breadth: src.takesBreadthOf(set.view) })), view: v, ph, price: o.curvesFrom, colors: p });
+  if (o.curvesFrom !== undefined) Object.assign(painted, paintLaneCurves(ctx, { lanes: painted.lanes.map(({ lane, set }) => ({ lane, levels: set.levels!, standing: set.standing(), takes: takesOver(set), breadth: src.takesBreadthOf(set.view) })), view: v, ph, price: o.curvesFrom, colors: p }));
   if (takes && at.takes) {
     const tk = held.takes = laneRows(src, 'takes', takes, v, ph, held.takes, o.shading);
     // By what the orders do: the take profits of shorts are buys (below the price, the rising colour), those of longs sells.

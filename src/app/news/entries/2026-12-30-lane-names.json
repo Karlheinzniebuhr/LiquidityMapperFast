@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-30-lane-names",
+ "date": "2026-12-30",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the map's lane names now appear at the bottom right of each lane, where they no longer cover the lines.",
+  "de": "Auf dem Handy stehen die Namen der Spuren auf der Karte jetzt unten rechts in jeder Spur, sodass sie die Linien nicht mehr verdecken.",
+  "es": "En el móvil, los nombres de los carriles del mapa ahora aparecen en la parte inferior derecha de cada carril y ya no tapan las líneas.",
+  "fr": "Sur téléphone, les noms des bandes de la carte s’affichent désormais en bas à droite de chaque bande et ne masquent plus les traits.",
+  "it": "Sul telefono, i nomi delle corsie della mappa ora compaiono nell'angolo in basso a destra di ogni corsia, così non coprono più le linee.",
+  "ja": "スマートフォンのマップで、レーンの名前が各レーンの右下に移動し、線が隠れなくなりました。",
+  "ko": "스마트폰 지도에서 이제 레인 이름이 각 레인 오른쪽 아래에 표시되어 더 이상 선을 가리지 않습니다.",
+  "pt": "No celular, os nomes das faixas do mapa agora ficam no canto inferior direito de cada faixa e não cobrem mais as linhas.",
+  "ru": "На телефоне названия полос на карте теперь отображаются в правом нижнем углу каждой полосы и больше не перекрывают линии.",
+  "tr": "Telefonda haritadaki şerit adları her şeridin sağ alt kısmına taşındı ve artık çizgileri kapatmıyor.",
+  "uk": "На телефоні назви смуг на карті тепер розташовані в правому нижньому куті кожної смуги й більше не перекривають лінії.",
+  "zh": "在手机上，地图各条带的名称现在显示在每个条带的右下角，不再遮挡线条。"
+ }
+}
