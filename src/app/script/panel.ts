@@ -42,7 +42,7 @@ export function refreshStatuses(host: ScriptsHost, body: HTMLElement): void {
   for (const cell of body.querySelectorAll<HTMLElement>('[data-script-status]')) {
     const r = host.records.find(x => x.id === cell.dataset.scriptStatus); if (!r) continue;
     const st = statusOf(host, r);
-    if (cell.textContent !== st.text) cell.textContent = st.text;
+    if (cell.textContent !== st.text) { cell.textContent = st.text; cell.dataset.tip = st.text; }
     cell.classList.toggle('error', st.error);
   }
 }
@@ -120,7 +120,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     if (armed) remove.classList.add('armed');
     const up = button('', () => { const i = list.indexOf(r); if (i > 0) { const next = [...list]; [next[i - 1], next[i]] = [next[i]!, next[i - 1]!]; keep(next, t('Moved “{name}”.', { name: r.name })); } }, t('Move this script up (its row goes higher in the pane)'), 'script-up lone'); up.setAttribute('aria-label', t('Move this script up (its row goes higher in the pane)'));
     up.disabled = list.indexOf(r) === 0;
-    const status = el('span', { class: `layout-date${st.error ? ' error' : ''}`, textContent: st.text });
+    const status = el('span', { class: `layout-date${st.error ? ' error' : ''}`, textContent: st.text, tip: st.text });
     status.dataset.scriptStatus = r.id;
     const ask = aboutToggle(ui, redraw, `list:${r.id}`, r.name, inside => fillAbout(inside, r.id, host, redraw, () => { ui.about = null; redraw(); })); dressAbout(ask.button, r);
     // What a script reads of the exchanges as they trade, days do not have.
@@ -132,7 +132,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     // Pointed at (or one of its buttons given the keyboard), the row shows its script on the map behind the panel (ScriptPane `preview`).
     row.dataset.preview = `rec:${r.id}`;
     body.append(row);
-    if (idle) { row.classList.add('idle'); row.title = ''; box.disabled = !r.on; status.textContent = t('Live only: days have no trade data'); status.title = t('Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here.'); delete status.dataset.scriptStatus; }
+    if (idle) { row.classList.add('idle'); box.disabled = !r.on; status.textContent = t('Live only: days have no trade data'); status.dataset.tip = t('Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here.'); delete status.dataset.scriptStatus; }
     if (ask.box) body.append(ask.box);
   }
 
