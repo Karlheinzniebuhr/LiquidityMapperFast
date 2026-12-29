@@ -1,7 +1,7 @@
 import { DAY, type Days } from '../../../macro/candles.ts';
 import type { Pt } from '../../geometry.ts';
 import type { Ctx } from '../context.ts';
-import { logOf, oftenOf } from '../stats.ts';
+import { logOf, medianOf, oftenOf } from '../stats.ts';
 import type { Tool } from '../tool.ts';
 import { lately, latest, now } from '../auto.ts';
 import type { Anchor } from '../../model.ts';
@@ -49,13 +49,13 @@ export const PROJECT: readonly Tool[] = [
   },
   {
     id: 'reach', family: 'project', points: 1, candles: true, ruler: 'none', look: { width: 1, color: 'purple' }, auto: now, steps: () => [t('The day to start from')], glyph: '<path d="M3 12 21 4M3 12l18 8M3 12h18" /><path d="M3 12 21 8M3 12l18 4" stroke-dasharray="2 2"/>',
-    name: () => t('Usual reach'), says: () => t('Draws a fan of how far this coin went after all earlier days. Price was inside the dark part half of the time, and the light one nine times in ten. Only what was known on that day is used.'), opts: { ahead: { kind: 'pick', label: () => t('How far ahead'), start: '365', of: () => [['30', tn(30, '{n} day', '{n} days')], ['90', tn(90, '{n} day', '{n} days')], ['365', tn(1, '{n} year', '{n} years')], ['1461', tn(4, '{n} year', '{n} years')]] } },
+    name: () => t('Usual reach'), says: () => t('Draws a fan of how far this coin went after all earlier days. Price was inside the dark part half of the time, and the light one nine times in ten. The line in the middle is the median. Only what was known on that day is used.'), opts: { ahead: { kind: 'pick', label: () => t('How far ahead'), start: '365', of: () => [['30', tn(30, '{n} day', '{n} days')], ['90', tn(90, '{n} day', '{n} days')], ['365', tn(1, '{n} year', '{n} years')], ['1461', tn(4, '{n} year', '{n} years')]] } },
     build(c) { const r = usual(c); if (!r) return; fan(c, c.a[0]!.t, r.p, r.at, r.rows); c.dot(c.at(c.a[0]!.t, r.p), 4); const n = r.at.length - 1, end = c.a[0]!.t + r.at[n]! * DAY; CONE.forEach((q, k) => { const p = r.p * Math.exp(r.rows[n]![k]!); c.text({ x: c.pr.x(end) + 5, y: c.pr.y(p) }, `${Math.round(q * 100)} % · ${money(p)}`); }); },
-    figures(c) { const r = usual(c); if (!r || !c.days) return [figure(t('Days before it'), t('Too few to say'))]; const d0 = c.day(c.a[0]!.t), n = r.at[r.at.length - 1]!, last = r.rows[r.rows.length - 1]!, out = [figure(t('In the middle'), `${money(r.p * Math.exp(last[2]!))} · ${changeText(Math.exp(last[2]!) - 1)}`), figure(t('Half of the time between'), `${changeText(Math.exp(last[1]!) - 1)} – ${changeText(Math.exp(last[3]!) - 1)}`)]; const end = d0 + n; if (end < c.days.n) { const g = Math.log(c.days.c[end]! / r.p); out.push(figure(t('What it did'), changeText(Math.exp(g) - 1), g >= last[0]! && g <= last[4]! ? 'ok' : 'no')); } return out; },
+    figures(c) { const r = usual(c); if (!r || !c.days) return [figure(t('Days before it'), t('Too few to say'))]; const d0 = c.day(c.a[0]!.t), n = r.at[r.at.length - 1]!, last = r.rows[r.rows.length - 1]!, out = [figure(t('Median'), `${money(r.p * Math.exp(last[2]!))} · ${changeText(Math.exp(last[2]!) - 1)}`), figure(t('Half of the time between'), `${changeText(Math.exp(last[1]!) - 1)} – ${changeText(Math.exp(last[3]!) - 1)}`)]; const end = d0 + n; if (end < c.days.n) { const g = Math.log(c.days.c[end]! / r.p); out.push(figure(t('What it did'), changeText(Math.exp(g) - 1), g >= last[0]! && g <= last[4]! ? 'ok' : 'no')); } return out; },
   },
   {
     id: 'similar', family: 'project', points: 2, candles: true, ruler: 'none', look: { width: 1, color: 'purple' }, auto: latest(90), steps: () => [t('Where the stretch starts'), t('Where it ends')], glyph: '<path d="m2.53 17.97 3-5 3 4 3-7"/><path d="M11.53 9.97c4-1 6-4 10-4M11.53 9.97c4 1 6 5 10 5M11.53 9.97c4 0 6 1 10 1" stroke-dasharray="2 2"/>',
-    name: () => t('What followed the most similar shapes'), says: () => t('Drag over a stretch. It finds earlier stretches with the most similar shape and draws what followed each of them from here, alongside what followed any day.'), opts: { count: { kind: 'number', label: () => tc('How many', 'earlier stretches'), start: 12, min: 4, max: 30, step: 1 } },
+    name: () => t('What followed the most similar shapes'), says: () => t('Drag over a stretch. It finds earlier stretches with the most similar shape and draws what followed each of them from here. The thick line is their median, the dashed one the median after any day.'), opts: { count: { kind: 'number', label: () => tc('How many', 'earlier stretches'), start: 12, min: 4, max: 30, step: 1 } },
     build(c) {
       const s = similar(c); const x0 = c.pr.x(Math.min(c.a[0]!.t, c.a[1]!.t)), x1 = c.pr.x(Math.max(c.a[0]!.t, c.a[1]!.t)); c.fill([{ x: x0, y: -9 }, { x: x1, y: -9 }, { x: x1, y: c.pr.h + 9 }, { x: x0, y: c.pr.h + 9 }], { alpha: 0.05, soft: true }); for (const x of [x0, x1]) c.line([{ x, y: -9 }, { x, y: c.pr.h + 9 }], { w: 1, alpha: 0.45 }); if (!s) return;
       for (const f of s.found) c.line(s.at.map(d => c.at(s.t + d * DAY, f.from + s.n + d < c.days!.n ? s.p * c.days!.c[f.from + s.n - 1 + d]! / c.days!.c[f.from + s.n - 1]! : NaN)), { w: 1, alpha: 0.45, soft: true }); c.line([c.at(s.t, s.p), ...s.at.map((d, i) => c.at(s.t + d * DAY, s.p * Math.exp(s.middle[i]!)))], { w: 2.6 }); c.line([c.at(s.t, s.p), ...s.at.map((d, i) => c.at(s.t + d * DAY, s.p * Math.exp(s.any[i]!)))], { w: 1.6, dash: [5, 4], ink: 'ink' });
@@ -100,8 +100,8 @@ function similar(c: Ctx): Similar | null {
   const days = c.days; if (!days || c.n < 2) return null; const a = c.day(Math.min(c.a[0]!.t, c.a[1]!.t)), b = c.day(Math.max(c.a[0]!.t, c.a[1]!.t)), n = b - a + 1, most = c.opt('count', 12);
   return c.memo(`similar|${most}`, () => {
     // What followed a match must itself be over before this stretch starts, or it would be made of the very days it is held against.
-    const found = analogs(days, a, b, most * 3).filter(f => f.from + 2 * n <= a).slice(0, most); if (found.length < 4) return null; const at = steps(n), mid = (s: number[]): number => { s.sort((x, y) => x - y); return s[s.length >> 1]!; };
+    const found = analogs(days, a, b, most * 3).filter(f => f.from + 2 * n <= a).slice(0, most); if (found.length < 4) return null; const at = steps(n);
     let up = 0, all = 0; for (let i = 0; i + n <= a; i++) { all++; if (days.c[i + n]! > days.c[i]!) up++; }
-    return { found, n, t: c.timeOf(b), p: days.c[b]!, at, middle: at.map(d => mid(found.map(f => Math.log(days.c[f.from + n - 1 + d]! / days.c[f.from + n - 1]!)))), any: at.map(d => reach(days, d, a, [0.5])[0]!), base: all ? up / all : NaN };
+    return { found, n, t: c.timeOf(b), p: days.c[b]!, at, middle: at.map(d => medianOf(found.map(f => Math.log(days.c[f.from + n - 1 + d]! / days.c[f.from + n - 1]!)))), any: at.map(d => reach(days, d, a, [0.5])[0]!), base: all ? up / all : NaN };
   });
 }

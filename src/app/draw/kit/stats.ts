@@ -64,6 +64,8 @@ export function narrowest(days: Days, a: number, b: number, f: (p: number) => nu
   return best;
 }
 
+/** The median: the one in the middle of them, or halfway between the two that are. */
+export function medianOf(values: readonly number[]): number { const s = [...values].sort((x, y) => x - y), h = s.length >> 1; return !s.length ? NaN : s.length % 2 ? s[h]! : (s[h - 1]! + s[h]!) / 2; }
 /** A small generator with a seed: a count against luck says the same each time it is looked at. */
 export function random(seed: number): () => number { let s = seed >>> 0; return () => { s = s + 0x6d2b79f5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }; }
 

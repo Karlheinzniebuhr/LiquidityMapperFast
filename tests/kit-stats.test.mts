@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, daysUntil, type Days } from '../src/app/macro/candles.ts';
 import { turnsOf, type Turn } from '../src/app/macro/turns.ts';
-import { narrowest, nearOf, oftenOf, random, regression, shareWithin, touchesOf, zigzag } from '../src/app/draw/kit/stats.ts';
+import { medianOf, narrowest, nearOf, oftenOf, random, regression, shareWithin, touchesOf, zigzag } from '../src/app/draw/kit/stats.ts';
 import { findAll, followed, knownOn } from '../src/app/draw/kit/record.ts';
 import { evidenceOf, whole } from '../src/app/draw/kit/evidence.ts';
 import { shapesOf } from '../src/app/draw/kit/book.ts';
@@ -39,6 +39,11 @@ test('how often price moved that far in that time is what looking day by day fin
     for (const i of good.reverse()) if (times === 0 || i + within < free) { times++; free = i; }
     const o = oftenOf(days, move, within); assert.equal(o.starts, all); near(o.share, hit / all); assert.equal(o.times, times); assert.ok(o.times <= Math.ceil(days.n / within));
   }
+});
+
+test('the median has as many above it as below, however many there are', () => {
+  assert.equal(medianOf([9, 1, 4]), 4); assert.equal(medianOf([8, 1, 4, 100]), 6); assert.ok(Number.isNaN(medianOf([]))); const given = [3, 1, 2]; medianOf(given); assert.deepEqual(given, [3, 1, 2]);
+  const rnd = random(4); for (let n = 1; n < 40; n++) { const s = Array.from({ length: n }, () => rnd() - 0.5), m = medianOf(s); assert.equal(s.filter(v => v > m).length, s.filter(v => v < m).length, `${n}`); }
 });
 
 test('touches, days inside and the usual reach are counted on what is there and nothing later', () => {
