@@ -178,6 +178,15 @@ const KEPT_GAP_MS = 10 * MINUTE;
  */
 const STAND_INS = 4;
 /**
+ * A read of the series on screen that brought nothing is asked again after these waits, then with the page's own reload each minute: a phone
+ * that comes back to the page needs a moment for its line, and the first reads fail meanwhile.
+ */
+const SERIES_RETRY_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 15_000];
+/** While a market's own candles are on screen and its reads have brought nothing for less than this, no other market stands in for it. */
+const OWN_PASSING_MS = 90_000;
+/** A page shown again after this long out of sight asks for its candles at once, not with the next minute's reload. */
+const AWAY_MS = MINUTE;
+/**
  * A series read (`Hub.#readSeries`): its candles and the market they are of. `sought`: the markets that may stand in for a market with none
  * were sought while the reference market was known (`Hub.#standInSeries`); a read without it (the page's first, asked before the source had
  * said anything) has had nothing stand in yet.
@@ -281,8 +290,11 @@ export class Hub {
     return this.#afterMapRead ??= Promise.race([this.columnsArrived, new Promise<void>(resolve => setTimeout(resolve, Math.max(0, cap - (performance.now() - this.#bornAt))))]).then(() => { this.#mapWaited = true; });
   }
   #series = '';
-  /** What the candles on screen are of (the context asked for, and the instrument that answered), or null when they are of nothing that can be told. */
-  #loaded: { key: string; instrument: string } | null = null;
+  /**
+   * What the candles on screen are of (the context asked for, and the instrument that answered), or null when they are of nothing that can be told.
+   * `read`: candles a read brought are on screen, not the live candle alone.
+   */
+  #loaded: { key: string; instrument: string; read: boolean } | null = null;
   #oiKey = '';
   /** Counts the requests for the series and for open interest, so an answer can tell whether it is still the one wanted (the key names the context, not the request). */
   #seriesGen = 0; #oiGen = 0; #olderGen = 0;
@@ -311,6 +323,10 @@ export class Hub {
   #emptyRead = '';
   /** The markets whose candles have come in this page: a passing failure of one leaves what is on screen (`#standInSeries`). */
   readonly #readable = new Set<string>();
+  /** Since when the reads of a market's own candles have brought nothing (`OWN_PASSING_MS`); null: the last one did, or none was asked. */
+  #ownMissing: { market: string; since: number } | null = null;
+  /** The next read of a series that brought nothing (`#askAgain`), and how many of `SERIES_RETRY_MS` are used up. */
+  #askTimer: ReturnType<typeof setTimeout> | null = null; #askedAgain = 0;
   /** The market that last stood in for a market's candles (`#standInSeries`): asked first the next time. */
   #standIn: { market: string; id: string } | null = null;
   /**
@@ -913,7 +929,17 @@ export class Hub {
       this.#columns.expireWhole(); this.#columnsStale = true; this.onColumns();
     });
     // A hidden page reads nothing ahead (`#prefetch`): shown again, it reads what went stale meanwhile.
-    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden && this.#prefetched) this.#schedulePrefetch(); });
+    // Its candles, where it was out of sight for a while: a frozen page has missed its reloads, and the first read may meet a line not up yet.
+    if (typeof document !== 'undefined') {
+      let left = document.hidden ? Date.now() : 0;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { left = Date.now(); return; }
+        if (left && Date.now() - left >= AWAY_MS) this.#askNow();
+        left = 0;
+        if (this.#prefetched) this.#schedulePrefetch();
+      });
+    }
+    if (typeof addEventListener === 'function') addEventListener('online', () => { if (this.#ownMissing || this.#askedAgain) this.#askNow(); });
   }
 
   #noteRecorded(recorded: Record<string, { first: number }> | undefined): void {
@@ -971,14 +997,32 @@ export class Hub {
   /** The last 500 candles of a market's timeframe, or another market's where it has none (`#standInSeries`, while `active`). */
   async #readSeries(marketId: string, timeframe: string, active: () => boolean): Promise<SeriesRead> {
     const candles = await this.#candlesOf(marketId, timeframe);
-    return candles.length ? { candles, instrument: marketId } : this.#standInSeries(marketId, timeframe, active);
+    if (candles.length) return { candles, instrument: marketId };
+    // Its own candles are on screen and failed only just now: they stay (`#loadSeries`), rather than give way to another market's for a minute.
+    const on = this.#loaded, missing = this.#ownMissing;
+    if (on?.read && on.instrument === marketId && on.key === `${marketId}|${timeframe}` && missing?.market === marketId && Date.now() - missing.since < OWN_PASSING_MS) return { candles, instrument: marketId, sought: true };
+    return this.#standInSeries(marketId, timeframe, active);
   }
+
+  /** A series read that brought nothing is asked again soon (`SERIES_RETRY_MS`), while it is still the one on screen. */
+  #askAgain(key: string): void {
+    if (this.source.kind !== 'browser' || this.#askTimer !== null) return;
+    const wait = SERIES_RETRY_MS[this.#askedAgain]; if (wait === undefined) return;
+    this.#askedAgain++;
+    const timer = setTimeout(() => { this.#askTimer = null; if (this.#series === key) void this.loadSeries(true).catch(() => undefined); }, wait);
+    (timer as { unref?: () => void }).unref?.();
+    this.#askTimer = timer;
+  }
+  #askNoMore(): void { if (this.#askTimer !== null) clearTimeout(this.#askTimer); this.#askTimer = null; this.#askedAgain = 0; }
+  /** Read the series on screen now, its waits from the start again (the page is shown again, the line is back). */
+  #askNow(): void { this.#askNoMore(); if (this.#series) void this.loadSeries(true).catch(() => undefined); }
 
   /** A market's last 500 candles of a timeframe as the source reads them (nothing where it could not); one that has some is readable here. */
   async #candlesOf(id: string, timeframe: string): Promise<CandleRow[]> {
     const tf = TIMEFRAMES[timeframe] ?? 3_600_000, now = Date.now();
     const candles = await this.source.candles(id, timeframe, now - 500 * tf, now + tf);
-    if (candles.length) this.#readable.add(id);
+    if (candles.length) { this.#readable.add(id); if (this.#ownMissing?.market === id) this.#ownMissing = null; }
+    else if (id === this.store.state.marketId && this.#ownMissing?.market !== id) this.#ownMissing = { market: id, since: Date.now() };
     return candles;
   }
 
@@ -1050,7 +1094,7 @@ export class Hub {
     // Shown afresh, the open interest is cleared below: forgotten as shown, and a read for it already out is not joined by the load that follows,
     // which shows the bars held at once (joining it left the pane empty until it landed), unless the pane is waiting on that read with nothing to
     // show (`oiReading`, the page's first read under Chosen markets): then the read is the answer, and asking again only queues behind it.
-    this.#loaded = { key, instrument: seriesInstrument }; this.#onScreen = key; if (!again) { this.#oiShown = ''; if (!this.store.state.oiReading) this.#oiInflight = null; }
+    this.#loaded = { key, instrument: seriesInstrument, read: candles.length > 0 }; this.#onScreen = key; if (!again) { this.#oiShown = ''; if (!this.store.state.oiReading) this.#oiInflight = null; }
     // Open interest belongs to the candles it was loaded for: another timeframe's or market's bars are not shown under these while theirs are on their way.
     this.store.set({ candles: opens ? mergeLive(candles, live, tf, this.#liveTrack) : candles, candlesTimeframe: timeframe, seriesInstrument, ...(again ? {} : { oi: [], oiInstrument: '', oiParts: [] }) });
     if (candles.length && this.#refill === key) { this.#refill = ''; this.onSeriesRefilled(); }
@@ -1085,7 +1129,7 @@ export class Hub {
     // Open interest that is still on its way for the context just left must not land in this one. A reload of the same series (the one each
     // minute) keeps what was read whole of it, so the 20-second refresh goes on reading only the last bars (Sol review, 2026-10-30: it read
     // every market's whole window again each minute).
-    if (!sameSeries) { this.#oiGen++; this.#oiKey = ''; this.#oiHeld = null; }
+    if (!sameSeries) { this.#oiGen++; this.#oiKey = ''; this.#oiHeld = null; this.#askNoMore(); }
     const tf = TIMEFRAMES[timeframe] ?? 3_600_000;
     // What is kept is shown at once only while it ends near enough to now to frame (`fit` frames the latest run of candles without a hole
     // wider than three; a page hidden for a while keeps a series of long ago), and without the live candle set past such a hole.
@@ -1128,6 +1172,9 @@ export class Hub {
     if (this.#reading === reading) this.#reading = null;
     // Only the newest request may answer: an older one for the same context (a forced reload, a quick change and back) would put the series as it was then over what a newer one has set.
     if (key !== this.#series || generation !== this.#seriesGen) return;
+    if (candles.length) this.#askNoMore(); else this.#askAgain(key);
+    // A read that brought nothing takes nothing away: the candles on screen stay, and go on with the stream.
+    if (!candles.length && this.#loaded?.key === key && this.#loaded.read) { void this.loadOi().catch(() => undefined); return; }
     // A reload of what is on screen keeps what the stream has added to the open candle since the snapshot was taken, and goes on counting its minutes.
     const again = this.#loaded?.key === key && this.#loaded.instrument === seriesInstrument;
     if (!again) this.#liveTrack.current = null;

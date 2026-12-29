@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-candles-stay",
+ "date": "2026-12-29",
+ "kind": "fixed",
+ "text": {
+  "en": "Coming back to the page after a while, especially on a phone, could leave the chart without candles for a minute or more. Now they stay on the chart, and if the connection is not back yet, the page tries again after a second to load the latest ones.",
+  "de": "Wenn du nach einer Weile zur Seite zurückkamst, vor allem auf dem Handy, konnte der Chart eine Minute oder länger ohne Kerzen bleiben. Jetzt bleiben sie im Chart, und wenn die Verbindung noch nicht wieder da ist, versucht die Seite nach einer Sekunde erneut, die neuesten zu laden.",
+  "es": "Volver a la página después de un rato, sobre todo en el móvil, podía dejar el gráfico sin velas durante un minuto o más. Ahora se quedan en el gráfico y, si la conexión aún no se ha recuperado, la página intenta cargar las últimas de nuevo pasado un segundo.",
+  "fr": "Revenir sur la page après un moment, surtout sur téléphone, pouvait laisser le graphique sans bougies pendant une minute ou plus. Désormais, elles restent sur le graphique et, si la connexion n'est pas encore revenue, la page réessaie de charger les dernières au bout d'une seconde.",
+  "it": "Quando tornavi sulla pagina dopo un po', soprattutto su telefono, il grafico poteva rimanere senza candele per un minuto o più. Ora restano sul grafico e, se la connessione non si è ancora ristabilita, la pagina riprova dopo un secondo a caricare le ultime.",
+  "ja": "しばらくしてからページに戻ると、特にスマートフォンでは、チャートにローソク足が1分以上表示されないことがありました。現在はそのままチャートに残り、接続がまだ戻っていない場合は、1秒後に最新のものをもう一度読み込もうとします。",
+  "ko": "시간이 지난 뒤 페이지로 돌아오면, 특히 스마트폰에서는 차트에 캔들이 1분 이상 보이지 않을 수 있었습니다. 이제는 캔들이 차트에 그대로 남고, 연결이 아직 복구되지 않았다면 페이지가 1초 뒤에 최신 캔들 불러오기를 다시 시도합니다.",
+  "pt": "Voltar para a página depois de um tempo, principalmente no celular, podia deixar o gráfico sem velas por um minuto ou mais. Agora elas continuam no gráfico e, se a conexão ainda não tiver voltado, a página tenta carregar as mais recentes de novo após um segundo.",
+  "ru": "Если вернуться на страницу спустя какое-то время, особенно на телефоне, график мог на минуту или дольше оказаться без свечей. Теперь они остаются на графике, а если связь ещё не восстановилась, страница через секунду снова пытается загрузить последние свечи.",
+  "tr": "Bir süre sonra sayfaya döndüğünüzde, özellikle telefonda, grafikte bir dakika veya daha uzun süre mum görünmeyebiliyordu. Artık mumlar grafikte kalıyor ve bağlantı henüz geri gelmediyse sayfa bir saniye sonra son mumları yüklemeyi yeniden deniyor.",
+  "uk": "Якщо повернутися на сторінку через деякий час, особливо на телефоні, графік міг на хвилину чи довше опинитися без свічок. Тепер вони залишаються на графіку, а якщо з'єднання ще не відновилося, сторінка за секунду знову намагається завантажити останні свічки.",
+  "zh": "过一段时间再回到页面时，尤其是在手机上，图表可能会有一分钟或更久没有 K 线。现在它们会留在图表上，如果连接还没恢复，页面会在一秒后再次尝试加载最新的 K 线。"
+ }
+}
