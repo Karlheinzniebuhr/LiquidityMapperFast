@@ -1,10 +1,10 @@
 import { t } from '../i18n.ts';
 import type { ScriptRecord } from './records.ts';
 import { CVD_ID, CVD_SOURCE, HEATMAP_ID, HEATMAP_SOURCE, LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, STARTER_ID, SWING_ID, SWING_SOURCE, VWAP_SOURCE } from './starter.ts';
-import { CHECK_SOURCE, COST_SOURCE, CROSS_SOURCE, PLAN_SOURCE, STRENGTH_SOURCE } from './daily-examples.ts';
+import { CHECK_SOURCE, COMPASS_PLAN_SOURCE, COST_SOURCE, CROSS_SOURCE, PLAN_SOURCE, STRENGTH_SOURCE } from './daily-examples.ts';
 
 /** Each example's key, the same in every language: the starters' ids, and the start of the id of a script added from an example (about.ts). */
-export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | typeof LIQ_PROFILE_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share' | 'golden-and-death-cross' | 'cost-bands' | 'checklist' | 'strength-against-a-basket' | 'buying-plan';
+export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | typeof LIQ_PROFILE_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share' | 'golden-and-death-cross' | 'cost-bands' | 'checklist' | 'strength-against-a-basket' | 'buying-plan' | 'compass-plan';
 
 /** Scripts to start from, written for this page: the five a page starts with first, then the others. `daily`: made for days, and offered in the Macro view alone. */
 export function examples(): { key: ExampleKey; name: string; source: string; place?: ScriptRecord['place']; daily?: true }[] {
@@ -375,6 +375,7 @@ if (colorCandles && unusual) $price.color = bought ? upBright : downBright
     { key: 'checklist', name: t('Checklist'), source: CHECK_SOURCE, daily: true },
     { key: 'strength-against-a-basket', name: t('Strength against a basket'), source: STRENGTH_SOURCE, daily: true },
     { key: 'buying-plan', name: t('Buying plan'), source: PLAN_SOURCE, place: 'map', daily: true },
+    { key: 'compass-plan', name: t('Compass plan'), source: COMPASS_PLAN_SOURCE, place: 'map', daily: true },
   ];
 }
 

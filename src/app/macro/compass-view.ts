@@ -2,11 +2,11 @@ import { t, tn } from '../i18n.ts';
 import { HoverCard } from '../hovercard.ts';
 import type { InfoLine } from '../infobox.ts';
 import type { Indicator } from './catalog.ts';
-import { DAY } from './candles.ts';
+import { DAY, type Days } from './candles.ts';
 import { passesOf, type Pass } from './ahead-marks.ts';
 import { paintOff, restAt, type Level, type WayStep } from './ahead-paint.ts';
 import { traceOf, type ChartStrip, type GuestRoom, type Pointer, type StripArt, type StripRoom, type StripScale } from './chart.ts';
-import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
+import { ENTERS, SIGNALS, closeDoes, compassFigures, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, openDay, priceAhead, priceTonight, railsOn, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf, type Compass, type CompassFile, type Direction, type Signal, type Standing, type Step, type Zone } from './compass-file.ts';
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripRuler, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassState, type DailyFiles } from './compass-source.ts';
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
@@ -64,6 +64,13 @@ export class CompassView implements StripArt {
     if (this.#laid?.file !== file || this.#laid.days !== days) { this.#laid = compassOn(file, days); this.#words = this.#line = this.#rails = null; }
     return this.#laid.last >= 0 ? this.#laid : null;
   }
+  /** What a script reads of it, on every day the chart has, those after a replay's too, and whether its own strip is on or not; null while its file is not here. */
+  history(name: string): Float64Array | null {
+    this.source.want(); const file = this.offered ? this.source.file : null, days = this.page.allDays; if (!file || !days.n) return null;
+    if (this.#read?.file !== file || this.#read.days !== days) this.#read = { file, days, by: new Map() };
+    const { by } = this.#read, had = by.get(name) ?? compassFigures(compassOn(file, days), name); by.set(name, had); return had;
+  }
+  #read: { readonly file: CompassFile; readonly days: Days; readonly by: Map<string, Float64Array> } | null = null;
   get on(): boolean { return this.offered && this.page.settings.state.compass.on; }
   get drawn(): Compass | null { return this.on ? this.held : null; }
   /** Its balance line, for all that draws, names, measures by and pulls a line over the price. */

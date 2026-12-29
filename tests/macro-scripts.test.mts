@@ -22,7 +22,7 @@ const same = (a: ScriptResult, b: ScriptResult, why: string): void => { const fl
 const DAILY = examples().filter(e => e.daily);
 
 test('nothing is read before its day: a chart cut at any day answers as if the days after it did not exist, whatever they hold', () => {
-  assert.equal(DAILY.length, 5);
+  assert.equal(DAILY.length, 6);
   for (const ex of DAILY) {
     const daily = histories(ex.source);
     for (const n of [200, 431, 700]) {
@@ -31,6 +31,14 @@ test('nothing is read before its day: a chart cut at any day answers as if the d
       for (const end of [1e12, NaN, 1e-9]) same(run(ex.source, n, poison(end), new Map([...daily].map(([k, a]) => [k, cut(a, end)]))), then, `${ex.name}, ${n} days, ${end} after them`);
     }
   }
+});
+
+test('the Compass plan buys on the Mondays of its zones, each of its plans for the same sum, and counts what every Monday cost beside them', () => {
+  const plan = examples().find(e => e.key === 'compass-plan')!, monday = (i: number): boolean => new Date(FROM + i * DAY).getUTCDay() === 1, zones = Float64Array.from({ length: N }, (_, i) => i < 100 ? NaN : i < 300 ? 3 : i < 400 ? 1 : i < 420 ? 0 : 2);
+  const ran = run(plan.source, N, BTC, new Map([['macro compasszone', zones]])), on = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, k) => from + k).filter(monday), cost = (all: number[]): number => all.length / all.reduce((sum, i) => sum + 1 / BTC.c[i]!, 0);
+  const row = (name: string): string[] => ran.table!.rows.find(r => r[0]!.text === name)!.slice(1).map(q => q.text), value = on(300, 420), deep = on(400, 420), all = on(0, N - 1); assert.deepEqual(row('Weeks bought').map(Number), [value.length, deep.length, all.length]);
+  const last = (title: string): number => ran.plots.find(p => p.title === title)!.fields.value![N - 1]!; for (const [title, days] of [['Average cost, Value or lower', value], ['Average cost, Deep value', deep], ['Average cost, every week', all]] as const) assert.ok(Math.abs(last(title) / cost(days) - 1) < 1e-9, title);
+  const drawn = (title: string): number => { const p = ran.plots.find(q => q.title === title)!; return [...Object.values(p.fields)[0]!].filter(Number.isFinite).length; }; assert.deepEqual([drawn('Bought in Value'), drawn('Bought in Deep value')], [value.length - deep.length, deep.length], 'one dot a week');
 });
 
 test('a planted spike shows on its own day and not on the day before', () => {

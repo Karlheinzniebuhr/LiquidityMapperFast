@@ -126,6 +126,12 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
       t('The sum, the indicator, its limit and the first year are settings. In a replay, the table shows the result up to the replay day, so you can see how the plan looked in the middle of a fall.'),
       t('It tests one stretch of history, without fees or taxes. A limit picked after seeing the chart always looks good. Changing the year and coin shows how much depends on them.')],
   },
+  'compass-plan': {
+    tip: t('Compares three ways to buy on Mondays with the same sum: only while the Compass is in Value or lower, only in Deep value, or every week.'),
+    body: [t('The two solid lines show the average price each plan paid: one bought in Value or lower, the other only in Deep value. The dotted line is the average from buying every Monday. The dots mark the buying weeks, with Deep value in a colour of its own.'),
+      t('Deep value is rare, so that plan puts in little money and its result rests on just a few weeks. The table shows how many weeks each plan bought, what went in, what it is worth now and the change.'),
+      t('This tests one stretch of history, without fees or taxes. The Compass zones were set with that history already known. The Compass is for Bitcoin only, so nothing is bought on other coins.')],
+  },
 });
 
 /** A script's description: its title (the example's own name, whatever the person renamed it to), its lead sentence and its paragraphs. */

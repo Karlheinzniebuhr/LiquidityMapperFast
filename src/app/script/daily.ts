@@ -40,6 +40,12 @@ export const MACRO_FIGURES: Readonly<Record<string, { readonly is: string; reado
   feespaid: { is: 'Fees paid that day, in dollars', series: 'fees_usd' },
 };
 
+/** The page's own Compass, which its service works out and hands over day by day, for Bitcoin alone. */
+export const COMPASS_NAMES: Readonly<Record<string, { readonly is: string }>> = {
+  compass: { is: 'Compass: the price over its balance price, 1 is balance' },
+  compasszone: { is: 'Compass zone: 0 Deep value, 1 Value, 2 Value watch, 3 Balanced, 4 Risk watch, 5 Cycle risk, 6 Extreme risk' },
+};
+
 export const COIN_FIELDS = ['open', 'high', 'low', 'close'] as const;
 export type CoinField = (typeof COIN_FIELDS)[number];
 export const DAILY_COINS: readonly string[] = MACRO_COINS;
@@ -47,7 +53,7 @@ export const DAILY_COINS: readonly string[] = MACRO_COINS;
 /** One daily history a script reads. `key` is what the page answers it under (`BarInputs.daily`). */
 export type DailyRef = { readonly key: string; readonly of: 'macro'; readonly name: string } | { readonly key: string; readonly of: 'coin'; readonly coin: string; readonly field: CoinField };
 
-const known = (name: string): boolean => Object.prototype.hasOwnProperty.call(MACRO_NAMES, name) || Object.prototype.hasOwnProperty.call(MACRO_FIGURES, name);
+const known = (name: string): boolean => [MACRO_NAMES, MACRO_FIGURES, COMPASS_NAMES].some(of => Object.prototype.hasOwnProperty.call(of, name));
 /** The history a name stands for, however its letters are written, or null for none. */
 export function macroRef(name: string): DailyRef | null { const n = name.trim().toLowerCase(); return known(n) ? { key: `macro ${n}`, of: 'macro', name: n } : null; }
 export function coinRef(coin: string, field = 'close'): DailyRef | null {
@@ -55,7 +61,7 @@ export function coinRef(coin: string, field = 'close'): DailyRef | null {
   return DAILY_COINS.includes(c) && (COIN_FIELDS as readonly string[]).includes(f) ? { key: `coin ${c} ${f}`, of: 'coin', coin: c, field: f as CoinField } : null;
 }
 /** Whether only Bitcoin has what a name stands for. */
-export const btcOnly = (name: string): boolean => !!MACRO_NAMES[name]?.btc || name in MACRO_FIGURES;
+export const btcOnly = (name: string): boolean => !!MACRO_NAMES[name]?.btc || name in MACRO_FIGURES || name in COMPASS_NAMES;
 
 /** How many letters must change to make one word of the other. */
 function apart(a: string, b: string): number {
@@ -66,7 +72,7 @@ function apart(a: string, b: string): number {
 /** The names nearest to one that is none: by its letters, or by a word of what it is ("realised price"), the nearest first. */
 export function nearest(said: string, most = 3): string[] {
   const plain = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, ''), want = plain(said).slice(0, 40); if (!want) return [];
-  const all = [...Object.entries(MACRO_NAMES), ...Object.entries(MACRO_FIGURES)].map(([name, { is }], i) => {
+  const all = [...Object.entries(MACRO_NAMES), ...Object.entries(MACRO_FIGURES), ...Object.entries(COMPASS_NAMES)].map(([name, { is }], i) => {
     const title = plain(is.split(':')[0]!), far = Math.min(apart(want, name), title.includes(want) || want.includes(name) && name.length > 2 ? 1 : Infinity, apart(want, title)); return { name, far, i };
   });
   return all.filter(x => x.far <= Math.max(2, want.length / 2)).sort((a, b) => a.far - b.far || a.i - b.i).slice(0, most).map(x => x.name);

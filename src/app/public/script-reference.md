@@ -200,6 +200,8 @@ What macro(...) and coin(...) read, on both charts. A line over the price is in 
 | `rainbow` | Rainbow: its lowest band | BTC, dollars |
 | `s2f` | Stock-to-flow | BTC, dollars |
 | `ahr999` | AHR999 index | BTC |
+| `compass` | Compass: the price over its balance price, 1 is balance | BTC |
+| `compasszone` | Compass zone: 0 Deep value, 1 Value, 2 Value watch, 3 Balanced, 4 Risk watch, 5 Cycle risk, 6 Extreme risk | BTC |
 | `supply` | Coins in circulation | BTC |
 | `profits` | Gains taken that day, in dollars, by coins that moved above their cost | BTC |
 | `losses` | Losses taken that day, in dollars, by coins that moved below their cost | BTC |

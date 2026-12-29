@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-compass-plan",
+ "date": "2026-12-29",
+ "kind": "new",
+ "text": {
+  "en": "Macro: a new ready-made script, Compass plan. It buys on Mondays with a fixed sum, only while the Compass is in Value or lower, or only in Deep value, and shows alongside what buying every Monday would have cost. Your own scripts can now read the Compass too.",
+  "de": "Macro: ein neues fertiges Skript, Kompassplan. Es kauft montags für einen festen Betrag, nur solange der Kompass in Value oder darunter liegt, oder nur in Deep Value, und zeigt daneben, was ein Kauf jeden Montag gekostet hätte. Deine eigenen Skripte können den Kompass jetzt auch lesen.",
+  "es": "Macro: un nuevo script listo para usar, Plan Brújula. Compra por un importe fijo los lunes, solo mientras la Brújula está en Valor o por debajo, o solo en Valor profundo, y muestra al lado cuánto habría costado comprar cada lunes. Tus propios scripts ya pueden leer también la Brújula.",
+  "fr": "Macro : nouveau script prêt à l’emploi, Plan Boussole. Il achète pour une somme fixe le lundi, seulement tant que la Boussole est en Valeur ou plus bas, ou seulement en Valeur profonde, et montre à côté ce qu’aurait coûté un achat chaque lundi. Vos propres scripts peuvent désormais aussi lire la Boussole.",
+  "it": "Macro: un nuovo script pronto all'uso, Piano Bussola. Compra per una somma fissa il lunedì, solo mentre la Bussola è in Valore o più in basso, o solo in Valore profondo, e mostra accanto quanto sarebbe costato comprare ogni lunedì. Ora anche i tuoi script possono leggere la Bussola.",
+  "pt": "Macro: um novo script pronto para uso, Plano Bússola. Compra com uma quantia fixa às segundas, só enquanto a Bússola está em Valor ou abaixo, ou só em Valor profundo, e mostra ao lado quanto teria custado comprar toda segunda. Seus próprios scripts agora também podem ler a Bússola.",
+  "ru": "Макро: новый готовый скрипт «План по Компасу». Покупает на фиксированную сумму по понедельникам, только пока Компас в Ценности или ниже, либо только в Глубокой ценности, и показывает рядом, сколько стоила бы покупка каждый понедельник. Ваши собственные скрипты теперь тоже могут читать Компас.",
+  "tr": "Macro: yeni bir hazır betik, Pusula planı. Pazartesi günleri sabit tutarla, Pusula sadece Değer'de veya daha aşağıdayken ya da sadece Derin değer'deyken alım yapar ve yanında her pazartesi alım yapmanın kaça mal olacağını gösterir. Kendi betikleriniz de artık Pusula'yı okuyabilir.",
+  "uk": "Макро: новий готовий скрипт «План за Компасом». Купує на фіксовану суму по понеділках, лише поки Компас у Цінності або нижче, чи лише в Глибокій цінності, і показує поруч, скільки коштувала б покупка щопонеділка. Ваші власні скрипти тепер також можуть читати Компас.",
+  "ja": "マクロ：すぐに使える新しいスクリプト「コンパスプラン」です。コンパスがバリュー以下の間だけ、またはディープバリューのときだけ月曜日に定額で買い、毎週月曜日に買っていたらいくらかかったかを並べて表示します。ご自身のスクリプトでもコンパスを読み取れるようになりました。",
+  "ko": "매크로: 바로 쓸 수 있는 새 스크립트, 나침반 계획입니다. 나침반이 밸류 이하인 동안만, 또는 딥밸류일 때만 월요일에 정해진 금액으로 매수하고, 매주 월요일에 매수했다면 얼마가 들었을지 나란히 보여줍니다. 이제 직접 만든 스크립트에서도 나침반을 읽을 수 있습니다.",
+  "zh": "宏观：新增现成脚本“罗盘计划”。它会在周一按固定金额买入，仅在罗盘处于价值或更低时，或仅在深度价值时买入，并在一旁显示每周一都买入的成本。你自己的脚本现在也可以读取罗盘了。"
+ }
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { DAY, emptyDays, type Days } from '../src/app/macro/candles.ts';
 import {
-  CARRY_DAYS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
+  CARRY_DAYS, SIGNALS, closeDoes, compassFigures, compassOn, crestsOf, dayOnWay, directionOn, doorsToday, edgesAhead, edgesOn, followedBy, heldOf, holdingOn, isLow, lastIn, openDay, priceAhead, priceTonight, railsOn, readCompass,
   readingAhead, readingTonight, standingsOn, stayOn, staysOf, toldDay, wayTo, zoneOf,
 } from '../src/app/macro/compass-file.ts';
 import { dialShares, pegY, placeOf, rulerEnds, stripM, stripY } from '../src/app/macro/compass-paint.ts';
@@ -39,6 +39,16 @@ test('the file is read whole or not at all', () => {
     ['tonight', { ...raw().tonight as object, day: day(N + 1) }], ['tonight', { ...raw().tonight as object, step: 0 }], ['tonight', { ...raw().tonight as object, gives: [1] }], ['ahead', null], ['ahead', { ...raw().ahead as object, days: [2, 1] }], ['ahead', { ...raw().ahead as object, reading: [] }], ['ahead', { ...raw().ahead as object, days: later.slice(0, 1), reading: (raw().ahead as { reading: unknown[] }).reading.slice(0, 1) }]];
   for (const [key, value] of broken) assert.equal(readCompass({ ...raw(), [key]: value }), null, `${key} ${JSON.stringify(value)?.slice(0, 40)}`);
   for (const bad of [null, 1, 'text', [], {}]) assert.equal(readCompass(bad), null);
+});
+test('a script reads the reading of a day, or its zone as a number; nothing before the first day and none after the last', () => {
+  const c = compassOn(readCompass(raw())!, chart(N + 60, 3)), zone = compassFigures(c, 'compasszone'); assert.equal(compassFigures(c, 'compass'), c.reading);
+  assert.deepEqual([...zone.slice(0, 4)], [NaN, NaN, NaN, 3], 'three days before its first'); assert.deepEqual([20, 25, 27, 29].map(d => zone[d + 3]), [2, 1, 0, 1]); assert.ok(zone[c.last]! >= 0 && Number.isNaN(zone[c.last + 1]!));
+});
+test('a script’s histories are laid on every day the chart has, once, whether the strip is on or a replay has cut the days', () => {
+  const f = readCompass(raw())!, whole = chart(N + 1), page = { coin: 'BTC', days: chart(20), allDays: whole, settings: { state: { compass: { on: false } } }, shown: true, refresh: () => {} }, view = new CompassView(page as unknown as MacroPage, { levelsUrl: () => '', near: () => null }), { source } = view;
+  Object.defineProperty(source, 'want', { value: () => {} }); assert.equal(view.history('compasszone'), null, 'not here yet'); Object.defineProperty(source, 'file', { get: () => f });
+  const zone = view.history('compasszone')!; assert.equal(zone.length, N + 1); assert.deepEqual([zone[25], zone[27]], [1, 0]); assert.equal(view.history('compasszone'), zone, 'the same figures the next time'); near(view.history('compass')![25]!, 0.4);
+  page.allDays = chart(N + 1); assert.notEqual(view.history('compasszone'), zone); page.coin = 'ETH'; assert.equal(view.history('compasszone'), null);
 });
 test('on the chart’s days: its own days as they were, the day under way by its price, and the few days a late file lacks', () => {
   const f = readCompass(raw())!, c = compassOn(f, chart(N + 1, 0)); assert.equal(c.asOf, N - 1); assert.equal(c.last, N); near(c.reading[25]!, 0.4); near(c.reading[N]!, 1100 / even(N)); near(c.balance[N]!, even(N));

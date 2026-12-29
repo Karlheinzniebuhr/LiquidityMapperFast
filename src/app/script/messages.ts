@@ -1,13 +1,13 @@
 import { t, tn } from '../i18n.ts';
 import { price } from '../format.ts';
 import { MOST_SCRIPT_BARS } from './bars.ts';
-import { COIN_FIELDS, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES, nearest } from './daily.ts';
+import { COIN_FIELDS, COMPASS_NAMES, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES, nearest } from './daily.ts';
 import { MAX_DAILY } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, type Warning } from './protocol.ts';
 
 /** What a name of `macro(...)` stands for, in a few words of English, as the reference has it. */
-const nameSaid = (name: string): string => (MACRO_NAMES[name] ?? MACRO_FIGURES[name])!.is.split(':')[0]!;
+const nameSaid = (name: string): string => (MACRO_NAMES[name] ?? MACRO_FIGURES[name] ?? COMPASS_NAMES[name])!.is.split(':')[0]!;
 
 /** What an error or a warning of a script says, in the page's language, with where it is. */
 export function errorText(e: ScriptError): string {

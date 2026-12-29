@@ -6,7 +6,7 @@ import { DAY, type Days } from '../src/app/macro/candles.ts';
 import { onDays, readChain, readPrices } from '../src/app/macro/data.ts';
 import { standing } from '../src/app/macro/math.ts';
 import { MACRO_COINS } from '../src/app/macro/state.ts';
-import { COIN_FIELDS, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES, btcOnly, coinRef, daysOfCandles, macroRef, nearest, onCandles } from '../src/app/script/daily.ts';
+import { COIN_FIELDS, COMPASS_NAMES, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES, btcOnly, coinRef, daysOfCandles, macroRef, nearest, onCandles } from '../src/app/script/daily.ts';
 import { transferables, type BarInputs } from '../src/app/script/inputs.ts';
 import { inEnglish } from '../src/app/i18n.ts';
 import { errorText } from '../src/app/script/messages.ts';
@@ -35,6 +35,7 @@ test('the names a script reads are the catalogue’s: every indicator, and every
   assert.deepEqual(Object.keys(MACRO_NAMES).sort(), [...want.keys()].sort());
   for (const [name, w] of want) { const m = MACRO_NAMES[name]!; assert.equal(btcOnly(name), w.btc, `${name}: only Bitcoin`); assert.equal(!!m.line, w.line, `${name}: a line in dollars`); assert.ok(m.is.startsWith(w.name) || w.name === 'Power-law floors' || w.name === 'Computing power' && m.is.startsWith(w.name), `${name}: “${m.is}” begins as the view calls it, ${w.name}`); }
   assert.deepEqual(DAILY_COINS, [...MACRO_COINS]); for (const name of Object.keys(MACRO_FIGURES)) assert.ok(!(name in MACRO_NAMES) && btcOnly(name), name);
+  for (const name of ['compass', 'compasszone']) assert.ok(name in COMPASS_NAMES && !(name in MACRO_NAMES) && !(name in MACRO_FIGURES) && btcOnly(name) && macroRef(name)?.key === `macro ${name}`, name); assert.deepEqual(nearest('compas zone').slice(0, 1), ['compasszone']);
   const read = new Set(INDICATORS.flatMap(i => i.chain)); for (const { series } of Object.values(MACRO_FIGURES)) assert.ok(read.has(series), `${series} is a history the page has already`);
 });
 

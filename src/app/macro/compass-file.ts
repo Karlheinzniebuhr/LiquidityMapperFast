@@ -158,6 +158,9 @@ export function compassOn(file: CompassFile, days: Days): Compass {
   return { file, days, reading, balance, asOf, last, marks, curveSince: dayAt(days, file.curveSince), rulesSince: dayAt(days, file.rulesSince) };
 }
 
+/** What a script reads of it on those days, by name (script/daily.ts): the reading, or the zone it is in; NaN where there is none. */
+export const compassFigures = (c: Compass, name: string): Float64Array => name === 'compass' ? c.reading : c.reading.map(m => m > 0 ? zoneOf(m, c.file.levels) : NaN);
+
 /** The day whose reading is told for a day of the chart: that one, or the last with a reading; -1 before the first. */
 export function toldDay(c: Compass, day: number): number { const d = Math.min(day, c.last); return d >= 0 && c.reading[d]! > 0 ? d : -1; }
 /** Whether a day's close is not the last word on it: the day under way, and those the file does not know yet. */

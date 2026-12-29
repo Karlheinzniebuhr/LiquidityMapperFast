@@ -6,7 +6,7 @@
  * generation, when a function or a plot of the interpreter is not described here, or when an error's example does not give its code.
  */
 import { inEnglish } from '../../i18n.ts';
-import { COIN_FIELDS, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES } from '../daily.ts';
+import { COIN_FIELDS, COMPASS_NAMES, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES } from '../daily.ts';
 import { errorText, warningText } from '../messages.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, type PlotKind, type ScriptTable, type Warning } from '../protocol.ts';
 import { MAX_RUNNING, MAX_SCRIPTS, MAX_SOURCE_CHARS, SCRIPT_API } from '../records.ts';
@@ -253,8 +253,8 @@ export function referenceMarkdown(): string {
   return out.join('\n');
 }
 
-/** The names of `macro(...)`, the indicators and then the plain figures. */
-const dailyNames = (): { name: string; is: string; btc: boolean; line: boolean }[] => [...Object.entries(MACRO_NAMES).map(([name, m]) => ({ name, is: m.is, btc: !!m.btc, line: !!m.line })), ...Object.entries(MACRO_FIGURES).map(([name, m]) => ({ name, is: m.is, btc: true, line: false }))];
+/** The names of `macro(...)`: the indicators, the Compass and then the plain figures. */
+const dailyNames = (): { name: string; is: string; btc: boolean; line: boolean }[] => [...Object.entries(MACRO_NAMES).map(([name, m]) => ({ name, is: m.is, btc: !!m.btc, line: !!m.line })), ...[...Object.entries(COMPASS_NAMES), ...Object.entries(MACRO_FIGURES)].map(([name, m]) => ({ name, is: m.is, btc: true, line: false }))];
 
 /** A short, complete script: an option, a kept name, a function with a history and two plots. */
 export const EXAMPLE = `// The cumulative delta of the spot markets and its average.

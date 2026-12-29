@@ -910,6 +910,18 @@
     "line": false
    },
    {
+    "name": "compass",
+    "is": "Compass: the price over its balance price, 1 is balance",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "compasszone",
+    "is": "Compass zone: 0 Deep value, 1 Value, 2 Value watch, 3 Balanced, 4 Risk watch, 5 Cycle risk, 6 Extreme risk",
+    "btc": true,
+    "line": false
+   },
+   {
     "name": "supply",
     "is": "Coins in circulation",
     "btc": true,

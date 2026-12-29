@@ -1,6 +1,10 @@
-import { btcOnly, daysOfCandles, MACRO_FIGURES, onCandles, type DailyRef } from '../script/daily.ts';
+import { btcOnly, COMPASS_NAMES, daysOfCandles, MACRO_FIGURES, onCandles, type DailyRef } from '../script/daily.ts';
+import { liqLevelsUrl } from '../liq-url.ts';
+import { loopbackPage } from '../plus/config.ts';
 import { DAY, type Days } from './candles.ts';
 import { indicator, type Made } from './catalog.ts';
+import { compassFigures, compassOn, type CompassFile } from './compass-file.ts';
+import { CompassSource } from './compass-source.ts';
 import { onDays, type ChainSeries } from './data.ts';
 import { daysSince, loadChain, loadPrices, newerChain } from './load.ts';
 import { ownerOf, seriesOf } from './script-days.ts';
@@ -18,14 +22,16 @@ interface Kept<T> { readonly value: T | null; readonly at: number; readonly aske
 const NONE = { value: null, at: 0, asked: 0, next: 0, busy: false } as const;
 
 /** Where the histories come from: this view's loaders, or a test's. */
-export interface DailySource { prices(coin: Coin): Promise<Days | null>; newer(coin: Coin, days: Days): Promise<Days | null>; chain(ids: readonly string[]): Promise<ChainSeries[]>; now(): number }
+export interface DailySource { prices(coin: Coin): Promise<Days | null>; newer(coin: Coin, days: Days): Promise<Days | null>; chain(ids: readonly string[]): Promise<ChainSeries[]>; /** The Compass's file, asked for where it is due; `told`: another has come. */ compass(told: () => void): Pick<CompassSource, 'file' | 'state' | 'want'>; now(): number }
 const FILES: DailySource = {
   prices: async coin => (await loadPrices(coin))?.days ?? null, newer: daysSince, now: () => Date.now(),
+  compass: told => { const source = new CompassSource({ levelsUrl: liqLevelsUrl, near: name => loopbackPage(location.hostname) ? `macro/${name}.json` : null }); source.listen(told); return source; },
   chain: async ids => newerChain((await Promise.all(ids.map(id => loadChain(id)))).filter(s => s !== null)),
 };
 
 export class LiveDaily {
   #prices = new Map<Coin, Kept<Days>>(); #chain = new Map<string, Kept<ChainSeries>>(); #made = new Map<string, { readonly days: Days; readonly series: readonly ChainSeries[]; readonly made: Made }>();
+  #compass: ReturnType<DailySource['compass']> | null = null; #zones: { readonly file: CompassFile; readonly days: Days; readonly by: Map<string, Float64Array> } | null = null;
   /** `told`: something asked for has come. */
   constructor(private told: () => void, private from: DailySource = FILES) {}
 
@@ -37,8 +43,8 @@ export class LiveDaily {
     const daily: Record<string, Float64Array> = {}, coming = new Set<string>(), series = new Set<string>(), on = isCoin(coin) ? coin : null;
     for (const [key, ref] of refs) {
       const of = ref.of === 'coin' ? ref.coin as Coin : on; if (!of || (ref.of === 'macro' && of !== 'BTC' && btcOnly(ref.name))) continue;
-      const days = this.#days(of, tf >= DAY); if (!days) { coming.add(key); if (ref.of === 'macro') for (const id of needs(ref.name)) series.add(id); continue; }
-      const a = ref.of === 'coin' ? days[ref.field === 'open' ? 'o' : ref.field === 'high' ? 'h' : ref.field === 'low' ? 'l' : 'c'] : this.#history(ref.name, of, days, series); if (!a) { coming.add(key); continue; }
+      const days = this.#days(of, tf >= DAY); if (!days) { coming.add(key); if (ref.of === 'macro' && !(ref.name in COMPASS_NAMES)) for (const id of needs(ref.name)) series.add(id); continue; }
+      const a = ref.of === 'coin' ? days[ref.field === 'open' ? 'o' : ref.field === 'high' ? 'h' : ref.field === 'low' ? 'l' : 'c'] : ref.name in COMPASS_NAMES ? this.#compassOn(ref.name, days) : this.#history(ref.name, of, days, series); if (!a) { if (!(ref.of === 'macro' && ref.name in COMPASS_NAMES) || this.#compass?.state === 'loading') coming.add(key); continue; }
       const last = Math.min(days.n, Math.max(0, Math.floor((at - days.from) / DAY))); daily[key] = onCandles(a.subarray(0, last), daysOfCandles(time, tf, days.from, last));
     }
     if (series.size) this.#ask([...series]);
@@ -66,6 +72,12 @@ export class LiveDaily {
       for (const id of want) { const had = this.#chain.get(id)!, s = got.find(q => q.id === id) ?? null; fresh ||= !!s && s !== had.value; this.#chain.set(id, { value: s ?? had.value, at: s ? now : had.at, asked: now, next: now + (s ? SLOW_AGE : AGAIN), busy: false }); }
       if (fresh) this.told();
     });
+  }
+  /** The Compass on those days. Where its service has none to give, a script does not wait for it. */
+  #compassOn(name: string, days: Days): Float64Array | null {
+    const source = this.#compass ??= this.from.compass(this.told); source.want(); const { file } = source; if (!file) return null;
+    if (this.#zones?.file !== file || this.#zones.days !== days) this.#zones = { file, days, by: new Map() };
+    const { by } = this.#zones, had = by.get(name) ?? compassFigures(compassOn(file, days), name); by.set(name, had); return had;
   }
   #history(name: string, coin: Coin, days: Days, ask: Set<string>): Float64Array | null {
     const ids = needs(name); for (const id of ids) ask.add(id); const series = ids.map(id => this.#chain.get(id)?.value ?? null); if (!series.every(s => s !== null)) return null;

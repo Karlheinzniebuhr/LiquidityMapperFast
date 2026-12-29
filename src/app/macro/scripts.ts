@@ -8,7 +8,7 @@ import type { Analysis } from '../script/lang/analysis.ts';
 import { dailyWith } from '../script/lang/index.ts';
 import type { ScriptError } from '../script/lang/lexer.ts';
 import type { PlotOut, ScriptResult, ScriptTable, Warning } from '../script/protocol.ts';
-import { btcOnly, MACRO_FIGURES, readsLive, type DailyRef } from '../script/daily.ts';
+import { btcOnly, COMPASS_NAMES, MACRO_FIGURES, readsLive, type DailyRef } from '../script/daily.ts';
 import { drawTags, layoutTags, paintPlot, plotColorAt, scaleIdOf, scalesOf, shortNumber, visibleRange, type Frame, type Scale, type TagAsk } from '../script/paint.ts';
 import { MARK_SLOP, MARK_SLOP_TOUCH, markLines, markNearest, markText, type DrawnMark } from '../script/marks.ts';
 import { groupOf, thinned, timesEach } from '../script/thin.ts';
@@ -126,6 +126,8 @@ export class MacroScripts implements ChartScripts, ScriptsHost {
       let a: ArrayLike<number> | null = null;
       if (ref.of === 'coin') { const days = ref.coin === page.coin ? page.allDays : this.#coinDays(ref.coin as Coin); a = days && this.#laid(key, days, days[ref.field === 'open' ? 'o' : ref.field === 'high' ? 'h' : ref.field === 'low' ? 'l' : 'c']); coming ||= !a; }
       else if (this.#has(ref)) {
+        // The Compass has a source of its own: where that has none to give, a script does not wait for it.
+        if (ref.name in COMPASS_NAMES) { a = page.compass.history(ref.name); coming ||= !a && page.compass.state === 'loading'; found.set(key, a); continue; }
         if (ref.name in MACRO_FIGURES) { const id = MACRO_FIGURES[ref.name]!.series; a = page.chainOn(id); if (!a) series.push(id); }
         else { const id = ownerOf(ref.name), made = page.make(id)?.made; a = made ? seriesOf(ref.name, made) : null; if (!made) ask.push(id); }
         coming ||= !a;

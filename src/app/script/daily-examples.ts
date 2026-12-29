@@ -117,3 +117,41 @@ if (renderer.last) {
   table.row("Average cost", planCoins > 0 ? dollars(planIn / planCoins) : NaN, allCoins > 0 ? dollars(allIn / allCoins) : NaN)
 }
 `;
+
+export const COMPASS_PLAN_SOURCE = `// Compass plan: a fixed sum every Monday, but only while the Compass is in Value or lower, or only while it is in Deep value.
+// Each solid line is what the coins of one plan cost on average, the dotted one what buying every Monday cost. Each dot is a week
+// in which a plan bought: the bright ones are Deep value, when both did. The table adds all three up.
+// It looks back at one past: fees and taxes are left out, and the Compass's zones were set knowing how it went.
+sum = option(default=100, min=1, max=100000, step=1, label="Dollars a week")
+year = option(default=2018, min=2011, max=2030, step=1, label="From the year")
+
+var price = $price.close, day = new Date(time * 1000)
+var zone = macro("compasszone") // 0 is Deep value, 1 is Value
+var monday = day.getUTCDay() == 1 && day.getUTCFullYear() >= options.year && !renderer.forming && price > 0
+var low = monday && zone <= 1, deep = monday && zone == 0
+if (monday) { everyWeeks = everyWeeks + 1; everyCoins = everyCoins + options.sum / price }
+if (low) { lowWeeks = lowWeeks + 1; lowCoins = lowCoins + options.sum / price }
+if (deep) { deepWeeks = deepWeeks + 1; deepCoins = deepCoins + options.sum / price }
+
+// The Compass's own two colours.
+var valueInk = theme.dark ? "#00b880" : "#08875c", deepInk = theme.dark ? "#00f5aa" : "#00553e"
+function paid(weeks, coins) { return coins > 0 ? weeks * options.sum / coins : NaN }
+line(paid(lowWeeks, lowCoins), title="Average cost, Value or lower", color=valueInk, lineWidth=2)
+line(paid(deepWeeks, deepCoins), title="Average cost, Deep value", color=deepInk, lineWidth=2)
+line(paid(everyWeeks, everyCoins), title="Average cost, every week", color=theme.text, lineWidth=1, lineStyle=1)
+var bought = low ? "Bought for " + dollars(options.sum) + " at " + dollars(price) : ""
+mark(low && !deep ? $price.low : NaN, "", bought, title="Bought in Value", color=valueInk, position=below)
+mark(deep ? $price.low : NaN, "", bought, title="Bought in Deep value", color=deepInk, position=below)
+
+function dollars(v) { return "$" + (v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : v >= 10 ? v.toFixed(0) : v.toFixed(4)) }
+function won(weeks, coins) { var by = 100 * (coins * price / (weeks * options.sum) - 1); return weeks > 0 ? {value: (by < 0 ? "−" : "+") + Math.abs(by).toFixed(0) + " %", color: by < 0 ? theme.down : theme.up} : NaN }
+function cost(weeks, coins) { return coins > 0 ? dollars(paid(weeks, coins)) : NaN }
+if (renderer.last) {
+  table.columns("Value or lower", "Deep value", "Every week")
+  table.row("Weeks bought", lowWeeks, deepWeeks, everyWeeks)
+  table.row("Put in", dollars(lowWeeks * options.sum), dollars(deepWeeks * options.sum), dollars(everyWeeks * options.sum))
+  table.row("Worth now", dollars(lowCoins * price), dollars(deepCoins * price), dollars(everyCoins * price))
+  table.row("Up or down", won(lowWeeks, lowCoins), won(deepWeeks, deepCoins), won(everyWeeks, everyCoins))
+  table.row("Average cost", cost(lowWeeks, lowCoins), cost(deepWeeks, deepCoins), cost(everyWeeks, everyCoins))
+}
+`;
