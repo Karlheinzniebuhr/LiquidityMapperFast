@@ -1,6 +1,7 @@
 import { t } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
 import { compactBar } from '../device.ts';
+import { bellKey } from './bell-picture.ts';
 import type { ChartLine, MacroChart } from './chart.ts';
 import { barWords, changeText, dayWords, lengthWords, macroPrice, multipleText } from './dates.ts';
 import { knownDay } from './math.ts';
@@ -137,23 +138,28 @@ export class Legend {
   }
 }
 
+/** How far under a strip's top edge its keys stand (px). */
+const KEYS_TOP = 4;
+/** The bell on its key (px, for the 24 of its grid). */
+const BELL_KEY = 13;
 /** The keys beside a strip's name: what it shows, and putting it away. One set a strip, placed as the chart draws. */
 export class StripTools {
   readonly root = el('div', { class: 'mc-striptools' });
   #built = '';
-  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'> & { /** Make a strip tall, or let it stand as it would again. */ tall(id: string): void; isTall(id: string): boolean; /** Whether the price can be drawn in a strip's colours, whether it is, and to change it. */ dyes(id: string): boolean; dyed(): boolean; dye(): void; /** What the keys of a script's strip do. */ readonly scripts: ScriptKeys }) {}
-  /** The key that opens a strip's card. */
-  at(id: string): HTMLElement | null { const i = this.chart.strips.findIndex(s => s.id === id); return this.root.children[i]?.querySelector<HTMLElement>('.script-row-about') ?? null; }
+  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'> & { /** Make a strip tall, or let it stand as it would again. */ tall(id: string): void; isTall(id: string): boolean; /** Whether the price can be drawn in a strip's colours, whether it is, and to change it. */ dyes(id: string): boolean; dyed(): boolean; dye(): void; /** Whether bells hang on a strip, whether one is on, whether one rang that nobody has read of, and their list. */ rings(id: string): boolean; ringing(): boolean; untold(): boolean; bells(at: HTMLElement): void; /** What the keys of a script's strip do. */ readonly scripts: ScriptKeys }) {}
+  /** A strip's key: the one that opens its card, or another. */
+  at(id: string, key = '.script-row-about'): HTMLElement | null { const i = this.chart.strips.findIndex(s => s.id === id); return this.root.children[i]?.querySelector<HTMLElement>(key) ?? null; }
   place(): void {
-    const c = this.chart, key = c.strips.map(s => { const id = scriptOf(s.id); return id ? `${s.id} ${s.name} ${this.host.scripts.hasTable(id)}` : s.id; }).join();
+    const c = this.chart, key = c.strips.map(s => { const id = scriptOf(s.id); return id ? `${s.id} ${s.name} ${this.host.scripts.hasTable(id)}` : s.id + (this.host.rings(s.id) ? '*' : ''); }).join();
     if (key !== this.#built) {
       this.#built = key;
       this.root.replaceChildren(...c.strips.map(s => { const script = scriptOf(s.id); const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back to normal. Drag its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id);
-        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('Show the price in these colours'), tip: t('Show the price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye(); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), tall, ...(script ? scriptKeys(script, s.name, this.host.scripts, this.host.scripts.hasTable(script)) : [help, off])); }));
+        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('Show the price in these colours'), tip: t('Show the price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye();
+        const bell = this.host.rings(s.id) ? bellKey(el('button', { type: 'button', class: 'mc-belling', ariaLabel: t('Bells'), tip: t('Bells that ring when a day ends past a line') }), false, BELL_KEY) : null; if (bell) bell.onclick = () => this.host.bells(bell); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), ...(bell ? [bell] : []), tall, ...(script ? scriptKeys(script, s.name, this.host.scripts, this.host.scripts.hasTable(script)) : [help, off])); }));
     }
     // How much of each strip's right end they cover, for what the chart writes there: a phone's are made for a finger.
-    const each = document.documentElement.dataset.layout?.startsWith('phone') ? 28 : 20; c.keysWide = [...this.root.children].map(n => n.childElementCount * each + 10);
-    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); const own = scriptOf(c.strips[i]!.id); if (own) for (const b of n.querySelectorAll<HTMLButtonElement>('.script-row-about, .script-row-table')) this.host.scripts.dress(b, own); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
+    const phone = document.documentElement.dataset.layout?.startsWith('phone'), each = phone ? 28 : 20; c.keysWide = [...this.root.children].map(n => n.childElementCount * each + 10); c.keysFoot = KEYS_TOP + (phone ? 22 : 16);
+    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + KEYS_TOP}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); const bell = n.querySelector<HTMLElement>('.mc-belling'), rings = this.host.ringing(), told = this.host.untold() ? 'yes' : 'no'; if (bell && bell.ariaPressed !== String(rings)) { bell.ariaPressed = String(rings); bellKey(bell, rings, BELL_KEY); } if (bell && bell.dataset.untold !== told) bell.dataset.untold = told; const own = scriptOf(c.strips[i]!.id); if (own) for (const b of n.querySelectorAll<HTMLButtonElement>('.script-row-about, .script-row-table')) this.host.scripts.dress(b, own); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }
 }
 

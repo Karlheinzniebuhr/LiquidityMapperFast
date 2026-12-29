@@ -46,12 +46,14 @@ export interface Together {
 
 /** A series this many days behind the newest is not waited for any more. */
 const BEHIND = 10;
+/** Up to which day several series have all spoken, from the last day of each: one that stopped coming is left out. */
+export function spokenTo(ends: readonly number[]): number { const newest = Math.max(...ends); return Math.min(...ends.filter(d => d >= newest - BEHIND)); }
 
 /** The reading of `n` days from each voter's places (`standing` of its reading), or null while one of them is not worked out yet. */
 export function together(n: number, placeOf: (id: string) => ArrayLike<number> | null | undefined, jury: Jury = ALL_FOUR): Together | null {
   const { families, voters, least } = jury, places = new Map<string, ArrayLike<number>>(); for (const i of voters) { const p = placeOf(i.id); if (!p) return null; places.set(i.id, p); }
   // The chain's figures of a day come after its price, and not all at once: a day counts from when the last of them is here, so that no needle moves for a missing one.
-  const ends = voters.map(i => lastOf(places.get(i.id)!, n - 1)?.i ?? -1), newest = Math.max(...ends), end = Math.min(...ends.filter(d => d >= newest - BEHIND)) + 1;
+  const end = spokenTo(voters.map(i => lastOf(places.get(i.id)!, n - 1)?.i ?? -1)) + 1;
   const votes = families.map(f => {
     const sum = new Float64Array(n), of = new Float64Array(n);
     for (const i of votersOf(f)) { const p = places.get(i.id)!, turned = leansOf(i.id) < 0; for (let d = 0; d < end; d++) { const v = p[d]!; if (Number.isFinite(v)) { sum[d]! += turned ? 1 - v : v; of[d]!++; } } }

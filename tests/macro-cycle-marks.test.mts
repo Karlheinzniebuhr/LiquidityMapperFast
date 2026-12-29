@@ -100,6 +100,11 @@ test('rings beyond the plot’s end have a word there, and a press on it goes to
   // With a short stretch in view it takes in the whole time they are counted over; far in the past there is no word.
   const q = stand(); q.view.t0 = FROM + 3150 * DAY; q.view.t1 = FROM + 3340 * DAY; const [t] = q.lay().tags; q.frame(); q.marks.press(t!.x + 5, t!.y + 5, true); assert.ok(q.x(3250) > 0 && q.x(4200) < W); q.view.t0 = FROM; q.view.t1 = FROM + 2000 * DAY; assert.deepEqual(q.lay().tags, []);
 }));
+test('what would lie under the bells at the right end counts as out of sight: its word stands left of them, and a press on it brings the ring there too', () => withPage(() => {
+  const s = stand(4300), chart = s.page.chart as { bells?: { room: number } }, clear = s.lay(); assert.ok(clear.dots.some(d => d.m.on === 4200 && d.again)); assert.deepEqual(clear.tags, []);
+  const room = Math.ceil(W - s.x(4200)) + 6; chart.bells = { room }; const held = s.lay(); assert.ok(!held.dots.some(d => d.m.on === 4200 && d.again)); const [tag] = held.tags; assert.ok(tag && tag.x + tag.w <= W - room); for (const q of held.words) assert.ok(q.x + q.w <= W - room, q.text);
+  s.frame(); assert.equal(s.marks.press(tag.x + 5, tag.y + 5, false), true); assert.ok(s.x(4200) < W - room - 13, `${s.x(4200)}`); assert.deepEqual(s.lay().tags, []);
+}));
 test('years: rings on each other share a word, and one without a free side has none', () => {
   const wide = (q: string): number => q.length * 6, room = { x: 0, y: 0, w: 400, h: 60 }, at = (x: number, y: number, year: number) => ({ x, y, year, sides: ['left', 'right', 'over', 'under'] as const }), texts = (q: ReturnType<typeof placeYears>): string[] => q.map(w => w.text), ring = (x: number, y: number) => ({ x: x - 5, y: y - 5, w: 10, h: 10 });
   const two = placeYears([at(200, 30, 2017), at(204, 31, 2021), at(300, 30, 2013)], [], wide, room); assert.deepEqual(texts(two), ['2017 · 2021', '2013']); assert.ok(two[0]!.x + wide('2017 · 2021') < 200 - 4 && two[1]!.x + 24 < 300 - 4);

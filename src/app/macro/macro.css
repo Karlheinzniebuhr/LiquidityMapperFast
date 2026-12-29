@@ -306,6 +306,32 @@ html[data-bar="compact"] .mc-legend .mc-reset { height: 26px; }
 .mc-dye { --lone: var(--lone-dye-11); }
 .script-row-tool > .mc-dye[aria-pressed="true"] { color: var(--bg); background: var(--text); border-color: var(--text); }
 
+/* The bells: what a hand takes hold of, over what the chart has drawn there (bell-paint.ts). */
+.mc-bells { position: absolute; inset: 0; pointer-events: none; }
+.mc-bell-hand { position: absolute; pointer-events: auto; cursor: ns-resize; touch-action: none; border-radius: 3px; }
+/* A finger takes it from a little beside it. */
+html[data-layout^="phone"] .mc-bell-hand::before { content: ""; position: absolute; inset: -2px -8px -2px -9px; }
+.mc-bell-hand[hidden] { display: none; }
+.mc-bell-hand:not([data-hand]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } .mc-bell-hand[data-hand]:focus-visible { outline: none; }
+/* A bell as a picture: hollow, and full where it is on. */
+.mc-bell-pic { flex: none; width: 15px; height: 16.5px; overflow: visible; } .mc-bell-pic path { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+:is([aria-pressed="true"], .full) > .mc-bell-pic path:first-child { fill: currentColor; }
+.script-row-tool > .mc-belling[aria-pressed="true"] { opacity: 1; }
+.mc-belling[data-untold="yes"] { opacity: 1; } .mc-belling[data-untold="yes"]::after { content: ""; position: absolute; right: -2px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--caution); }
+.mc-belled { display: inline-flex; align-items: center; gap: 6px; } .mc-belled > .mc-bell-pic { width: 12px; height: 13px; }
+
+/* The list of the bells (bells-card.ts): a bell to press, its words, and a window that is coloured where it rings. */
+.panel-tools.mc-bl-head { flex-wrap: nowrap; gap: 12px; } .mc-bl-head > button { flex: none; min-width: 60px; } .mc-bl-looked { flex: 1 1 0; min-width: 0; margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.mc-bl h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .mc-bl-day { font-weight: 400; color: var(--muted); letter-spacing: 0; text-transform: none; }
+.mc-bl-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 6px 4px 6px 0; border-radius: 3px; } .mc-bl-row + .mc-bl-row { border-top: 1px solid var(--line); } .mc-bl-row:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.mc-bl-bell { align-self: stretch; padding: 0; min-height: 32px; color: var(--muted); } .mc-bl-bell[aria-pressed="true"], .mc-bl-bell:hover { color: var(--ink); }
+.mc-bl-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 24px; font-size: 13px; } .mc-bl-what > p { margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: var(--muted); } .mc-bl-what > p.mc-bl-often { color: var(--text); } .mc-bl-often > span { display: inline-block; }
+.mc-bl-steps { display: inline-flex; gap: 3px; } .mc-bl-step { width: 26px; height: 22px; min-height: 0; padding: 0; }
+.mc-bl-dial { display: block; } .mc-gauge.mc-ringdial { display: block; width: 62px; height: 40px; } .mc-gauge.mc-ringdial .mc-ends { stroke-width: 5; }
+.mc-bl-news { margin: 0 0 8px; padding: 0 9px 8px; border: 1px solid var(--caution); border-radius: 3px; } .mc-bl-news > p { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 0 8px; margin: 6px 0 0; font-size: 12px; line-height: 1.4; } .mc-bl-news > p > .mc-bell-pic { grid-row: 1 / 3; color: var(--ink); margin-top: 1px; } .mc-bl-news .mc-bell-pic path:first-child { fill: currentColor; }
+.mc-bl-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 6px; font-size: 11px; color: var(--muted); } .mc-bl-key > span { display: inline-flex; align-items: center; gap: 5px; } .mc-bl-key .mc-bell-pic { width: 12px; height: 13px; }
+html[data-layout^="phone"] .mc-bl-row { grid-template-columns: 44px minmax(0, 1fr) auto; } html[data-layout^="phone"] .mc-bl-bell { min-height: 44px; } html[data-layout^="phone"] .mc-bl-step { width: 44px; height: 36px; }
+
 /* Replay: the live map's own bar, with a slider over the years. */
 .mc-chart .mc-replay { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 9px; font-size: 11px; color: var(--text); background: var(--face, var(--panel)); border: 1px solid var(--edge, var(--line)); border-radius: var(--radius); }
 .mc-chart .mc-replay[hidden] { display: none; }

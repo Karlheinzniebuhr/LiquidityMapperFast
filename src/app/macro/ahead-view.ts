@@ -51,7 +51,7 @@ export interface Place { readonly at: number; readonly price: number; readonly b
 const round = (p: number): number => Number(p.toPrecision(3));
 
 export class AheadView implements ChartGuest {
-  ahead = 0; least = 0; spare = 0; far = 0;
+  ahead = 0; least = 0; spare = 0; far = 0; #column = 0;
   #aim: Place | null = null; #kept: Place | null = null; #rested = 0; #wait = 0; #ring: Ring | null = null; #grip: { x: number; y: number; holds: number | null } | null = null; #led = false;
   /** Where a finger that leads in the strip went down on a ring in time, and whether that ring was asked for. */
   #rests: { readonly x: number; readonly y: number; told: boolean } | null = null;
@@ -118,9 +118,9 @@ export class AheadView implements ChartGuest {
 
   /** The page draws again: the chart keeps its room after today while something drawn can speak of it, or soon will. */
   refresh(): void {
-    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = null; this.#keep(null); this.map.times.letGo(); } this.#keepUp(); const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, far = this.horizon?.least ?? 0, own = this.followed?.least ?? 0, least = Math.max(far, own), spare = own && own >= far ? this.followed!.spare : least ? page.chart.endRoom : 0, marks = now ? this.map.times.far : 0; const others = this.followed?.on ?? false; if (others && !this.#others) this.#keep(null); this.#others = others; if (to === this.ahead && least === this.least && spare === this.spare && marks === this.far) return;
+    const { page } = this, now = page.asOf === null; if (!now || !(this.compass.on || page.mapped)) { this.#aim = null; this.#keep(null); this.map.times.letGo(); } this.#keepUp(); const to = now && (this.compass.on || page.maps) ? ROOM_DAYS : 0, far = this.horizon?.least ?? 0, own = this.followed?.least ?? 0, least = Math.max(far, own), spare = own && own >= far ? this.followed!.spare : least ? page.chart.endRoom : 0, marks = now ? this.map.times.far : 0, column = page.chart.bells?.column ?? 0; const others = this.followed?.on ?? false; if (others && !this.#others) this.#keep(null); this.#others = others; if (to === this.ahead && least === this.least && spare === this.spare && marks === this.far && column === this.#column) return;
     // Where the chart stood at one of its spans it stands at it still, with the other room; at once where it is only the words at its end that came or went, and while the course has the chart: the stretch it gives back at its end is not to be carried off again.
-    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least && marks > 0 === this.far > 0; this.ahead = to; this.least = least; this.spare = spare; this.far = marks; if (was) page.span(was, same || page.course.running ? 0 : undefined);
+    const was = page.days.n ? page.spanNow() : null, same = to === this.ahead && least === this.least && marks > 0 === this.far > 0; this.ahead = to; this.least = least; this.spare = spare; this.far = marks; this.#column = column; if (was) page.span(was, same || page.course.running ? 0 : undefined);
   }
   /** Keep a place, or none. The time of a ring in time is drawn as long as the place it asked for is kept. */
   #keep(to: Place | null, on: Dot | null = null, touch = false): void { if (on || (this.#kept?.ring && this.#kept.ring !== to?.ring)) this.map.times.keep(on, touch); this.#kept = to; }
@@ -276,7 +276,7 @@ export class AheadView implements ChartGuest {
   pull(x: number, y: number): void {
     // A finger resting on a ring in time asks for that ring; led on from there it sets a price, as anywhere right of today.
     const on = this.#rests; if (on) { if (Math.hypot(x - on.x, y - on.y) < 8) { if (!on.told) { on.told = true; if (!this.#toRing(on.x, on.y, true)) this.map.times.press(on.x, on.y, true); } return; } this.#rests = null; if (on.told) this.map.times.letGo(); }
-    this.#dim(); const { chart, days } = this.page, end = chart.plotW - chart.endRoom; if (this.#led) { const to = this.#meant({ x: Math.min(x, end), y, region: 'strip' }); if (to) { this.#keep(to); this.#aim = null; this.#say(); } return; }
+    this.#dim(); const { chart, days } = this.page, end = chart.plotW - chart.leadRoom; if (this.#led) { const to = this.#meant({ x: Math.min(x, end), y, region: 'strip' }); if (to) { this.#keep(to); this.#aim = null; this.#say(); } return; }
     const g = this.#grip, k = this.#kept, most = this.#reaches; if (!g || !k || most === null) return; const v = chart.view, first = days.from + days.n * DAY, led = Math.min(x + g.x, end), at = this.#onDay(led, days.from + Math.floor((v.tOf(led, chart.plotW) - days.from) / DAY) * DAY);
     const { ring: _, ...free } = k; this.#keep({ ...free, at: Math.max(first, Math.min(at, most)), price: round(this.#within(v.pOf(Math.max(1, Math.min(chart.plotH - 1, y + g.y)), chart.plotH))) }); this.#say();
   }

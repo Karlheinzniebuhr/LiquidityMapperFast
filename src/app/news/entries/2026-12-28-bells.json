@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-28-bells",
+ "date": "2026-12-28",
+ "kind": "new",
+ "text": {
+  "en": "Bells for Bitcoin in the Macro view: drag one of the two bells on All signals, and every day it would have rung is marked on the price chart at once. Press the bell to turn it on. Press a marked day to see what followed the earlier ones. What rang while the page was closed is shown on your next visit.",
+  "de": "Bitcoin-Glocken in der Ansicht Macro: Zieh an einer der zwei Glocken in Alle Signale, und jeder Tag, an dem sie geläutet hätte, wird im Preischart markiert. Ein Druck schaltet sie ein. Drücke auf einen markierten Tag, um zu sehen, was auf die früheren folgte. Was bei geschlossener Seite läutete, siehst du später.",
+  "es": "Campanas de Bitcoin en la vista Macro: arrastra una de las dos en Todas las señales, y cada día en que habría sonado se marca al instante en el gráfico de precio. Púlsala para activarla. Pulsa un día marcado para ver qué siguió a los anteriores. Lo que sonó con la página cerrada se ve en tu próxima visita.",
+  "fr": "Cloches Bitcoin dans la vue Macro : faites glisser l’une des deux sur Tous les signaux. Le graphique du prix marque aussitôt chaque jour où elle aurait sonné. Un appui l’active. Appuyez sur un jour marqué pour voir ce qui a suivi les précédents. Ce qui a sonné page fermée s’affiche à votre prochaine visite.",
+  "it": "Campanelle Bitcoin nella vista Macro: trascina una delle due su Tutti i segnali e ogni giorno in cui avrebbe suonato è segnato subito sul grafico del prezzo. Premila per attivarla. Premi un giorno segnato per vedere cosa è seguito ai precedenti. Quel che ha suonato a pagina chiusa appare alla prossima visita.",
+  "pt": "Sinos de Bitcoin na visão Macro: arraste um dos dois em Todos os sinais, e cada dia em que teria tocado é marcado na hora no gráfico de preço. Pressione o sino para ativá-lo. Pressione um dia marcado para ver o que aconteceu depois dos anteriores. O que tocou com a página fechada aparece na próxima visita.",
+  "ru": "Колокольчики для биткоина в виде Макро: потяните один из двух на «Всех сигналах», и все дни, когда он прозвенел бы, сразу отметятся на графике цены. Он включается нажатием. Нажмите на отмеченный день, чтобы увидеть, что было после прежних. То, что прозвенело при закрытой странице, покажется в следующий раз.",
+  "tr": "Macro ekranında Bitcoin zilleri: Tüm sinyaller üzerindeki iki zilden birini sürükleyin, çalmış olacağı her gün fiyat grafiğinde hemen işaretlensin. Açmak için zile basın. Öncekilerden sonra ne olduğunu görmek için işaretli bir güne basın. Sayfa kapalıyken çalanlar bir sonraki ziyaretinizde gösterilir.",
+  "uk": "Дзвіночки для біткоїна у вигляді «Макро»: потягніть один із двох на «Усіх сигналах», і всі дні, коли він продзвенів би, одразу позначаться на графіку ціни. Вмикається натисканням. Натисніть позначений день, і побачите, що було після раніших. Те, що продзвеніло за закритої сторінки, з’явиться наступного разу.",
+  "ja": "マクロビューのビットコイン用ベル：総合シグナルにある2つのベルのどちらかをドラッグすると、これまでに鳴っていたはずの日がすべて価格チャートにすぐ印で示されます。ベルを押すとオンになります。印の付いた日を押すと、それより前の印の日の後にどう動いたかを見られます。ページを閉じていた間に鳴ったものは、次に開いたときに表示されます。",
+  "ko": "매크로 보기의 비트코인 벨: 전체 신호의 두 벨 중 하나를 끌면 지금까지 울렸을 날이 모두 가격 차트에 바로 표시됩니다. 벨을 눌러 켜세요. 표시된 날을 누르면 그보다 앞선 날들 이후의 흐름을 볼 수 있습니다. 페이지를 닫아 둔 사이에 울린 것은 다음에 들어왔을 때 보여 줍니다.",
+  "zh": "宏观视图里的比特币铃铛：拖动综合信号上两个铃铛中的一个，至今原本会响的每一天就会立刻标在价格图表上。点按铃铛即可开启。点按标出的某一天，就能看到此前那些日子之后的走势。页面关闭期间响过的，下次打开时会显示。"
+ }
+}

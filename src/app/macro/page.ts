@@ -49,6 +49,8 @@ import { AllKey } from './together-key.ts';
 import { openAll } from './together-card.ts';
 import { AllStrip } from './together-strip.ts';
 import { AheadView } from './ahead-view.ts';
+import { BellsView } from './bells-view.ts';
+import type { BellHost } from './bell-watch.ts';
 import type { Grounds } from './ahead.ts';
 import { heatInks, inkOf, placeOver } from './together-map.ts';
 import { MacroDraw } from './draw.ts';
@@ -85,9 +87,13 @@ export interface MacroDeps {
   readonly tours: boolean;
   /** A bar has come or gone at once: the glass drawn over it is to follow with the next frame. */
   barsMoved(): void;
+  /** What the ringing of this view's bells needs of the page: they ring on either view (bell-watch.ts). */
+  readonly ringing: BellHost;
 }
 /** A source as a price file names it, in the reader's language: an exchange's name stays, the two that say something are translated. */
 const sourceName = (name: string): string => name === 'On-chain estimate' ? t('On-chain estimate') : name === 'Binance, BTC pair' ? t('Binance (BTC pair)') : name;
+/** The last day whose on-chain figures can be all there: they come within the first quarter of an hour after midnight UTC. */
+const chainDay = (): string => isoDay(Date.now() - 15 * 60_000);
 /** An indicator made for the days on the chart: its lines and reading, where each day's reading stood, and the day it was published. */
 export interface Ready { readonly i: Indicator; readonly made: Made; readonly place: Float64Array; readonly since: number }
 
@@ -101,7 +107,7 @@ export class MacroPage {
   readonly settings = new MacroStore(undefined, compactBar());
   readonly tour: TourDoor; readonly course: CourseDoor;
   readonly chart: MacroChart; readonly bar: MacroBar;
-  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #axisKeys: AxisKeys; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly horizon: HorizonView; readonly followed: FollowedView; readonly ahead: AheadView; readonly scripts: MacroScripts; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this);
+  readonly #legend: Legend; readonly #stripTools: StripTools; readonly #axisKeys: AxisKeys; readonly #cards: Cards; readonly #replay: Replay; readonly #fold: FoldChart; readonly #survived: Survived; readonly #here: HereCard; readonly drawing: MacroDraw; readonly compass: CompassView; readonly horizon: HorizonView; readonly followed: FollowedView; readonly ahead: AheadView; readonly scripts: MacroScripts; readonly #compassKey: CompassKey; readonly #allKey: AllKey; readonly #allStrip = new AllStrip(this); readonly bells: BellsView;
   readonly #stage = el('div', { class: 'mc-stage' });
   #coin: MacroCoin = 'BTC'; #file: PriceFile | null = null; #days: Days = emptyDays(); #cut: Days = emptyDays();
   #chain = new Map<string, ChainSeries>(); #aligned = new Map<string, Float64Array>(); #asked = new Set<string>();
@@ -122,6 +128,7 @@ export class MacroPage {
     const compass = this.compass = new CompassView(this, deps.daily), key = this.#compassKey = new CompassKey(compass, () => this.#palette, () => this.look, at => this.about(COMPASS, at)); this.horizon = new HorizonView(this, deps.members); this.followed = new FollowedView(this); this.ahead = chart.guest = new AheadView(this, compass, this.#allStrip, this.horizon, this.followed); compass.tell(() => key.turn());
     const { horizon } = this, far = new HorizonKey(horizon, () => this.look, at => this.about(HORIZON, at)); horizon.tell(() => far.turn());
     const all = this.#allKey = new AllKey({ look: () => this.look, on: back => this.allOn(back), ahead: () => this.ahead.all, drawn: () => this.settings.state.on.includes(TOGETHER), toggle: () => this.setOn(TOGETHER, !this.settings.state.on.includes(TOGETHER)), about: at => this.about(TOGETHER, at), dayWords: day => dayWords(this.#days.from + day * DAY) }); this.ahead.tell(() => all.turn());
+    this.bells = new BellsView(this, this.#allStrip, deps.ringing);
     this.scripts = chart.scripts = new MacroScripts(this, deps.scripts()); this.scripts.onChange = () => this.bar.sync();
     this.#legend = new Legend(chart, { scripts: this.scripts.keys,
       coin: () => nameOf(this.#coin), title: () => nameOf(this.#coin), parts: (first, last, at) => this.#sides(first, last, at), about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ line: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }),
@@ -130,13 +137,13 @@ export class MacroPage {
     });
     this.#axisKeys = new AxisKeys(chart, { state: () => this.settings.state, set: patch => this.settings.set(patch) });
     this.#stripTools = new StripTools(chart, { about: (at, id) => this.about(id, at), remove: id => id === COMPASS ? compass.set({ on: false }) : this.settings.set({ on: this.settings.state.on.filter(x => x !== id) }), tall: id => this.#tall(id, null, true), isTall: id => id in chart.tall,
-      dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }), scripts: this.scripts.keys });
+      dyes: id => id === TOGETHER, dyed: () => this.settings.state.dyed, dye: () => this.settings.set({ dyed: !this.settings.state.dyed }), rings: id => id === TOGETHER && this.bells.here, ringing: () => this.bells.any, untold: () => this.bells.watch.kept.untold.length > 0, bells: at => this.bells.open(at), scripts: this.scripts.keys });
     chart.onTall = (id, share, done) => this.#tall(id, share, done);
     this.bar = new MacroBar({
       state: () => this.settings.state, set: patch => this.settings.set(patch), palette: () => this.#palette, coin: () => this.#coin, setCoin: c => { void this.choose(c); }, coins: at => openCoins(at, { coin: () => this.#coin, setCoin: c => this.choose(c), has: async () => { const [market, supply] = await Promise.all([loadMarket(), loadSupply()]); return { market: market !== null, cap: supply !== null }; }, begins: () => this.#begins, pairs: () => this.settings.state.pairs, keep: pairs => this.settings.set({ pairs: [...pairs] }) }), knob: () => this.#knob ??= deps.knob(),
       span: to => this.span(to), spanNow: () => this.spanNow(), reading: (id, back) => this.reading(id, back), look: () => this.look, dayWords: () => dayWords(this.#days.from + this.day * DAY), hover: (id, at) => this.#cards.hover(id, at), sayAll: (lines, at) => this.#cards.sayAll(lines, at), open: (id, at) => this.#cards.open(id, at), catalogue: at => this.#cards.catalogue(at),
       toggleReplay: () => this.#replay.toggle(), replaying: () => this.#replay.on, foldMenu: at => this.#fold.menu(at), valueFold: () => this.#fold.values !== null, costMenu: at => this.#costMenu(at), marksMenu: at => this.#marksMenu(at), magnetMenu: at => this.drawing.magnetMenu(at), scripts: at => this.scripts.open(at), scripted: () => this.scripts.on.length > 0,
-      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
+      toggleDraw: () => this.drawing.toggle(), drawing: () => this.drawing.out, bells: at => this.bells.open(at), myData: at => openMyData(at), guide: () => this.deps.guide(), course: () => { void this.course.take(); }, shoot: () => this.shoot(), plus: () => plusPlaced() ? this.#plusKey ??= plusKey() : null, appearance: () => this.deps.appearance(), compass: () => compass.offered ? key.button : null, turnCompass: () => key.turn(), compassCard: at => this.about(COMPASS, at),
       horizon: () => horizon.offered ? far : null, all: () => all.button, turnAll: () => { all.turn(); for (const f of this.#told) f(); },
     });
     this.#shot = macroShot({ chart, folded: () => this.folded ? this.#fold.root : null, course: () => this.course.run?.panel.root ?? null, note: this.#legend.note, said: () => {
@@ -145,7 +152,7 @@ export class MacroPage {
     } });
     // The bar's lamps are drawn as sharp as the chart in a picture of the page.
     sharpens({ resize: () => { /* drawn in the size asked for */ }, paint: () => { if (this.#shown) this.bar.lampsAgain(); } });
-    chart.legend = this.#legend.root; chart.root.append(this.#legend.root, this.#stripTools.root, this.#axisKeys.root, this.#replay.root, this.#survived.root);
+    chart.legend = this.#legend.root; chart.root.append(this.#legend.root, this.#stripTools.root, this.#axisKeys.root, this.bells.root, this.#replay.root, this.#survived.root); chart.bells = this.bells;
     this.#stage.append(this.drawing.rail, chart.root, this.#fold.root); this.root.append(this.bar.root, this.#stage, this.drawing.root);
     chart.onPoint = day => { this.#pointed = day; this.bar.needles(); this.#say(); };
     chart.onView = () => { this.bar.spans(); this.#place(); this.#say(); };
@@ -225,6 +232,9 @@ export class MacroPage {
   /** An indicator worked out for the days as they are, or as it was before the last change; and its places, turned round nowhere. */
   held(id: string): Ready | null { return this.ready(id) ?? this.#before.get(id) ?? null; }
   placeOf(id: string): Float64Array | null { return this.held(id)?.place ?? null; }
+  stripKeys(): void { this.#stripTools.place(); }
+  /** Where the bells' list opens by itself: at its key in the strip of all signals, or at their gauge while the strip is not drawn. */
+  get bellKey(): HTMLElement { return this.#stripTools.at(TOGETHER, '.mc-belling') ?? this.#allKey.button; }
   /** The tour's hand on a row of the strip of all signals ('' lets go), and how far down the chart that row is. */
   lead(id: string): void { this.#allStrip.lead(id); }
   rowOf(id: string): number | null { return this.#allStrip.rowAt(id); }
@@ -326,15 +336,17 @@ export class MacroPage {
   get #begins(): { readonly on: number; readonly who: string } | null {
     const [, by] = partsOf(this.#coin), { sides, from, n } = this.#days; return n && sides && by !== null && from > sides[0].from ? { on: from, who: by } : null;
   }
-  /** The newest days once a minute, and the on-chain figures of the day under way once an hour. */
+  /** The newest days once a minute; and the on-chain figures of the day under way once an hour, and of one that has ended once it is over for a while. */
   async #freshen(): Promise<void> {
     this.compass.want(); this.horizon.want(); const coin = this.#coin, held = this.#days; if (!held.n) return;
     const newer = await newerDays(coin, held); if (this.#days === held && newer !== held) this.#setDays(newer);
-    if (coin !== 'BTC' || !this.#chain.size || Date.now() - this.#chained < 3_600_000) return; this.#chained = Date.now(); this.#todayAsked = '';
-    const ids = new Set(this.#chain.keys()); for (const q of await newerChain([...this.#chain.values()])) this.#chain.set(q.id, q); this.#grown++; this.#forget(ids); this.#makeBubbles(); this.refresh(); void this.#today();
+    const over = chainDay() !== this.#chainOf; if (coin !== 'BTC' || !this.#chain.size || (!over && Date.now() - this.#chained < 3_600_000)) return; this.#chained = Date.now(); this.#chainOf = chainDay(); this.#todayAsked = '';
+    // Once a day is over they are asked for from the end of the page's own files on: it was under way the last time, and has other figures now.
+    const ids = [...this.#chain.keys()], own = over ? (await Promise.all(ids.map(loadChain))).flatMap(q => q ? [q] : []) : [...this.#chain.values()];
+    for (const q of await newerChain(own)) this.#chain.set(q.id, q); this.#grown++; this.#forget(new Set(ids)); if (this.#coin === 'BTC') { this.#makeBubbles(); this.refresh(); void this.#today(); }
   }
-  /** When the chain was last asked for its newest days. */
-  #chained = 0;
+  /** When the chain was last asked for its newest days, and the last day that was over by then; '' before it was. */
+  #chained = 0; #chainOf = '';
 
   #setDays(days: Days): void {
     const grown = this.#days.n && days.n !== this.#days.n; this.#days = days; this.#forget();
@@ -362,7 +374,7 @@ export class MacroPage {
       // What did not come is asked for again, a few times.
       if (fresh.some(c => !this.#chain.has(c)) && this.#again-- > 0) window.setTimeout(() => { if (this.#shown) this.#want(more, quiet, series); }, 6000);
       const held = fresh.flatMap(c => { const q = this.#chain.get(c); return q ? [q] : []; }); if (quiet) this.#restLater(0);
-      this.#chained = Date.now(); for (const q of await newerChain(held)) this.#chain.set(q.id, q); this.#grown++;
+      this.#chained = Date.now(); this.#chainOf ||= chainDay(); for (const q of await newerChain(held)) this.#chain.set(q.id, q); this.#grown++;
       this.#forget(new Set(fresh)); if (quiet) return;
       this.#makeBubbles(); this.refresh();
     });
@@ -477,7 +489,7 @@ export class MacroPage {
     const { [id]: was, ...rest } = this.settings.state.tall, tall = share !== null ? { ...rest, [id]: share } : was ? rest : { ...rest, [id]: id === TOGETHER ? 0.64 : 0.45 };
     if (done) this.#put({ tall }); else { this.chart.tall = tall; this.#place(); }
   }
-  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; this.chart.legendFoot = this.#legend.foot + 6; if (!this.horizon.pointed && !this.followed.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#axisKeys.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
+  #place(): void { this.#legend.fit(this.chart.narrow ? this.chart.plotW - (this.chart.striped ? 26 : 12) : 0); this.chart.legendBottom = this.#legend.height + 8 - this.horizon.grown; this.chart.legendFoot = this.#legend.foot + 6; if (!this.horizon.pointed && !this.followed.pointed) this.chart.legendRight = this.#legend.root.offsetWidth + 14; this.#stripTools.place(); this.#axisKeys.place(); this.bells.place(); this.#replay.place(); const bar = this.#replay.root.offsetHeight; this.chart.footRoom = bar ? bar + 8 : 0; this.#survived.place(); this.drawing.place(); }
   #say(): void {
     const day = this.day, rows: LegendLine[] = [];
     for (const id of this.#drawn) { const r = this.ready(id); if (!r?.i.over) continue; const mine = this.chart.lines.filter(l => !l.ghost && this.#lineOwner.get(l.id) === id); if (mine.length) rows.push({ id, name: r.i.name(), short: r.i.short(), by: this.by(id), moved: this.by(id) !== this.home(id), lines: mine, early: r.since > 0 && day < r.since }); }
@@ -499,6 +511,7 @@ export class MacroPage {
     if (changed.has('scale')) this.chart.auto = true;
     if (changed.has('draw')) this.drawing.settingsChanged();
     if (changed.has('gauge') && changed.size === 1) { this.#dress(); return; }
+    if (changed.has('bells')) { this.bells.changed(); this.#stripTools.place(); if (changed.size === 1) return; }
     if ([...changed].every(k => k === 'draw' || k === 'tools' || k === 'catches' || k === 'ruler')) { this.drawing.sync(); this.bar.sync(); this.chart.invalidate(); return; }
     if (changed.has('on') && this.settings.state.measure && this.settings.state.measure !== COMPASS && !this.settings.state.on.includes(this.settings.state.measure)) { this.measure(''); return; }
     this.refresh();
@@ -529,7 +542,7 @@ export class MacroPage {
   letGo(): boolean {
     if (this.tour.running) { this.tour.stop(); return true; }
     if (this.course.running) { this.course.stop(); return true; }
-    if (this.ahead.letGo()) return true;
+    const ahead = this.ahead.letGo(); if (this.bells.letGo(ahead) || ahead) return true;
     if (this.chart.arcs) { this.chart.arcs = null; this.chart.invalidate(); return true; }
     if (this.chart.band) { this.#survived.clear(); this.chart.invalidate(); return true; }
     if (this.settings.state.measure) { this.measure(''); return true; }

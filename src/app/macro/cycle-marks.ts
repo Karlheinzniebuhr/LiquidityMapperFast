@@ -81,27 +81,29 @@ export class CycleMarks {
     const since = Math.max(...marks.filter(q => q.kind === kind).map(q => q.was)); return { kind: kind === 'top' ? 'low' : 'top', was: m.from, since, from: NaN, on: NaN, days: m.from - since };
   }
 
-  /** Where each stands in a strip; `floor`: where its rows begin under the line. */
+  /** What the bells take of the strip's right end (px). */
+  get #held(): number { return this.page.chart.bells?.room ?? 0; }
+  /** Where each stands in a strip; `floor`: where its rows begin under the line. The bells hang at its right end: what would lie under them counts as out of sight. */
   lay(ctx: CanvasRenderingContext2D, r: StripRoom, y: (v: number) => number, read: ArrayLike<number>, floor = Infinity): Lay {
-    const { days, view, plotW: pw } = r, last = days.n - 1, lane = { top: y(1), foot: y(0) }, size = r.narrow ? SMALL : R, x = (d: number): number => view.xOf(days.from + (d + 0.5) * DAY, pw), spot = (d: number): Spot | null => { const v = read[d]; return v !== undefined && Number.isFinite(v) ? { x: x(d), y: y(v) } : null; }, all: Dot[] = [];
+    const { days, view, plotW: pw } = r, end = pw - this.#held, last = days.n - 1, lane = { top: y(1), foot: y(0) }, size = r.narrow ? SMALL : R, x = (d: number): number => view.xOf(days.from + (d + 0.5) * DAY, pw), spot = (d: number): Spot | null => { const v = read[d]; return v !== undefined && Number.isFinite(v) ? { x: x(d), y: y(v) } : null; }, all: Dot[] = [];
     const put = (m: CycleTime, open: boolean): void => {
       const at = spot(m.was); if (!at) return; const of = { m, y: at.y, v: read[m.was]!, year: yearOf(days.from, m.was) }; all.push({ ...of, x: at.x, again: false, open, sides: m.kind === 'top' ? ['right', 'left', 'over', 'under'] : ['under', 'right', 'left', 'over'] });
       if (m.on > last) all.push({ ...of, x: x(m.on), again: true, open: false, sides: ['left', 'right', 'over', 'under'] });
     };
     for (const m of this.marks) put(m, false); for (const kind of ['top', 'low'] as const) { const m = this.#open(kind); if (m) put(m, true); }
-    ctx.save(); ctx.font = BOLD; const wide = (text: string): number => ctx.measureText(text).width, seen = (d: Spot): boolean => d.x > -size && d.x <= pw - size + 1, now = spot(last), beside = (d: Spot): boolean => now !== null && Math.hypot(d.x - now.x, d.y - now.y) < 2 * size + 3, room = { x: 2, y: lane.top - 9, w: pw - 4, h: lane.foot - lane.top + 16 };
+    ctx.save(); ctx.font = BOLD; const wide = (text: string): number => ctx.measureText(text).width, seen = (d: Spot): boolean => d.x > -size && d.x <= end - size + 1, now = spot(last), beside = (d: Spot): boolean => now !== null && Math.hypot(d.x - now.x, d.y - now.y) < 2 * size + 3, room = { x: 2, y: lane.top - 9, w: end - 4, h: lane.foot - lane.top + 16 };
     // The low so far has a ring of its own once it lies clear of today's reading; its word stands under the two of them.
-    const first = all.find(d => d.open && seen(d)), dots = all.filter(d => seen(d) && !(d.open && beside(d))), rings = [...dots, ...now ? [now] : []].map(d => around(d, size)), next = Math.min(pw, ...this.marks.filter(m => m.on > last).map(m => x(m.on) - WING)), open = first ? this.#openWord(first, now && beside(first) ? now : first, wide, size, pw, floor, next) : null, kinds = ['top', 'low'] as const;
+    const first = all.find(d => d.open && seen(d)), dots = all.filter(d => seen(d) && !(d.open && beside(d))), rings = [...dots, ...now ? [now] : []].map(d => around(d, size)), next = Math.min(end, ...this.marks.filter(m => m.on > last).map(m => x(m.on) - WING)), open = first ? this.#openWord(first, now && beside(first) ? now : first, wide, size, end, floor, next) : null, kinds = ['top', 'low'] as const;
     const bands = kinds.flatMap((kind): Band[] => { const of = this.marks.filter(m => m.kind === kind); if (!of.some(m => m.on > last)) return []; const xs = of.map(m => x(m.on)), x0 = Math.min(...xs) - WING, x1 = Math.max(...xs) + WING; return x0 < pw && x1 > 0 ? [{ kind, x0, x1, from: x(of[0]!.from) }] : []; });
     const tags: Tag[] = []; if (now && now.x >= 0 && now.x <= pw) for (const kind of kinds) {
-      const out = all.filter(d => d.again && d.m.kind === kind && d.x > pw - size); if (!out.length) continue; const on = out.map(d => yearOf(days.from, d.m.on)), text = yearsOf(Math.min(...on), Math.max(...on)), w = wide(text) + 30, ends = [lane.top + 1, lane.foot - 15], at = [...kind === 'top' ? ends : ends.reverse(), (lane.top + lane.foot) / 2 - 7.5].map(y => ({ x: pw - w - 4, y, w, h: 15 }));
+      const out = all.filter(d => d.again && d.m.kind === kind && d.x > end - size); if (!out.length) continue; const on = out.map(d => yearOf(days.from, d.m.on)), text = yearsOf(Math.min(...on), Math.max(...on)), w = wide(text) + 30, ends = [lane.top + 1, lane.foot - 15], at = [...kind === 'top' ? ends : ends.reverse(), (lane.top + lane.foot) / 2 - 7.5].map(y => ({ x: end - w - 4, y, w, h: 15 }));
       tags.push({ ...at.find(b => ![...rings, ...tags].some(q => meet(q, b))) ?? at[0]!, text, dots: out });
     }
     const free = [...now ? [around(now, size)] : [], ...open ? [open] : [], ...tags]; let years = placeYears([...dots.filter(d => !d.open && !d.again), ...dots.filter(d => d.again)], free, wide, room, size); const own: Word[] = [];
     // Where the days to come lie too close for all their years, the band says when they are instead.
     for (const b of bands) {
       const of = dots.filter(d => d.again && d.m.kind === b.kind); if (!of.length || of.every(d => years.some(w => w.of.includes(d)))) continue; const on = of.map(d => yearOf(days.from, d.m.on)), text = yearsOf(Math.min(...on), Math.max(...on)), w = wide(text), ys = of.map(d => d.y), top = b.kind === 'top';
-      const box: Word = { text, x: Math.max(2, Math.min(pw - w - 2, (b.x0 + b.x1 - w) / 2)), y: top ? Math.max(...ys) + size + 3 : Math.min(...ys) - size - 14, w, h: 11 }; years = years.filter(q => !q.of.some(d => of.includes(d))); if (![...rings, ...years, ...tags].some(q => meet(q, box))) own.push(box);
+      const box: Word = { text, x: Math.max(2, Math.min(end - w - 2, (b.x0 + b.x1 - w) / 2)), y: top ? Math.max(...ys) + size + 3 : Math.min(...ys) - size - 14, w, h: 11 }; years = years.filter(q => !q.of.some(d => of.includes(d))); if (![...rings, ...years, ...tags].some(q => meet(q, box))) own.push(box);
     }
     const names = years.flatMap(({ x, y, h, of }) => { let before = ''; return [...new Set(of.map(d => d.year))].sort((a, b) => a - b).map((year): Name => { const at = x + wide(before), w = wide(String(year)); before += `${year} · `; return { x: at, y, w, h, dot: of.find(d => d.year === year)! }; }); });
     ctx.restore(); return { r, lane, size, dots, names, words: [...years, ...own, ...open ? [open] : []], open, bands, tags, spot };
@@ -230,12 +232,12 @@ export class CycleMarks {
    * it is, under the hand, so that one more press lets go; one far to the right makes room.
    */
   show(m: CycleTime): void {
-    const { chart, days } = this.page, { view: v, plotW: w } = chart, x = v.xOf(days.from + (m.on + 0.5) * DAY, w); if (x >= R && x <= w - R) return;
-    const ring = days.from + (m.was + 0.5) * DAY, end = days.from + (m.on + 1) * DAY, at = Math.max(0, Math.min(STAYS, v.xOf(ring, w) / w)), span = Math.max(v.t1 - v.t0, (end - ring) / (1 - (MARKS_END + R) / w - at)); chart.go(ring - at * span, ring + (1 - at) * span);
+    const { chart, days } = this.page, { view: v, plotW: w } = chart, x = v.xOf(days.from + (m.on + 0.5) * DAY, w); if (x >= R && x <= w - this.#held - R) return;
+    const ring = days.from + (m.was + 0.5) * DAY, end = days.from + (m.on + 1) * DAY, at = Math.max(0, Math.min(STAYS, v.xOf(ring, w) / w)), span = Math.max(v.t1 - v.t0, (end - ring) / (1 - (MARKS_END + this.#held + R) / w - at)); chart.go(ring - at * span, ring + (1 - at) * span);
   }
   /** To the days of these, with the time they are counted over. */
   #go(of: readonly CycleTime[]): void {
-    const { chart, days } = this.page, v = chart.view, last = Math.max(...of.map(m => m.on)) + 1, first = Math.min(...of.map(m => m.from)), span = Math.max(v.t1 - v.t0, (last - first) * 1.3 * DAY), end = days.from + last * DAY + span * (MARKS_END + R) / chart.plotW; chart.go(end - span, end);
+    const { chart, days } = this.page, v = chart.view, last = Math.max(...of.map(m => m.on)) + 1, first = Math.min(...of.map(m => m.from)), span = Math.max(v.t1 - v.t0, (last - first) * 1.3 * DAY), end = days.from + last * DAY + span * (MARKS_END + this.#held + R) / chart.plotW; chart.go(end - span, end);
   }
   /** Escape. */
   letGo(): boolean { if (!this.#kept) return false; this.keep(null); return true; }

@@ -7,6 +7,7 @@ import type { Holders } from './data.ts';
 import type { Count, Counted } from './dates.ts';
 import { CATCHES, type Catches } from './magnet.ts';
 import { GAUGE_LOOK, readGaugeLook, type GaugeLook } from './meter.ts';
+import { BELLS_OFF, readBells, type Bells } from './bells.ts';
 
 /**
  * What the Macro view remembers, in a key of its own beside the page's settings: a layout or a backup of the live view never changes it. Read
@@ -138,6 +139,8 @@ export interface MacroSettings {
   tray: boolean;
   /** The chart last chosen here and the coin the live view was on then (`opensOnCoin`); and the last pairs made in the window for them (coin-pick.ts), the newest first. */
   market: { shown: string; live: string }; pairs: string[];
+  /** The bells: where each one rings and since when it is on (bells.ts). */
+  bells: Bells;
 }
 /** So many pairs of one's own have a key in the window. */
 export const MOST_PAIRS = 2;
@@ -147,7 +150,7 @@ export const MACRO_DEFAULTS: Readonly<MacroSettings> = {
   grain: 'auto', scale: 'log', axis: 'price', on: ['sma200w', 'realized', 'together'],
   pins: ['sma200w', 'mayer', 'picycle', 'rsiw', 'realized', 'mvrvz', 'lossshare', 'sth', 'woke', 'lth', 'thermo', 'puell', 'hash', 'power', 'rainbow'],
   by: {}, holders: 'all', tint: 0.75, ladder: true, measure: '', fold: '', turns: true, halvings: true, woke: false, stay: false,
-  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false, starts: 'first' }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true, market: { shown: '', live: '' }, pairs: [],
+  compass: { on: false, line: true, rails: false, stripes: false }, horizon: { on: false }, followed: { months: 12, calm: false, starts: 'first' }, draw: { ...DRAW_DEFAULTS }, catches: { ...CATCHES }, ruler: 'growth', tools: {}, tall: {}, dyed: false, times: true, gauge: { ...GAUGE_LOOK }, tray: true, market: { shown: '', live: '' }, pairs: [], bells: BELLS_OFF,
 };
 
 /** What a first visit on a phone finds otherwise: the heat map's 33 rows would take half of its chart. */
@@ -186,7 +189,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
     compass: { on: flag(q.on, d.compass.on), line: flag(q.line, d.compass.line), rails: flag(q.rails, d.compass.rails), stripes: flag(q.stripes, d.compass.stripes) }, horizon: { on: flag(h.on, d.horizon.on) }, followed: { months: FOLLOWED_MONTHS.find(m => m === f.months) ?? d.followed.months, calm: flag(f.calm, d.followed.calm), starts: oneOf(f.starts, FOLLOWED_STARTS, d.followed.starts) },
     draw: readDrawSettings(s.draw), catches: Object.fromEntries((Object.keys(CATCHES) as (keyof Catches)[]).map(k => [k, flag(c[k], CATCHES[k])])) as unknown as Catches,
     ruler: oneOf(s.ruler, ['growth', 'dollars'] as const, d.ruler), tools, tall, dyed: flag(s.dyed, d.dyed), times: flag(s.times, d.times), gauge: readGaugeLook(s.gauge), tray: flag(s.tray, d.tray),
-    market: { shown: readMacroCoin(m.shown) ?? '', live: typeof m.live === 'string' ? m.live.slice(0, 24) : '' }, pairs: Array.isArray(s.pairs) ? [...new Set((s.pairs as unknown[]).flatMap(p => { const c = readMacroCoin(p); return c && partsOf(c)[1] ? [c] : []; }))].slice(0, MOST_PAIRS) : [],
+    market: { shown: readMacroCoin(m.shown) ?? '', live: typeof m.live === 'string' ? m.live.slice(0, 24) : '' }, pairs: Array.isArray(s.pairs) ? [...new Set((s.pairs as unknown[]).flatMap(p => { const c = readMacroCoin(p); return c && partsOf(c)[1] ? [c] : []; }))].slice(0, MOST_PAIRS) : [], bells: readBells(s.bells),
   };
 }
 
@@ -204,8 +207,17 @@ export class MacroStore {
     this.state = this.#own = readMacroSettings(saved ?? (small ? ON_A_PHONE : null));
   }
   subscribe(f: (s: MacroSettings, changed: ReadonlySet<keyof MacroSettings>) => void): () => void { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
+  /**
+   * The bells are one set for every tab of this browser, where all else in here is the look of one: a bell turned on in another tab is on in this one too, and a
+   * tab still open from before does not put its old ones back with the next thing that is set in it. Settings kept by a page that knew no bells say nothing of them.
+   */
+  reread(): void {
+    let kept: unknown; try { kept = (JSON.parse(this.#storage?.getItem(MACRO_KEY) ?? 'null') as { bells?: unknown } | null)?.bells; } catch { return; }
+    if (!kept) return; const bells = readBells(kept); if (JSON.stringify(bells) !== JSON.stringify(readBells(this.#own.bells))) { this.#own = { ...this.#own, bells }; this.#tell({ ...this.#own, ...this.#lent }, ['bells']); }
+  }
   /** What the person sets is theirs: it is kept, and stays when a loan ends. */
   set(patch: Partial<MacroSettings>): void {
+    if (!patch.bells) this.reread();
     // Lines drawn for the tour are not taken over with the one that was pressed, and those of one's own that it hid are not lost.
     const lines = this.#lent.on, own = this.#own.on, { on } = patch, mine = on && lines ? { ...patch, on: [...own.filter(id => on.includes(id) || !lines.includes(id)), ...on.filter(id => !own.includes(id) && !lines.includes(id))] } : patch;
     this.#own = { ...this.#own, ...mine }; for (const k of Object.keys(patch) as (keyof MacroSettings)[]) if (k in this.#lent) { const { [k]: _, ...rest } = this.#lent; this.#lent = rest; }

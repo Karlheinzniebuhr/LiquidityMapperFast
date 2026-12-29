@@ -814,6 +814,22 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
+    id: 'macro-bells', title: 'Bells', book: 'macro',
+    blocks: [
+      { t: 'p', text: 'A **bell** tells you when a day ends past a line you set in *All signals*. Before you turn it on, the chart shows every day it would have rung so far. There are two, one for a high reading and one for a low, and they are for Bitcoin.' },
+      { t: 'list', items: [
+        '**Drag a bell** at the right end of *All signals*, or its line. The days it would have rung are marked on the price chart at once, each with a thread up from the strip. Press the bell to turn it on or off. With the keyboard, [[↑]] and [[↓]] move the line, and [[←]] and [[→]] go through its days.',
+        '**Press a marked day** to see what followed the earlier ones. Press it again to let go.',
+        '**A hollow bell** on the chart is a day it would have rung. **A full one** is a day it rang while it was on.',
+        '**The list** opens from the bell in the strip\'s corner, and on a phone under **⋯** too. It shows how often each bell would have rung so far, the last time, and when it can ring again. **Test** lets you hear it.',
+        '**It rings once**, for a day that ended past its line after at least 30 days in a row on the other side. A reading that wavers around the line does not make it ring again and again. Days end at midnight UTC, and the bells check them within half an hour.',
+        '**To hear it, keep the page open**, in either view. What rang while the page was closed is shown on your next visit, each day in order. Nothing is sent to your phone.',
+        '**They are saved** with your settings and travel with **My data**.',
+      ] },
+      { t: 'note', kind: 'warn', text: 'There have been only four or five great highs so far, and as many lows, and whoever sets a line today knows them all. That is why the list gives no success rate. A bell tells you what has happened, never what the price will do next.' },
+    ],
+  },
+  {
     id: 'macro-tools', title: 'The drawing toolbox', book: 'macro',
     blocks: [
       { t: 'p', text: '**Draw** ([[D]]) opens the tools down the left side, grouped by kind: lines, channels, pitchforks, Fibonacci, Gann, waves, patterns, cycles, forecasts, measures, volume, shapes and notes. Pointing at a tool previews it on the chart before you pick it, and the first button searches for one by any name it goes by. A tool that marks highs and lows can also be **placed for you** on those in view.' },

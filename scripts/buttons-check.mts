@@ -77,6 +77,7 @@ const VISITS: readonly Visit[] = [
   { name: 'Macro', places: [{ name: 'the chart', ...macro, press: `${ALL}:not(.mc-rail *)` }] },
   { name: 'the tools of Macro', places: [
     { name: 'the chart', ...macro, press: '.mc-rail button' },
+    { name: 'the list of the bells', go: `check.press('.mc-belling')`, wait: 900 },
     { name: 'the Compass and the Horizon', go: `views.page.compass.set({ on: true }); views.page.horizon.show()`, wait: 1200 },
     { name: 'the tour', go: `void views.page.tour.take()`, wait: 2400 },
     { name: 'the course', go: `void views.page.course.take()`, wait: 2400 },
