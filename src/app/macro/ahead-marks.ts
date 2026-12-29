@@ -26,5 +26,4 @@ export function passesOf(days: readonly number[], part: (day: number) => number)
 /** What a mark says. */
 export const passSays = (q: Pass): InfoLine[] => [
   { label: q.name, text: q.read, bold: true, ink: q.ink }, { text: t('From here: {what}', { what: q.what }) }, { text: q.when, color: 'muted' },
-  { text: t('The marks across the path show where the reading would enter a different range.'), color: 'muted', wrap: true, rule: true },
 ];

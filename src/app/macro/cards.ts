@@ -33,7 +33,7 @@ export class Cards {
     else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
     lines.push({ label: t('Published'), text: published(i), wrap: true });
     if (r && r.since > 0 && day < r.since) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
-    lines.push({ text: t('Press to draw it. Right-click to open its past and record.'), color: 'muted', rule: true, wrap: true });
+    lines.push({ text: this.page.settings.state.on.includes(id) ? t('Press to hide it. Right-click to open its past and record.') : t('Press to draw it. Right-click to open its past and record.'), color: 'muted', rule: true, wrap: true });
     (this.#hover ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
   /** What the faint mark on its gauge says, and what it means that it is lit. */

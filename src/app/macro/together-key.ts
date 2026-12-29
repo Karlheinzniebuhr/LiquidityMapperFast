@@ -68,6 +68,6 @@ export class AllKey {
       if (was) lines.push({ label: earlierName(back), text: hundred(was.read) }); const { state, end } = shownOf({ place: now.place, early: now.early, ready: true });
       if (state === 'known' && end) lines.push({ text: end === 'high' ? t('Lit: it is in its highest 5 % so far.') : t('Lit: it is in its lowest 5 % so far.'), wrap: true }); if (now.early) lines.push({ text: t('Dashed: on this day its rule did not exist yet, so nothing lights up.'), color: 'muted', wrap: true });
     } else lines.push({ text: t('Loading its past…'), color: 'muted', rule: true });
-    lines.push({ text: t('Press to draw it. Right-click to see how it is made.'), color: 'muted', rule: true, wrap: true }); (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
+    lines.push({ text: host.drawn() ? t('Press to hide it. Right-click to see how it is made.') : t('Press to draw it. Right-click to see how it is made.'), color: 'muted', rule: true, wrap: true }); (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 }

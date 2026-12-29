@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-pop-ups-prices",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "Macro: the pop-ups now show prices, not just percentages. Beside a line of What followed you see its prices on the chart, the real prices back then, and the rest of its move counted from today's price. The labels on great highs, great lows and halvings now have pop-ups too.",
+  "de": "Macro: Die Infofelder zeigen jetzt Preise, nicht nur Prozente. Neben einer Linie bei „Was folgte“ siehst du ihre Preise auf dem Chart, die echten Preise von damals und den Rest ihrer Bewegung, gerechnet ab dem heutigen Preis. Die Etiketten an großen Hochs, großen Tiefs und Halvings haben jetzt auch Infofelder.",
+  "es": "Macro: los recuadros ya muestran precios, no solo porcentajes. Junto a una línea de «Lo que vino después» ves sus precios en el gráfico, los reales de entonces y el resto de su movimiento calculado desde el precio de hoy. Las etiquetas de grandes máximos, grandes mínimos y halvings ahora también tienen recuadro.",
+  "fr": "Macro : les encadrés affichent désormais des prix, plus seulement des pourcentages. Près d’un tracé de Ce qui a suivi, vous voyez ses prix sur le graphique, les vrais d’alors et le reste du mouvement calculé depuis le prix du jour. Les étiquettes des grands sommets, grands creux et halvings ont aussi un encadré.",
+  "it": "Macro: i riquadri a comparsa ora mostrano i prezzi, non solo le percentuali. Vicino a una linea di Cosa è seguito vedi i prezzi sul grafico, quelli reali di allora e il resto del movimento calcolato dal prezzo di oggi. Ora ne hanno uno anche le etichette di grandi massimi, grandi minimi e halving.",
+  "pt": "Macro: os pop-ups agora mostram preços, não só porcentagens. Ao lado de uma linha de O que veio depois, você vê os preços no gráfico, os preços reais da época e o resto do movimento calculado a partir do preço de hoje. Os rótulos de grandes topos, grandes fundos e halvings agora também têm pop-ups.",
+  "ru": "Макро: всплывающие карточки теперь показывают цены, а не только проценты. Рядом с линией «Что было потом» видны её цены на графике, реальные цены того времени и остаток движения, отсчитанный от сегодняшней цены. У подписей на крупных максимумах, минимумах и халвингах теперь тоже есть карточки.",
+  "tr": "Macro: açılan kutular artık sadece yüzdeleri değil, fiyatları da gösteriyor. Bir Ardından olan çizgisinin yanında grafikteki fiyatları, o zamanki gerçek fiyatları ve bugünkü fiyattan hesaplanan kalan hareketi görürsünüz. Büyük zirve, büyük dip ve halving etiketlerinde de artık açılan kutu var.",
+  "uk": "Макро: спливні картки тепер показують ціни, а не лише відсотки. Поруч із лінією «Що було далі» видно її ціни на графіку, реальні ціни того часу й решту руху, пораховану від сьогоднішньої ціни. Підписи на великих максимумах, мінімумах і халвінгах тепер теж мають картки.",
+  "ja": "マクロ：ポップアップに変化率だけでなく価格も表示されるようになりました。その後の値動きの線の横では、チャート上の価格、当時の実際の価格、今日の価格から計算した残りの値動きを確認できます。大天井、大底、半減期のラベルにもポップアップが付きました。",
+  "ko": "매크로: 이제 팝업에 변동률뿐 아니라 가격도 표시됩니다. 이후의 흐름 선 옆에서 차트에서의 가격, 당시의 실제 가격, 그리고 남은 움직임을 오늘 가격에서부터 계산한 값을 볼 수 있습니다. 대고점, 대저점, 반감기 이름표에도 팝업이 생겼습니다.",
+  "zh": "宏观：提示框现在不只显示涨跌幅，还会显示价格。在“之后的走势”曲线旁，可以看到它在图上的价格、当时的真实价格，以及从今日价格算起的剩余走势。大顶、大底和减半的标签现在也有提示框了。"
+ }
+}

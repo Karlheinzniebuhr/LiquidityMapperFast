@@ -65,6 +65,7 @@ export class HoverCard {
       }));
     }
     if (!this.#on) { this.#on = true; measure = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
+    if (measure) { const names = [...this.root.querySelectorAll<HTMLElement>('.hc-bar .hc-label')], wide = Math.max(0, ...names.map(q => q.offsetWidth)); for (const q of names) q.style.minWidth = `${wide}px`; }
     if (measure || !this.#size) this.#size = { w: this.root.offsetWidth, h: this.root.offsetHeight };
     const at = placeCard(x, y, this.#size, { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight }, under);
     this.root.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;

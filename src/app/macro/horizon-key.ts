@@ -51,7 +51,7 @@ export class HorizonKey {
     if (file) lines.push({ label: t('From the close of'), text: dayWords(madeOn(file)), rule: true }, ...[view.late ? t('No newer one has arrived yet: this is the latest available.') : '', trust].filter(Boolean).map((text): InfoLine => ({ text, wrap: true })));
     else if (state === 'locked') lines.push({ text: t('To the right of today on the chart, updated after every daily close, showing how often such ranges held.'), wrap: true, rule: true }, { text: t('Part of Plus. Press to see what Plus adds.'), color: 'muted', wrap: true });
     else lines.push({ text: stateWords(state), color: 'muted', rule: true, wrap: true });
-    if (state !== 'locked') lines.push({ text: t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
+    if (state !== 'locked') lines.push({ text: view.on ? t('Press to hide it. Right-click to open its card.') : t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
     (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 

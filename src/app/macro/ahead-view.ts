@@ -8,7 +8,7 @@ import { DAY } from './candles.ts';
 import { indicator } from './catalog.ts';
 import type { ChartGuest, GuestRoom, Pointer } from './chart.ts';
 import { COMPASS, type CompassView } from './compass-view.ts';
-import { dayWords, macroPrice } from './dates.ts';
+import { changeText, dayWords, macroPrice } from './dates.ts';
 import { daysWords, markOf, type Dot } from './cycle-marks.ts';
 import type { CycleTime } from './cycle-times.ts';
 import type { FollowedView } from './followed-view.ts';
@@ -194,7 +194,7 @@ export class AheadView implements ChartGuest {
   #paintTo(ctx: CanvasRenderingContext2D, r: GuestRoom): Ring | null {
     const to = this.compass.rowed ? null : this.to, most = this.#reaches; if (!to || most === null) return null; const compass = this.even(to) === to ? this.compass.ahead(to.at, to.price) : null, rows = this.rows; if (!compass && !rows) return null;
     // The colours are those of what was pointed at, where it is still drawn.
-    const by = (to.by === COMPASS ? compass : rows) ? to.by : compass ? COMPASS : TOGETHER, day = dayWords(to.at), price = macroPrice(to.price), all = rows ? `${t('All signals')} ${hundred(rows.way.read(rows.way.days))}` : '', touch = !!this.page.chart.pointer?.touch || r.narrow, over = rows?.way.hold ? to.over! : 0; let under = false;
+    const by = (to.by === COMPASS ? compass : rows) ? to.by : compass ? COMPASS : TOGETHER, day = dayWords(to.at), price = `${macroPrice(to.price)} (${changeText(to.price / this.page.days.c[this.page.days.n - 1]! - 1)})`, all = rows ? `${t('All signals')} ${hundred(rows.way.read(rows.way.days))}` : '', touch = !!this.page.chart.pointer?.touch || r.narrow, over = rows?.way.hold ? to.over! : 0; let under = false;
     let said: readonly [string, string] = [by === COMPASS ? [`${compass!.read} · ${compass!.zone}`, all].filter(Boolean).join(' · ') : [all, ...(compass ? [`${t('Compass')} ${compass.read}`] : [])].join(' · '), over ? t('{price} on {day}, moving only in the last {n} days', { price, day, n: over }) : to.at >= most ? rows ? t('{price} on {day} (up to four years ahead)', { price, day }) : t('{price} on {day} (up to two years ahead)', { price, day }) : t('{price} on {day}, at a steady pace', { price, day })];
     if (by !== COMPASS && by !== TOGETHER) {
       const at = this.#doorsOn(by, this.#daysTo(to.at)), led = at.low !== null && round(at.low) === to.price ? 'low' : at.high !== null && round(at.high) === to.price ? 'high' : null, inks = heatInks(r.p), words = { low: at.low === null ? '' : t('in its lowest 5 % below {price}', { price: macroPrice(round(at.low)) }), high: at.high === null ? '' : t('in its highest 5 % above {price}', { price: macroPrice(round(at.high)) }) };

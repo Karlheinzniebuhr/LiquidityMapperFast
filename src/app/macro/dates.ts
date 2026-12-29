@@ -125,6 +125,8 @@ export function axisPrice(price: number, slim = false): string {
 }
 /** A multiple: ×0.82, ×4, ×23.4, ×180. */
 export const multipleText = (k: number): string => !Number.isFinite(k) ? '–' : `×${k >= 100 ? numbers(0).format(k) : String(Number(k.toPrecision(3)))}`;
+/** Where a price came to, and how far that is from the one it is counted from. */
+export const movedTo = (from: number, to: number): string => `${macroPrice(to)} · ${changeText(to / from - 1)}`;
 /** A share as a signed percentage without needless digits: +1,240 %, −77 %, +3.4 %. */
 export function changeText(share: number): string {
   if (!Number.isFinite(share)) return '–';

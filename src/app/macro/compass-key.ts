@@ -51,7 +51,7 @@ export class CompassKey {
   #say(): void {
     const { view } = this, s = view.shown(), box = this.button.getBoundingClientRect(), lines: InfoLine[] = [{ text: t('Compass'), bold: true }, { text: t('How far the price is from its balance: at ×1 it equals the balance, and at ×0.5 it is half.'), color: 'muted', wrap: true }];
     if (s) lines.push(...keyLines(s, this.look().back)); else lines.push({ text: stateWords(view), color: 'muted', rule: true, wrap: true });
-    lines.push({ text: t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
+    lines.push({ text: view.on ? t('Press to hide it. Right-click to open its card.') : t('Press to draw it. Right-click to open its card.'), color: 'muted', rule: true, wrap: true });
     (this.#card ??= new HoverCard()).show(lines, box.left - 6, box.bottom - 8);
   }
 }

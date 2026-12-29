@@ -47,9 +47,12 @@ export interface ChartLine {
   /** A line of one of the person's scripts: drawn with that script's other plots (`ChartScripts`), and it stays where the script has it. */
   readonly own?: true;
 }
-/** A mark of the chart's own that the pointer is on: the ring where a line's rule was published (`born`), or a stretch along a strip's top or foot, of days its reading was among the highest or the lowest twentieth until then. */
+/**
+ * A mark of the chart's own that the pointer is on: the ring where a line's rule was published (`born`), a stretch along a strip's top or foot, of days its reading was among
+ * the highest or the lowest twentieth until then, a great turn named in the price (`turn`), or a halving's word (`halving`, at `t`).
+ */
 export interface ChartMark {
-  readonly kind: 'born' | 'high' | 'low'; readonly id: string; readonly name: string; readonly color: string; readonly day: number; readonly x: number; readonly y: number;
+  readonly kind: 'born' | 'high' | 'low' | 'turn' | 'halving'; readonly turn?: Turn; readonly t?: number; readonly id: string; readonly name: string; readonly color: string; readonly day: number; readonly x: number; readonly y: number;
   /** What it read on that day, in words; the share of the days before it was higher than; and whether its rule was not published yet. */
   readonly said: string; readonly place: number; readonly early: boolean;
 }
@@ -580,7 +583,7 @@ export class MacroChart {
     ctx.globalAlpha = 0.6; for (const q of prices) { const y = Math.round(v.yOf(q, ph)) + 0.5; line(ctx, 0, y, pw, y); }
     ctx.globalAlpha = 1;
     paintWatermark(ctx, p, pw, ph, this.host.title());
-    if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
+    this.#halved = []; if (this.halvings) this.#paintHalvings(ctx, p, pw, ph);
     for (const l of this.lines) if (l.bands) this.#paintBands(ctx, l, l.bands, p, pw, ph);
     this.#guest?.behind(ctx, this.#guestRoom(p));
     if (!this.led) this.#paintArcs(ctx, p, pw, ph); if (this.stay.length) { const last = this.days.c[this.days.n - 1]!; for (const loss of [true, false]) this.#paintDiscs(ctx, this.stay.filter(q => this.days.c[q.day]! > last === loss), loss, p, pw, ph, 1); }
@@ -732,7 +735,7 @@ export class MacroChart {
     if (q.region === 'plot') {
       const l = this.lineAt(q); if (!l || l.own) return null; const day = knownDay(l.data, this.day), at = l.data[day]!; if (!(at > 0) || !(c[day]! > 0)) return null;
       const read = (i: number): number => c[i]!, line = (i: number): number => l.data[i]!, side = rareSide(countsOf(read, line, n)) ?? (c[day]! < at ? 'below' : 'above'), streak = streakOn(read, line, side, day, n);
-      return { line: l, asked: { id: l.id, at: null, day, name: this.nameOf(l), color: l.color, said: macroPrice(at), level: null, streak, days, touch: q.touch, x: q.x, y: this.view.yOf(at, this.plotH), under: !q.touch && c[day]! >= at } };
+      return { line: l, asked: { id: l.id, at: null, day, name: this.nameOf(l), color: l.color, said: macroPrice(at), level: null, off: c[day]! / at - 1, streak, days, touch: q.touch, x: q.x, y: this.view.yOf(at, this.plotH), under: !q.touch && c[day]! >= at } };
     }
     const at = q.region === 'strip' ? this.#levelAt(q, p) : null; if (!at || at.s.plots || at.l.carded || at.l.ring !== undefined) return null;
     // On the day's own reading there is no card: the line lies there to be held against other days, and those stay free. A press asks of a level just beyond it.
@@ -742,14 +745,18 @@ export class MacroChart {
   #markOf(q: Pointer | null): ChartMark | null {
     if (!q || this.#guest?.owns?.() || this.#dragging || this.led || this.flat !== 0 || this.tools?.cursor() || q.x >= this.plotW) return null; const { from, n } = this.days, v = this.view, w = this.plotW, near = q.touch ? 12 : 7, at = { x: q.x, y: q.y };
     const born = (l: { readonly since: number; readonly data: Float64Array }, y: (v: number) => number): boolean => l.since > 0 && l.since < n && Math.hypot(v.xOf(from + (l.since + 0.5) * DAY, w) - q.x, y(l.data[l.since]!) - q.y) < near;
-    if (q.region === 'plot') { const l = this.lines.find(o => !o.ghost && born(o, y => v.yOf(y, this.plotH))); return l ? { kind: 'born', id: l.id, name: this.nameOf(l), color: l.color, day: l.since, said: '', place: NaN, early: false, ...at } : null; }
+    if (q.region === 'plot') {
+      const more = q.touch ? 6 : 0, on = (o: { x0: number; x1: number; y0: number; y1: number }): boolean => q.x >= o.x0 - more && q.x <= o.x1 + more && q.y >= o.y0 - more && q.y <= o.y1 + more, bare = { id: '', name: '', color: '', said: '', place: NaN, early: false, ...at }, turn = this.#named.find(on)?.of, half = turn ? undefined : this.#halved.find(on);
+      if (turn) return { kind: 'turn', turn, day: turn.day, ...bare }; if (half) return { kind: 'halving', t: half.at, day: -1, ...bare };
+      const l = this.lines.find(o => !o.ghost && born(o, y => v.yOf(y, this.plotH))); return l ? { kind: 'born', id: l.id, name: this.nameOf(l), color: l.color, day: l.since, said: '', place: NaN, early: false, ...at } : null;
+    }
     const s = q.region === 'strip' ? this.stripAt(q.y) : null; if (!s || s.art) return null; const i = this.strips.indexOf(s), top = this.stripTop(i), h = this.stripTall(i), y = this.#stripScale(s, top, h), mine = { id: s.id, name: s.name, color: s.color, ...at }; if (y && born(s, y)) return { kind: 'born', day: s.since, said: '', place: NaN, early: false, ...mine };
     // They are a few pixels at the very edge, off what lies beside them: a press on the lowest reading in view is meant for that, and a finger hits no such thing.
     const kind = q.touch ? null : q.y < top + 6 ? 'high' : q.y > top + h - 6 ? 'low' : null; if (!kind) return null; const hot = (d: number): boolean => kind === 'high' ? s.place[d]! >= 0.95 : s.place[d]! <= 0.05, mid = Math.floor((v.tOf(q.x, w) - from) / DAY), reach = Math.ceil(2.5 * (v.t1 - v.t0) / DAY / w) + 1;
     for (let k = 0; k <= reach; k++) for (const day of [mid - k, mid + k]) if (day >= 0 && day < n && hot(day)) return { kind, day, said: s.say(s.data[day]!), place: s.place[day]!, early: day < s.since, ...mine }; return null;
   }
-  /** What a pointer at a place asks about, as its card would say it. */
-  asks(x: number, y: number, touch: boolean): Asked | null { const q = this.pointer; this.pointer = { x, y, region: this.regionAt(x, y, touch), touch, alt: false }; const at = this.#markOf(this.pointer)?.kind === 'born' ? null : this.#askOf(this.pointer, this.host.palette(), true); this.pointer = q; return at?.asked ?? null; }
+  /** What a pointer at a place asks about, as its card would say it: nothing where the card tells of a mark on the price instead. */
+  asks(x: number, y: number, touch: boolean): Asked | null { const q = this.pointer; this.pointer = { x, y, region: this.regionAt(x, y, touch), touch, alt: false }; const mark = this.#markOf(this.pointer)?.kind, at = mark === 'born' || mark === 'turn' || mark === 'halving' ? null : this.#askOf(this.pointer, this.host.palette(), true); this.pointer = q; return at?.asked ?? null; }
   #unask(): void { const { wait, told } = this.#rest; window.clearTimeout(wait); this.#rest = { since: 0, wait: 0, told: false }; this.#askedLine = null; if (told) this.onAsk(null); }
   /** It is told once the pointer has rested on something a moment, and from then on at once for whatever it comes to, until there is nothing under it. */
   #ask(q: Pointer | null, p: Palette): void {
@@ -808,25 +815,27 @@ export class MacroChart {
     for (const at of HALVINGS) {
       const x = Math.round(v.xOf(at, pw)) + 0.5; if (x < -2 || x > pw + 2) continue;
       ctx.strokeStyle = p.muted; ctx.globalAlpha = 0.75; ctx.setLineDash([2, 4]); line(ctx, x, 0, x, ph); ctx.setLineDash([]);
-      ctx.fillStyle = p.muted; ctx.globalAlpha = 1; ctx.fillText(close ? '½' : t('Halving {year}', { year: String(new Date(at).getUTCFullYear()) }), x + 4, ph - 5);
+      const said = close ? '½' : t('Halving {year}', { year: String(new Date(at).getUTCFullYear()) }); ctx.fillStyle = p.muted; ctx.globalAlpha = 1; ctx.fillText(said, x + 4, ph - 5); this.#halved.push({ x0: x - 2, x1: x + 8 + ctx.measureText(said).width, y0: ph - 20, y1: ph, at });
     }
     ctx.restore();
   }
 
   /** The great turns by name: the price, and under a low how far it had fallen from the high before it. The largest in view, none over another. */
   /** Where the great turns are named, for the drawings' own words to keep clear of. */
-  #named: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  #named: { x0: number; x1: number; y0: number; y1: number; of: Turn }[] = [];
+  /** Where the halvings' words stand. */
+  #halved: { x0: number; x1: number; y0: number; y1: number; at: number }[] = [];
   #paintTurns(ctx: CanvasRenderingContext2D, p: Palette, pw: number, ph: number): void {
     this.#named = []; if (!this.turns.length || this.flat !== 0 || this.earlier !== 'off') return;
     const v = this.view, { from, h } = this.days, inView = this.turns.filter(q => { const x = v.xOf(from + (q.day + 0.5) * DAY, pw); return x > 8 && x < pw - 8; });
-    const most = Math.max(4, Math.round(pw / 130)), taken: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const most = Math.max(4, Math.round(pw / 130)), taken: { x0: number; x1: number; y0: number; y1: number; of: Turn }[] = [];
     ctx.save(); ctx.font = BOLD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const q of [...inView].sort((a, b) => b.size - a.size).slice(0, most * 2)) {
       if (taken.length >= most) break;
       const x = v.xOf(from + (q.day + 0.5) * DAY, pw), y = v.yOf(q.p, ph), up = q.side === 'high';
       let text = macroPrice(q.p);
       if (!up) { let top = 0; for (let i = 0; i < q.day; i++) if (h[i]! > top) top = h[i]!; if (top > q.p) text += ` ${changeText(q.p / top - 1)}`; }
-      const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - (this.striped ? STRIPE_WORDS : 2)), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9 };
+      const w = ctx.measureText(text).width + 8, cx = clamp(x, w / 2 + 2, pw - w / 2 - (this.striped ? STRIPE_WORDS : 2)), cy = y + (up ? -13 : 13), box = { x0: cx - w / 2 - 3, x1: cx + w / 2 + 3, y0: cy - 9, y1: cy + 9, of: q };
       if (cy < 9 || (cy < this.legendBottom && box.x0 < this.legendRight) || cy > ph - 16 || taken.some(o => o.x0 < box.x1 && o.x1 > box.x0 && o.y0 < box.y1 && o.y1 > box.y0)) continue;
       taken.push(box);
       ctx.globalAlpha = 0.78; ctx.fillStyle = p.bg; ctx.fillRect(cx - w / 2, cy - 7.5, w, 15); ctx.globalAlpha = 1; ctx.fillStyle = p.text; ctx.fillText(text, cx, cy + 0.5);

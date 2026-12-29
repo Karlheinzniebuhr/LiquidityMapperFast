@@ -10,7 +10,7 @@ import { ENTERS, SIGNALS, closeDoes, compassOn, crestsOf, dayOnWay, directionOn,
 import { DOOR, RULER_ROOM, bayOf, paintDoor, paintRails, paintRows, paintRuler, paintStrip, paintStripOver, paintStripes, pegY, readingText, rowsY, stripM, stripRuler, stripY, zoneInks, rulerEnds, type DoorRow, type StripNow, type StripWords } from './compass-paint.ts';
 import { CompassSource, type CompassState, type DailyFiles } from './compass-source.ts';
 import { directionName, earlierStays, zoneName } from './compass-words.ts';
-import { axisPrice, changeText, dayWords, macroPrice, nearDay } from './dates.ts';
+import { axisPrice, changeText, dayWords, macroPrice, movedTo, nearDay } from './dates.ts';
 import { HALVINGS } from './fold.ts';
 import type { Moment } from './followed.ts';
 import type { Key } from './followed-view.ts';
@@ -189,10 +189,10 @@ export class CompassView implements StripArt {
   }
   /** A signal as the case it is: what could be known on its day, with how long the reading had stayed past its level the times before, and, set apart, what followed. */
   #markSays(c: Compass, m: Compass['marks'][number], touch: boolean): InfoLine[] {
-    const { days } = c, s = m.kind as Signal, low = isLow(s), f = followedBy(days, m.day, low), stays = staysOf(c, s), k = stays.findIndex(q => q.day === m.day), own = stays[k]!;
+    const { days } = c, s = m.kind as Signal, low = isLow(s), f = followedBy(days, m.day, low), stays = staysOf(c, s), k = stays.findIndex(q => q.day === m.day), own = stays[k]!, moved = (by: number): string => movedTo(f.price, f.price * (1 + by));
     return [{ text: `${signalName(s)} · ${dayWords(days.from + m.day * DAY)}`, bold: true }, { label: t('Close that day'), text: macroPrice(f.price) }, earlierStays(stays.slice(0, k).map(q => q.days), low),
-      { label: t('This time'), text: own.over ? tn(own.days, '{n} day', '{n} days') : tn(own.days, '{n} day so far', '{n} days so far'), rule: true }, { label: f.over ? t('A year later') : t('Now'), text: changeText(f.change) },
-      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close in between') : t('Highest close in between'), text: `${changeText(f.far)}, ${tn(f.farDays, '{n} day later', '{n} days later')}` }] : []), ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }]), ...pressSays(this.page.followed?.does(this.#keyOf(c, m)) ?? null, touch)];
+      { label: t('This time'), text: own.over ? tn(own.days, '{n} day', '{n} days') : tn(own.days, '{n} day so far', '{n} days so far'), rule: true },
+      ...(f.farDays > 0 ? [{ label: low ? t('Lowest close, day {n}', { n: f.farDays }) : t('Highest close, day {n}', { n: f.farDays }), text: moved(f.far) }] : []), { label: f.over ? t('A year later') : t('Now'), text: moved(f.change) }, ...(m.known ? [] : [{ text: t('Calculated later: its rules were written on {day}.', { day: dayWords(c.file.rulesSince) }), color: 'muted' as const, wrap: true }]), ...pressSays(this.page.followed?.does(this.#keyOf(c, m)) ?? null, touch)];
   }
   /** The days a signal appeared, and one of them, as what a press asks about (followed-view.ts). */
   signs(s: Signal): Moment[] { return (this.drawn?.marks ?? []).filter(m => m.kind === s).map(m => ({ day: m.day, to: isLow(s) ? 'below' : 'above' })); }

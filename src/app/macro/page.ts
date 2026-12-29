@@ -20,9 +20,10 @@ import { INDICATORS, WOKE_SERIES, hasFor, indicator, inksOf, leansOf, sinceDay, 
 import { onDays, type ChainSeries, type CostMap, type Part, type PriceFile } from './data.ts';
 import { costOf, loadChain, loadCost, loadMarket, loadPrices, loadSupply, newerChain, newerDays, originsOf } from './load.ts';
 import { knownDay, lastOf, standing, times } from './math.ts';
+import { halvingSays, turnSays } from './turn-card.ts';
 import { turnSizes, turnsOf, type Turn } from './turns.ts';
 import { daysAbove, restOf } from './record.ts';
-import { coinsText, countIn, dayWords, isoDay, multipleText, writtenIn } from './dates.ts';
+import { coinsText, countIn, dayWords, isoDay, macroPrice, multipleText, writtenIn } from './dates.ts';
 import { address } from './address.ts';
 import { openCoins } from './coin-pick.ts';
 import { MOST_ON, MOST_PINS, MacroStore, countedIn, dividedBy, isCoin, measureOf, nameOf, opensOnCoin, pairName, partsOf, type MacroCoin, type MacroSettings } from './state.ts';
@@ -152,7 +153,7 @@ export class MacroPage {
     chart.onBand = (lo, hi, done) => this.#survived.band(lo, hi, done);
     chart.onPrice = (p, y) => { this.#here.point(p, y); compass.suppose(p); };
     const streaks = new StreakCard(chart.over, q => this.followed.does(this.followed.aim(q))); chart.onAsk = q => { streaks.show(q); this.followed.hint(q ? this.followed.aim(q) : null); };
-    chart.onMark = q => { const i = q.kind === 'born' ? indicator(this.#lineOwner.get(q.id) ?? q.id) : null; streaks.tell(markSays(q, dayWords(this.days.from + q.day * DAY), i ? published(i, true) : ''), q); };
+    chart.onMark = q => { const { days } = this; if (q.turn || q.t !== undefined) { streaks.tell(q.turn ? turnSays(days, q.turn, chart.turns) : halvingSays(days, q.t!), q); return; } const i = q.kind === 'born' ? indicator(this.#lineOwner.get(q.id) ?? q.id) : null; streaks.tell(markSays(q, dayWords(days.from + q.day * DAY), i ? published(i, true) : '', macroPrice(days.c[q.day]!)), q); };
     chart.onClick = (x, y, region, again) => { void this.#click(x, y, region, again); };
     window.addEventListener('keydown', e => { if (this.#shown && pressed(this, e)) e.preventDefault(); });
     this.settings.subscribe((_, changed) => this.#changed(changed));
