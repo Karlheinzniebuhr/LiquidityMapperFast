@@ -456,7 +456,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       grid.append(b); cells.push({ b, surface, group });
     }
   }
-  // A phone's map: a box for every kind of level of every group, each a lane of its own; the way back to what the Liq tab shows under it.
+  // A phone's map: a box for every kind of level of every group, each a lane of its own but the take profits, a line over their group's; the way back to what the Liq tab shows under it.
   const lanesId = `${id}l`, laneGrid = el('div', { class: 'lv-grid lv-lanes', role: 'group' }, el('span'), ...groups.map(group => el('span', { class: 'lv-grid-head', ariaHidden: 'true', textContent: groupName(group) })));
   const boxes3: { b: HTMLButtonElement; part: LiqPart; group: LiqGroup }[] = [];
   for (const part of LIQ_PARTS) {

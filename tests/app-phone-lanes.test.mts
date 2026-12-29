@@ -1,13 +1,14 @@
-// The lanes of a phone's map: chosen on their own, a box for every kind of level of every group (its Levels sheet), each group's take profits a lane
-// of their own beside that group's levels; and the same rule on a wide map that shows a lane of take profits under a split of traders.
+// The lanes of a phone's map: chosen on their own, a box for every kind of level of every group (its Levels sheet), each group's take profits a
+// running total over that group's levels (lane-curves.ts); and on a wide map, which shows them in lanes, each group's beside its levels.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, readLiqLevels, traderSplit, type LiqLevelSettings, type PhoneLanes } from '../src/app/liq-url.ts';
+import { LIQ_GROUPS, LIQ_PARTS, LIQ_SPLITS, readLiqLevels, traderSplit, type LiqGroup, type LiqLevelSettings, type PhoneLanes } from '../src/app/liq-url.ts';
 import { curveOf, liveAsk, livePhoneLanes, liveView, phoneLaneViews, phoneLanesOf, splitPair, viewKey, type LiqView } from '../src/app/liq-view.ts';
 import { LANE_MIN_W, type LiqLevelsSource, type LiqSet } from '../src/app/liq-levels.ts';
-import { blockLanes, fitLanes, groupedPlan, lanesWeight, liveShare, planBlocks, stripePlan } from '../src/app/liq-split.ts';
+import { blockLanes, fitLanes, groupedPlan, lanesRoom, liveShare, planBlocks, stripePlan } from '../src/app/liq-split.ts';
 import { noStripeHeld, paintStripe } from '../src/app/liq-stripe.ts';
-import { phoneLanesName } from '../src/app/liq-words.ts';
+import { CIRCLES_FROM } from '../src/app/lane-curves.ts';
+import { phoneLanesName, phoneLanesWords } from '../src/app/liq-words.ts';
 import { createLevelsControl, levelsMap, pressLane, pressLanesApart, type LevelsModel } from '../src/app/levels-control.ts';
 import { stripeLanesOf } from '../src/app/panes/heat-pane.ts';
 import { initialState, type AppState } from '../src/app/store.ts';
@@ -18,14 +19,14 @@ import { asPhone } from './as-phone.mts';
 
 setPlusTiersForTests(false);
 
-const said = (blocks: readonly (readonly LiqView[])[]): string => blocks.map(b => b.map(v => `${curveOf(v)}:${v.group}`).join(' ')).join(' | ');
+const said = (blocks: readonly (readonly LiqView[])[]): string => blocks.map(b => b.map(v => `${curveOf(v)}${v.takes && curveOf(v) !== 'takes' ? '+tp' : ''}:${v.group}`).join(' ')).join(' | ');
 const of = (m: Partial<PhoneLanes>): PhoneLanes => ({ liq: [], stops: [], takes: [], ...m });
 const page = (liq: Partial<LiqLevelSettings>): AppState => { const s = initialState(); return { ...s, liqLevels: readLiqLevels({ liq: true, ...liq }) }; };
 
-test('until they are chosen on their own the lanes are the page\'s groups and kinds, each group\'s take profits beside its own levels', () => {
-  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, takes: true, split: 'pnl' })))), 'takes:profitable liq:profitable | takes:losing liq:losing', 'never everyone\'s beside two groups');
-  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, stops: true, takes: true, split: 'cohorts', apart: true })))), 'takes:all both:all | takes:profitable both:profitable | takes:losing both:losing', 'added up, as the Liq tab\'s columns are');
-  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, stops: true, takes: true, split: 'kinds', group: 'losing' })))), 'takes:losing liq:losing stops:losing');
+test('until they are chosen on their own the lanes are the page\'s groups and kinds, each group\'s take profits over its own levels', () => {
+  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, takes: true, split: 'pnl' })))), 'liq+tp:profitable | liq+tp:losing', 'never everyone\'s beside two groups');
+  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, stops: true, takes: true, split: 'cohorts', apart: true })))), 'both+tp:all | both+tp:profitable | both+tp:losing', 'added up, as the Liq tab\'s columns are');
+  assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true, stops: true, takes: true, split: 'kinds', group: 'losing' })))), 'liq+tp:losing stops:losing', 'over the first of the two');
   assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: false, takes: true, split: 'pnl' })))), 'takes:profitable | takes:losing', 'take profits alone: a lane a group');
   assert.equal(said(phoneLaneViews(phoneLanesOf(readLiqLevels({ liq: true })))), 'liq:all');
 });
@@ -71,30 +72,34 @@ test('whatever is chosen and however wide the stripe is, each lane drawn has its
     if (levels.length && takes.length && w >= 48) assert.ok(Math.max(...takes) < Math.max(...levels), `${name}: ${JSON.stringify(lanes)}`);
   }
   // With room every lane asked for is there; with less the take profits go first, then everyone's levels beside the two groups they are made of.
-  const six = phoneLaneViews(of({ liq: LIQ_GROUPS, takes: LIQ_GROUPS }));
-  assert.equal(fitLanes(six, 124).flat().length, 6); assert.equal(said(fitLanes(six, 24)), 'liq:all | liq:profitable | liq:losing');
-  assert.equal(said(fitLanes(six, 11)), 'liq:profitable | liq:losing'); assert.equal(said(fitLanes(six, 0)), 'liq:all');
+  const three = phoneLaneViews(of({ liq: LIQ_GROUPS, takes: LIQ_GROUPS }));
+  assert.equal(said(fitLanes(three, 124)), 'liq+tp:all | liq+tp:profitable | liq+tp:losing'); assert.equal(said(fitLanes(three, 24)), 'liq+tp:all | liq+tp:profitable | liq+tp:losing');
+  assert.equal(said(fitLanes(three, 11)), 'liq+tp:profitable | liq+tp:losing'); assert.equal(said(fitLanes(three, 0)), 'liq+tp:all');
 });
 
-test('the room right of the newest candle: a lane of take profits asks for its part of one, two groups with theirs stay under a third of the map, all three a little over', () => {
-  const two = lanesWeight(phoneLaneViews(of({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] }))), three = lanesWeight(phoneLaneViews(of({ liq: LIQ_GROUPS, takes: LIQ_GROUPS })));
+test('the room right of the newest candle: a lane with the take profits over it asks for more, two groups with theirs stay under a third of the map, all three a little over', () => {
+  const two = lanesRoom(phoneLaneViews(of({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] }))), three = lanesRoom(phoneLaneViews(of({ liq: LIQ_GROUPS, takes: LIQ_GROUPS })));
   for (const plotW of [286, 316, 356]) {
     assert.ok(liveShare(two, plotW, true) <= 1 / 3 && liveShare(three, plotW, true) <= 0.36 && liveShare(three, plotW, true) > liveShare(two, plotW, true));
-    const w = Math.round(plotW * liveShare(two, plotW, true)), [takes, levels] = blockLanes(0, w, phoneLaneViews(of({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] })));
-    assert.ok(levels!.x1 - levels!.x0 >= 26 && takes!.x1 - takes!.x0 >= 15, `${plotW} px: ${takes!.x1 - takes!.x0} and ${levels!.x1 - levels!.x0}`);
+    const w = Math.round(plotW * liveShare(two, plotW, true)), lanes = blockLanes(0, w, phoneLaneViews(of({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] })));
+    assert.ok(lanes.length === 2 && lanes.every(l => l.x1 - l.x0 >= 40), `${plotW} px: ${lanes.map(l => l.x1 - l.x0)}`);
+    // One group's own: enough for its lines to be told apart, and without the take profits as narrow as ever.
+    const one = (takes: LiqGroup[]): number => liveShare(lanesRoom(phoneLaneViews(of({ liq: ['all'], takes }))), plotW, true) * plotW;
+    assert.ok(one(['all']) >= CIRCLES_FROM + 4 && one(['all']) <= 46 && one([]) <= 0.081 * plotW, `${plotW} px: ${one(['all'])}`);
   }
 });
 
 test('every lane says what it is and whose where several groups stand; one group\'s as they always were', () => {
   const words = (m: Partial<PhoneLanes>): string[] => groupedPlan(phoneLaneViews(of(m))).lanes.map(l => l.caption);
-  assert.deepEqual(words({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] }), ['TP · +PnL', 'Liq · +PnL', 'TP · −PnL', 'Liq · −PnL']);
+  assert.deepEqual(words({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] }), ['Liquidations · +PnL', 'Liquidations · −PnL']);
   assert.deepEqual(words({ liq: ['losing'], takes: ['profitable'] }), ['TP · +PnL', 'Liq · −PnL']);
   assert.deepEqual(words({ liq: ['profitable', 'losing'] }), ['Liquidations · +PnL', 'Liquidations · −PnL']);
   assert.deepEqual(words({ liq: LIQ_GROUPS }), ['Everyone', '+PnL', '−PnL']);
-  assert.deepEqual(words({ liq: ['all'], takes: ['all'] }), ['Take profits', '']); assert.deepEqual(words({ liq: ['all'] }), ['']);
+  assert.deepEqual(words({ liq: ['all'], takes: ['all'] }), ['']); assert.deepEqual(words({ liq: ['all'] }), ['']);
   assert.deepEqual(words({ liq: ['losing'], stops: ['losing'], apart: true }), ['Liquidations · −PnL', 'Stops · −PnL']);
   assert.deepEqual(groupedPlan(phoneLaneViews(of({ liq: ['losing'], takes: ['profitable'] }))).lanes.map(l => l.whose), ['+PnL', '−PnL']);
-  assert.equal(phoneLanesName(of({ liq: ['profitable', 'losing'], takes: ['losing'] })), 'Liq levels · +PnL | −PnL'); assert.equal(phoneLanesName(of({ liq: LIQ_GROUPS })), 'Liq levels · All three');
+  assert.equal(phoneLanesName(of({ liq: ['profitable', 'losing'], takes: ['losing'] })), 'Liq + TP · +PnL | −PnL'); assert.equal(phoneLanesName(of({ liq: LIQ_GROUPS })), 'Liq levels · All three');
+  assert.deepEqual(phoneLanesWords(of({ liq: LIQ_GROUPS, stops: LIQ_GROUPS, takes: LIQ_GROUPS })), ['Liq + stops + ', 'TP · All three'], 'cut where the button draws the dashes');
   assert.equal(phoneLanesName(of({ takes: ['losing'] })), 'Take profits · −PnL'); assert.equal(phoneLanesName(of({ liq: ['all'], stops: ['all'], apart: true })), 'Liq | Stops · Everyone');
 });
 
@@ -128,10 +133,11 @@ function setOf(v: LiqView, usd: number): LiqSet {
   return { view: v, state: 'ready', levels, taken: () => null, standing: () => null, key: () => viewKey(v), outOfDate: () => false } as unknown as LiqSet;
 }
 
-test('painted: each lane from its own group\'s set, take profits dashed with buys below; on one strength the levels share theirs and the take profits theirs', () => {
+test('painted on a wide map: each lane from its own group\'s set, take profits dashed with buys below; on one strength the levels share theirs and the take profits theirs', () => {
   const amounts: Record<string, number> = { 'takes|profitable': 2e5, 'liq|profitable': 1e6, 'takes|losing': 1e6, 'liq|losing': 1e7 };
   const src = { view: { liq: true, stops: false, takes: false, group: 'all' }, right: null, takesState: 'off', takes: null, setOf: (v: LiqView) => setOf(v, amounts[`${curveOf(v)}|${v.group}`]!) } as unknown as LiqLevelsSource;
-  const plan = groupedPlan(phoneLaneViews(of({ liq: ['profitable', 'losing'], takes: ['profitable', 'losing'] })));
+  const view = (group: LiqGroup, takes: boolean): LiqView => ({ liq: !takes, stops: false, takes, group });
+  const plan = groupedPlan((['profitable', 'losing'] as const).map(group => [view(group, true), view(group, false)]));
   const paint = (shared: boolean) => {
     const dashed: number[][] = []; let dash: number[] = [], path: number[] = [];
     const own: Record<string | symbol, unknown> = { setLineDash: (d: number[]) => { dash = d; }, restore: () => { dash = []; }, beginPath: () => { path = []; }, moveTo: (x: number) => { path.push(x); }, lineTo: (x: number) => { path.push(x); }, stroke: () => { if (dash.length) dashed.push([Math.min(...path), Math.max(...path)]); }, measureText: (s: string) => ({ width: s.length * 6 }), getLineDash: () => dash };
@@ -164,9 +170,9 @@ test('the sheet of a phone\'s map: nine boxes and what goes with them, nothing o
   for (const gone of ['.lv-who', '.lv-view', '.lv-row', '[data-scale="one"]']) assert.equal(inSight(root, gone).length, 0, gone);
   box('takes', 'profitable').click();
   assert.deepEqual(lit(), ['liq:profitable', 'liq:losing', 'takes:losing']); assert.deepEqual([m.now().split, m.now().takes, m.now().liq], ['pnl', true, true], 'the Liq tab shows what it did');
-  assert.equal(root.querySelector('.lv-sum')!.textContent, '3 map lanes'); assert.equal(inSight(root, '.lv-as-tab').length, 1);
+  assert.equal(root.querySelector('.lv-sum')!.textContent, '2 map lanes', 'the take profits are drawn over a lane, not beside it'); assert.equal(inSight(root, '.lv-as-tab').length, 1);
   assert.equal(inSight(root, '[data-side="apart"]').length, 0, 'no stops: nothing to set side by side'); box('stops', 'losing').click(); assert.equal(inSight(root, '[data-side="apart"]').length, 1);
-  root.querySelector('[data-side="apart"]')!.click(); assert.equal(m.now().phoneLanes!.apart, true); assert.equal(m.now().apart, false); assert.equal(root.querySelector('.lv-sum')!.textContent, '4 map lanes');
+  root.querySelector('[data-side="apart"]')!.click(); assert.equal(m.now().phoneLanes!.apart, true); assert.equal(m.now().apart, false); assert.equal(root.querySelector('.lv-sum')!.textContent, '3 map lanes');
   root.querySelector('.lv-as-tab')!.click(); assert.equal(m.now().phoneLanes, undefined); assert.deepEqual(lit(), ['liq:profitable', 'liq:losing', 'takes:profitable', 'takes:losing']);
   c.destroy();
   const t = createLevelsControl(m, { locked: () => {} }), tab = t.root as unknown as FakeElement;
@@ -182,5 +188,5 @@ test('without the membership that compares groups the sheet and the map are as t
     root.querySelector('[data-view="pnl"]')!.click(); assert.equal(asked, 1); assert.deepEqual(m.now().phoneLanes, own);
     c.destroy();
   }
-  assert.equal(said(phoneLaneViews(livePhoneLanes(readLiqLevels({ liq: true, phoneLanes: own })))), 'liq:profitable | takes:losing liq:losing', 'a member\'s are drawn');
+  assert.equal(said(phoneLaneViews(livePhoneLanes(readLiqLevels({ liq: true, phoneLanes: own })))), 'liq:profitable | liq+tp:losing', 'a member\'s are drawn');
 }));

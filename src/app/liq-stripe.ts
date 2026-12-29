@@ -5,7 +5,7 @@
  * the legend (`stripeNote`). The tests paint it on a recording context, so what they check is what the map draws.
  */
 import type { LaneShading } from './liq-math.ts';
-import { laneRows, lanesHeat, paintLiqStripe, stripeLanes, type Lane, type LaneHeat, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
+import { laneRows, lanesHeat, paintLiqStripe, stripeLanes, type Lane, type LaneHeat, type LaneRows, type LiqLevelsSource, type LiqSet, type LiqStanding } from './liq-levels.ts';
 import { blockLanes, laneKind, planBlocks, splitLanes, type StripePlan } from './liq-split.ts';
 import { curveOf, groupName, groupTitle, narrowView, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
 import { groupNoteParts, liqNote, liqWhy, ofGroup } from './liq-words.ts';
@@ -13,6 +13,7 @@ import { fitText } from './text-fit.ts';
 import { PLATE_H } from './map-top.ts';
 import { t } from './i18n.ts';
 import type { View } from './view.ts';
+import { CIRCLES_FROM, comesIn, paintLaneCurves, stripeStrength, type CurveCircle } from './lane-curves.ts';
 
 /** Each lane's rows as last painted (the lanes of levels left to right, the take profits'), kept while their keys hold (`laneRows`), and the strength they share. */
 export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: LaneHeat; takes: LaneHeat | null } | null }
@@ -27,12 +28,13 @@ export interface StripeColors { candleUp: string; candleDown: string; text: stri
 export interface LaneCaption { lane: Lane; words: string; group: string; kind: string; dashed: boolean; old: boolean }
 /**
  * What the stripe painted this frame: the lanes of levels, left to right, each with the set it was painted from (the source itself, or a view's
- * own), the rows drawn and the group its reading names; the take profits' lane; and the captions.
+ * own), the rows drawn and the group its reading names; the take profits' lane; the captions; and the circles on the lanes' running totals.
  */
 export interface StripePainted {
   lanes: { lane: Lane; set: LiqSet; drawn: LaneRows; whose: string | null }[];
   takes: { lane: Lane; drawn: LaneRows; whose: string | null } | null;
   captions: LaneCaption[] | null;
+  circles: CurveCircle[];
 }
 
 /** A lane's set: the source itself for its own one series, its right column, else that view's own (the column's rule: heat-pane.ts `#splitColumns`). */
@@ -52,8 +54,9 @@ export function stripeStands(src: LiqLevelsSource, plan: StripePlan): boolean {
  * of the price), except where the liquidation column draws their curve (`takesInColumn`: the lane is asked for then by its own switch,
  * `takesLane`); the lanes of levels follow (`stripePlan`), in the column's order, each on its own colour strength, or all on one (`shared`).
  * A lane whose set is not ready keeps its place, empty. `held` keeps each lane's rows from frame to frame (updated in place).
+ * `curvesFrom`: the price from which each lane's running totals are drawn over it, on a phone's map (lane-curves.ts).
  */
-export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSource; plan: StripePlan; x0: number; pw: number; ph: number; view: View; colors: StripeColors; held: StripeHeld; takesInColumn?: boolean; shared?: boolean; shading?: LaneShading }): StripePainted | null {
+export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSource; plan: StripePlan; x0: number; pw: number; ph: number; view: View; colors: StripeColors; held: StripeHeld; takesInColumn?: boolean; shared?: boolean; shading?: LaneShading; curvesFrom?: number }): StripePainted | null {
   const { src, plan, x0, pw, ph, view: v, colors: p, held } = o;
   if (!stripeStands(src, plan) || x0 >= pw - 8) return null;
   const sets = plan.lanes.map(lane => laneSet(src, lane.view)), many = sets.length > 1;
@@ -62,7 +65,9 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   // Lanes group by group have each group's among them.
   const takes = !plan.blocks && !o.takesInColumn && stood(sets[0]!) && stood(src) && src.takesState === 'ready' ? src.takes : null;
   const one = many || plan.blocks ? null : stripeLanes(x0, pw, !!takes), at = plan.blocks ? { takes: null, lanes: blockLanes(x0, pw, planBlocks(plan)) } : one ? { takes: one.takes, lanes: [one.levels] } : splitLanes(x0, pw, !!takes, sets.length);
-  const painted: StripePainted = { lanes: [], takes: null, captions: null };
+  const painted: StripePainted = { lanes: [], takes: null, captions: null, circles: [] };
+  // The take profits drawn over a lane of levels, where its view has them.
+  const takesOver = (set: LiqSet): LiqStanding | null => src.takesStateOf(set.view) === 'ready' ? src.takesStandingOf(set.view) : null;
   // Each lane's rows, kept by its set's key, which names its view (its group) and the family of its orders, so a lane of one group never
   // shows another's rows.
   const drawn = sets.map((set, i) => {
@@ -86,10 +91,13 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
     if (!rows || !lane) return;
     // Take profits on alone are the levels: drawn as they are beside the others (dashed, buys below in the rising colour), the full width.
     const alone = set.levels?.kind === 'takes', own = alone && takesHeat ? takesHeat : heat, as = own ? { ...rows, heat: own } : rows;
-    paintLiqStripe(ctx, v, lane.x0, lane.x1, ph, as.rows, as.heat, alone ? { long: p.candleUp, short: p.candleDown, text: p.text, muted: p.muted, bg: p.bg }
+    // Under the running totals the stripes stand back a little, and circles on the lines say what the diamonds said.
+    const w = lane.x1 - lane.x0, over = o.curvesFrom !== undefined, dim = over ? stripeStrength(w, alone ? 'takes' : takesOver(set) ? 'both' : 'levels') : 1, circled = over && comesIn(w, CIRCLES_FROM) === 1;
+    paintLiqStripe(ctx, v, lane.x0, lane.x1, ph, circled ? as.rows.map(r => ({ ...r, longOne: false, shortOne: false })) : as.rows, dim < 1 ? (usd, row, side) => as.heat(usd, row, side) * dim : as.heat, alone ? { long: p.candleUp, short: p.candleDown, text: p.text, muted: p.muted, bg: p.bg }
       : { long: p.candleDown, short: p.candleUp, text: p.text, muted: p.muted, bg: p.bg }, alone);
     painted.lanes.push({ lane, set, drawn: as, whose: plan.lanes[i]!.whose });
   });
+  if (o.curvesFrom !== undefined) painted.circles = paintLaneCurves(ctx, { lanes: painted.lanes.map(({ lane, set }) => ({ lane, levels: set.levels!, standing: set.standing(), takes: takesOver(set), breadth: src.takesBreadthOf(set.view) })), view: v, ph, price: o.curvesFrom, colors: p });
   if (takes && at.takes) {
     const tk = held.takes = laneRows(src, 'takes', takes, v, ph, held.takes, o.shading);
     // By what the orders do: the take profits of shorts are buys (below the price, the rising colour), those of longs sells.
@@ -132,7 +140,7 @@ export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | 
 
 /** The note of lanes group by group: the first group's, its take profits with it, then of each other group what differs, named. */
 function blocksNote(src: LiqLevelsSource, blocks: readonly LiqView[][], short: boolean): string {
-  const drawn = blocks.map(b => ({ liq: b.some(v => v.liq), stops: b.some(v => v.stops), takes: b.some(v => curveOf(v) === 'takes'), group: b[0]!.group })), first = drawn[0];
+  const drawn = blocks.map(b => ({ liq: b.some(v => v.liq), stops: b.some(v => v.stops), takes: b.some(v => v.takes), group: b[0]!.group })), first = drawn[0];
   if (!first) return '';
   const set = laneSet(src, first), who = drawn.length > 1 ? groupTitle(first.group) : undefined, ready = !!set.levels && set.state === 'ready', at = ready ? set.asOfs() : { liq: null, orders: null };
   const why = liqWhy(set, set.asOfs().liq) || t('Liquidation levels are loading.');

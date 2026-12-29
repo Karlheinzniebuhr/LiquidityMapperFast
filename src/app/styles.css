@@ -1138,6 +1138,8 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
 .pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px;
   text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel); }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
+/* The take profits' dashes before their name, as their line over the lanes has them. */
+.liq-tp-dash { display: inline-block; width: 11px; height: 2px; margin-right: 4px; vertical-align: 4px; background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px); }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; }
 .pane.heat .liq-kind.locked::before { position: absolute; left: 8px; top: 0; bottom: 0; width: 11px; -webkit-mask: var(--lone-lock-11) center / 100% 100% no-repeat; mask: var(--lone-lock-11) center / 100% 100% no-repeat; }

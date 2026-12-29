@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-phone-curves",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "On a phone's map, take profits are now a dashed line over the liquidation levels, as on the Liq tab, instead of their own narrow lanes. A solid line adds up liquidations and stops on the way to each price. Drag the chart left for wider lanes, then tap a circle to see one trader's share.",
+  "de": "Auf der Handykarte sind Take-Profits nun wie im Liq-Reiter eine gestrichelte Linie über den Liquidationsniveaus statt schmaler Spuren; eine durchgezogene addiert Liq + Stops bis zu jedem Preis. Ziehe den Chart nach links für breitere Spuren und tippe auf einen Kreis für den Anteil eines Traders.",
+  "es": "En el mapa del móvil, los take profits son ahora una línea discontinua sobre los niveles de liquidación, como en la pestaña Liq, y no carriles estrechos. La continua suma Liq + stops hasta cada precio. Arrastra el gráfico a la izquierda para carriles más anchos y toca un círculo: verás la parte de un trader.",
+  "fr": "Sur la carte du téléphone, les take profits sont désormais un trait pointillé sur les niveaux de liquidation, comme dans l’onglet Liq, et non des bandes étroites. Un trait plein cumule Liq + stops jusqu’à chaque prix. Tirez le graphique à gauche pour élargir les bandes et touchez un cercle pour la part d’un trader.",
+  "it": "Sulla mappa del telefono, i take profit sono ora una linea tratteggiata sui livelli di liquidazione, come nella scheda Liq, senza corsie strette. Quella continua somma Liq + stop fino a ogni prezzo. Trascina il grafico a sinistra per corsie più larghe e tocca un cerchio: vedi la parte di un trader.",
+  "ja": "スマートフォンのマップで、利益確定が専用の細いレーンではなく、清算タブと同じく清算レベルに重なる破線になりました。実線は各価格に向かう途中の清算とストップを合計します。チャートを左に引くとレーンの幅が広がり、丸をタップすると1人のトレーダーが占める分がわかります。",
+  "ko": "스마트폰 지도에서 이제 익절은 별도의 좁은 레인 대신 청산 탭처럼 청산 레벨 위에 겹친 점선으로 표시됩니다. 실선은 각 가격까지 가는 동안의 청산과 손절을 더해 나갑니다. 차트를 왼쪽으로 당겨 레인을 넓힌 뒤 원을 탭하면 트레이더 한 명의 몫을 볼 수 있습니다.",
+  "pt": "No mapa do celular, os take profits agora são uma linha tracejada sobre os níveis de liquidação, como na aba Liq, em vez de faixas estreitas próprias. A linha contínua soma liquidações e stops até cada preço. Puxe o gráfico à esquerda para alargar as faixas; toque em um círculo e veja a parte de um trader.",
+  "ru": "На карте телефона тейк-профиты стали пунктирной линией поверх уровней ликвидаций, как на вкладке «Ликв.», вместо своих узких полос. Сплошная линия складывает ликвидации и стопы на пути к каждой цене. Потяните график влево, чтобы расширить полосы, и нажмите на кружок: увидите долю одного трейдера.",
+  "tr": "Telefon haritasında kâr al, artık kendi dar şeritleri yerine Tasfiye sekmesindeki gibi tasfiye seviyeleri üzerinde kesikli bir çizgi. Düz çizgi her fiyata giden yolda tasfiye ve stopları toplar. Daha geniş şeritler için grafiği sola çekin, sonra bir daireye dokunup tek bir trader'ın payını görün.",
+  "uk": "На карті телефона тейк-профіти стали пунктирною лінією поверх рівнів ліквідацій, як у вкладці «Лікв.», замість своїх вузьких смуг. Суцільна лінія підсумовує ліквідації й стопи на шляху до кожної ціни. Тягніть графік вліво для ширших смуг, тоді торкніться кружка, щоб побачити частку одного трейдера.",
+  "zh": "在手机地图上，止盈现在是叠在强平价位上的虚线，和强平标签页一样，不再是单独的窄条带。实线累加价格走到每个价位途中的强平和止损。向左拉动图表可以让条带更宽，然后轻点圆圈，即可查看单个交易者所占的部分。"
+ }
+}

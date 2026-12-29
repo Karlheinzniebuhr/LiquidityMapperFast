@@ -120,13 +120,13 @@ export function phoneLanesOf(s: LiqChoice): PhoneLanes {
 /** The groups a phone's map draws a lane of, in `LIQ_GROUPS`' order. */
 export const phoneLaneGroups = (m: PhoneLanes): LiqGroup[] => LIQ_GROUPS.filter(g => m.liq.includes(g) || m.stops.includes(g) || m.takes.includes(g));
 /**
- * What each lane of a phone's map draws, group by group: the group's take profits, then its levels (added up in one lane, or liquidations then stops),
- * so that what would stop a move stands beside what would drive it. The first lane of levels says the group's take profits are drawn
- * (`takes`), as a column does that draws their curve beside its own.
+ * What each lane of a phone's map draws, group by group: its levels, added up in one lane, or liquidations then stops. The group's take profits are a
+ * curve over the first of them (`takes`; lane-curves.ts), as over a column of the Liq tab, so that what would stop a move stands on what would drive it:
+ * dashes in lanes of their own needed a width a phone does not have. A group with take profits alone has a lane of them.
  */
 export function phoneLaneViews(m: PhoneLanes): LiqView[][] {
   return phoneLaneGroups(m).map(group => {
-    const liq = m.liq.includes(group), stops = m.stops.includes(group), takes = m.takes.includes(group), lanes: LiqView[] = takes ? [{ liq: false, stops: false, takes: true, group }] : [];
+    const liq = m.liq.includes(group), stops = m.stops.includes(group), takes = m.takes.includes(group), lanes: LiqView[] = takes && !liq && !stops ? [{ liq: false, stops: false, takes: true, group }] : [];
     if (liq && stops && m.apart) lanes.push({ liq: true, stops: false, takes, group }, { liq: false, stops: true, takes: false, group });
     else if (liq || stops) lanes.push({ liq, stops, takes, group });
     return lanes;

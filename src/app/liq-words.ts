@@ -344,14 +344,17 @@ export function splitChoiceName(split: LiqSplit): string {
 /** A drawn split's name: its split's, and under side by side that each group's liquidations stand beside its stops ("Everyone | +PnL · Liq | Stops"). */
 export const pairName = (p: Pick<LiqPair, 'split' | 'whole'>): string => pairApart(p) ? `${splitName(p.split)} · ${t('Liq | Stops')}` : splitName(p.split);
 /**
- * What a phone's map draws, on its button: what the lanes of levels hold and whose ("Liq levels · +PnL | −PnL"), or the take profits' where they
- * are alone (beside levels their lanes say it themselves).
+ * What a phone's map draws, on its button: what the lanes hold and whose ("Liq + stops + TP · +PnL | −PnL"). In two parts where take profits are drawn
+ * with levels, cut before their name, where the button draws their dashes: the lines over the lanes have no name of their own.
  */
-export function phoneLanesName(m: PhoneLanes): string {
-  const liq = m.liq.length > 0, stops = m.stops.length > 0, groups = LIQ_GROUPS.filter(g => liq || stops ? m.liq.includes(g) || m.stops.includes(g) : m.takes.includes(g));
-  const what = liq && stops ? (m.apart ? t('Liq | Stops') : kindName('both')) : liq ? t('Liq levels') : kindName(stops ? 'stops' : 'takes');
-  return `${what} · ${groups.length > 2 ? t('All three') : groups.map(groupName).join(' | ')}`;
+export function phoneLanesWords(m: PhoneLanes): [string] | [string, string] {
+  const liq = m.liq.length > 0, stops = m.stops.length > 0, takes = m.takes.length > 0 && (liq || stops), groups = LIQ_GROUPS.filter(g => m.liq.includes(g) || m.stops.includes(g) || m.takes.includes(g));
+  const what = liq && stops ? (m.apart ? t('Liq | Stops') : kindName('both')) : liq ? takes ? t('Liq') : t('Liq levels') : kindName(stops ? 'stops' : 'takes');
+  const whose = ` · ${groups.length > 2 ? t('All three') : groups.map(groupName).join(' | ')}`;
+  return takes ? [`${what} + `, `${t('TP')}${whose}`] : [`${what}${whose}`];
 }
+/** The same in one piece. */
+export const phoneLanesName = (m: PhoneLanes): string => phoneLanesWords(m).join('');
 /** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders, the rest). */
 export function subNames(p: LiqPair): [string, string] {
   return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];

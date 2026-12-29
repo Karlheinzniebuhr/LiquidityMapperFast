@@ -5,12 +5,19 @@
  * liq-levels.ts `standingInCoins`, `rowInCoins`), and under each total of Liq + stops its two parts, which add up to the figure above them
  * as it is printed (`splitText` with that figure).
  */
-import { INFO, type InfoLine } from './infobox.ts';
+import { INFO, ownMarks, type InfoLine } from './infobox.ts';
 import { t, tn } from './i18n.ts';
 import { distanceText } from './panes/ladder-info.ts';
-import { binsIn, binsTotal, levelsInCoins, onTheWay, partsBetween, partsOnTheWay, partsSaid, rowInCoins, standingBelow, standingSaid, type LevelsKind, type LiqLevels, type LiqParts, type LiqProfile, type LiqRow, type LiqSet, type LiqStanding } from './liq-levels.ts';
+import { binsIn, binsTotal, levelsInCoins, onTheWay, partsBetween, partsOnTheWay, partsSaid, rowInCoins, standingBelow, standingSaid, TAKE_DASH, type LevelsKind, type LiqLevels, type LiqParts, type LiqProfile, type LiqRow, type LiqSet, type LiqStanding } from './liq-levels.ts';
 import { countLabel, ordersAbsent, partsText, sideTitle, splitLabel, splitText, topLabel } from './liq-words.ts';
 import { amount, inCoins } from './units.ts';
+
+/** The take profits' dashes before their line in the box of a lane they are drawn over, in its colour: the sells above the price, the buys below. */
+const DASHES = { sell: 'takes-sell', buy: 'takes-buy' } as const;
+for (const does of ['sell', 'buy'] as const) ownMarks.set(DASHES[does], (ctx, x, y, size, p) => {
+  ctx.save(); ctx.setLineDash(TAKE_DASH as number[]); ctx.lineDashOffset = 0; ctx.lineWidth = 2; ctx.strokeStyle = does === 'sell' ? p.candleDown : p.candleUp;
+  ctx.beginPath(); ctx.moveTo(x - size / 2 + 1, y); ctx.lineTo(x + size / 2 - 1, y); ctx.stroke(); ctx.restore();
+});
 
 /** An amount as the boxes write it, in the page's units: "$1.2M", or "13.2 BTC" in coins (app/units.ts). */
 export const dollars = (value: number): string => amount(value);
@@ -161,7 +168,8 @@ export function phoneProbeFacts(
  * the stripe's box says it), its last word, the dot and the group kept together where the title wraps. `detail` says less where a split
  * ladder is too short for both boxes (`probeDetail`): from 1 without the count, the largest and the other side; from 2 without the distance
  * too (the same in both boxes, and on the finger's tag); at 3 (`PROBE_LEAST`) without the level, keeping what goes on the way there. A total
- * of liquidations and stops keeps its two parts under it at every detail.
+ * of liquidations and stops keeps its two parts under it at every detail. `onMap`: over a lane of the phone's map, whose box says the distance on its
+ * price's line, without that and the other side.
  */
 /** Take profits on the way to a finger's price, with their share of the liquidations/stops on the same stretch ("1.14K BTC (12%)") so the
  * trader can judge at a glance whether resting TPs are thick enough to act as a brake against a cascade (Karl, 2026-12-06). */
@@ -172,21 +180,23 @@ export function takesWithShare(takes: number, way: number): string {
   return pct > 0 ? `${shown} (${pct}%)` : `${shown} (<1%)`;
 }
 
-export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: string | null } = {}): InfoLine[] {
+export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: string | null; onMap?: boolean } = {}): InfoLine[] {
   const way = Math.max(0, f.way), waySplit = f.parts ? partsOnTheWay(f.parts, f.price, f.at) : null, sells = f.kind === 'takes' ? f.side === 'short' : f.side === 'long';
   const detail = o.detail ?? 0, title = sideTitle(f.kind, f.side);
+  // The two parts of a total: in a sentence, or over the map, where the box is taller already, as the stripe's box has them.
+  const parted = (of: { liq: number; stops: number }, total: number): InfoLine => o.onMap ? { label: ' ', text: partsText(of, total), color: 'muted' } : { text: splitText(of, total), color: 'muted', wrap: true };
   const lines: InfoLine[] = [
     // In the colour it is drawn in: what sells in the falling colour (take profits of longs, above), what buys in the rising one.
     o.whose ? { text: `${title}\u00a0·\u00a0${o.whose}`, color: sells ? 'sell' : 'buy', bold: true, wrap: true } : { text: title, color: sells ? 'sell' : 'buy', bold: true },
-    ...(detail < 2 ? [{ label: t('Distance'), text: distanceText(f.at, f.price) } satisfies InfoLine] : []),
+    ...(detail < 2 && !o.onMap ? [{ label: t('Distance'), text: distanceText(f.at, f.price) } satisfies InfoLine] : []),
     { label: t('If price gets here'), text: dollars(way), bold: true },
-    ...(waySplit ? [{ text: splitText(waySplit, way), color: 'muted', wrap: true } satisfies InfoLine] : []),
+    ...(waySplit ? [parted(waySplit, way)] : []),
     // The take profits on the way, in the colour of what they do: sells above the price, buys below (the other way round from the levels).
-    ...(typeof f.takes === 'number' ? [{ label: t('Take profits'), text: detail === 0 ? takesWithShare(f.takes, way) : dollars(Math.max(0, f.takes)), color: f.side === 'short' ? 'sell' : 'buy' } satisfies InfoLine] : []),
+    ...(typeof f.takes === 'number' ? [{ label: t('Take profits'), text: detail === 0 ? takesWithShare(f.takes, way) : dollars(Math.max(0, f.takes)), color: f.side === 'short' ? 'sell' : 'buy', ...(o.onMap ? { mark: DASHES[f.side === 'short' ? 'sell' : 'buy'] } : {}) } satisfies InfoLine] : []),
   ];
   if (detail < 3) {
     lines.push({ label: t('At this level'), text: dollars(f.level) });
-    if (f.parts && f.level > 0) lines.push({ text: splitText(partsBetween(f.parts, f.side, f.lo, f.hi), f.level), color: 'muted', wrap: true });
+    if (f.parts && f.level > 0) lines.push(parted(partsBetween(f.parts, f.side, f.lo, f.hi), f.level));
   }
   if (detail > 0) return lines;
   const basis = f.total ?? f.level;
@@ -196,7 +206,7 @@ export function probeBoxLines(f: ProbeFacts, o: { detail?: number; whose?: strin
     if (f.positions > 0) lines.push({ label: countLabel(f.kind), text: String(f.positions) });
     if (f.top > 0 && basis > 0) lines.push({ label: topLabel(f.kind), text: dollars(f.top) });
   }
-  lines.push({ label: t('Same distance, other side'), text: dollars(Math.max(0, f.other)), color: sells ? 'buy' : 'sell' });
+  if (!o.onMap) lines.push({ label: t('Same distance, other side'), text: dollars(Math.max(0, f.other)), color: sells ? 'buy' : 'sell' });
   return lines;
 }
 

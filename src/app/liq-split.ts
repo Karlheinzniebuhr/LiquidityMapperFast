@@ -118,8 +118,9 @@ export const COMPACT_LANE_W = 4;
  * extremely useful"). At 390 px that is three lanes of 28 px, where the quarter left them 24.
  */
 export function liveShare(lanes: number, plotW: number, compact: boolean): number {
-  // Lanes of take profits beside each group's levels count for their part of one (`lanesWeight`); with them all three groups may take a little more.
-  if (lanes < 2 || !(plotW > 0)) return 0.08;
+  // The take profits of a group count for their part of a lane (`lanesRoom`); with them all three groups may take a little more, and one group's lane
+  // on a phone more than the usual 8 %, so that its lines can be told apart.
+  if (lanes < 2 || !(plotW > 0)) return compact && lanes > 1 && plotW > 0 ? Math.max(0.08, lanes * 28 / plotW) : 0.08;
   const usual = Math.max(0.08, Math.min(0.25, lanes * 44 / plotW));
   return compact ? Math.max(usual, Math.min(lanes > 4 ? 0.36 : 1 / 3, (lanes * 28 + (lanes - 1) * 4) / plotW)) : usual;
 }
@@ -127,6 +128,13 @@ export function liveShare(lanes: number, plotW: number, compact: boolean): numbe
 /** How wide a lane of take profits is beside its group's lane of levels (a part of that one's width). */
 export const TAKES_PART = 0.58;
 const isTakes = (v: LiqView): boolean => curveOf(v) === 'takes';
+/** The lanes of levels that a group's take profits are a curve over (liq-view.ts `phoneLaneViews`). */
+const withCurve = (v: LiqView): boolean => !isTakes(v) && v.takes;
+/**
+ * The room a phone's lanes ask for right of the newest candle, in lanes of levels (`liveShare`): one with the take profits' curve over it as much more as
+ * their own lane took beside it, for a curve is read by how far it goes across.
+ */
+export const lanesRoom = (blocks: readonly (readonly LiqView[])[]): number => lanesWeight(blocks) + blocks.flat().filter(withCurve).length * TAKES_PART;
 /** What lanes group by group (liq-view.ts `phoneLaneViews`) count for: a lane of levels one, a lane of take profits its part of one. */
 export const lanesWeight = (blocks: readonly (readonly LiqView[])[]): number => {
   const all = blocks.flat(), takes = all.filter(isTakes).length, levels = all.length - takes;
