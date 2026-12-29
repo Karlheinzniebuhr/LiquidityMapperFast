@@ -2831,6 +2831,13 @@ html[data-layout="phone-landscape"]:where([data-philosophy="minimal"]:not([data-
   border-top: 0;
   border-left: 1px solid var(--mm-hairline);
 }
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-tab {
+  position: relative;
+}
+html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-tab > :is(svg, span) {
+  position: relative;
+  z-index: 1;
+}
 html[data-layout^="phone"]:where([data-philosophy="minimal"]:not([data-frame="bevel"])) .dock-tab.on {
   color: var(--text);
 }

@@ -151,3 +151,14 @@ test('the page\'s mark is the LMF plate in the phone\'s and tablet\'s bar too, a
   assert.doesNotMatch(toolbar, /textContent: 'LiquidityMapperFast'/);
   assert.doesNotMatch(css, /\.brand::before/);
 });
+
+test('the plate of the open tab stays on its own tab, in every design that draws one', () => {
+  const css = fs.readFileSync('src/app/chrome/panes.css', 'utf8'), rule = (sel: string): string[] => css.split(sel).slice(1).map(s => s.slice(0, s.indexOf('}')));
+  const plates = [...css.matchAll(/^(html\[data-layout\^="phone"\]:where\(\[data-philosophy="(\w+)"\][^{]*\)) \.dock-tab\.on::before \{/gm)];
+  assert.ok(plates.length >= 3);
+  for (const [, scope, name] of plates) {
+    // Without a place of its own the tab's plate is laid out over the whole bar and hides the other tabs, and the tab's own icon and name.
+    assert.ok(rule(`${scope} .dock-tab {`).some(r => /position: relative/.test(r)), `${name}: a tab holds its plate`);
+    assert.ok(rule(`${scope} .dock-tab > :is(svg, span) {`).some(r => /position: relative/.test(r) && /z-index: 1/.test(r)), `${name}: its icon and name stand on the plate`);
+  }
+});
