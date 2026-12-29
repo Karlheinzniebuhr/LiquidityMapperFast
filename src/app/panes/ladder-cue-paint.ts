@@ -6,6 +6,9 @@ import { CONTACT_LIFE_MS, bodyLight, crestAt, crestLight, markLight, type Cell, 
  * How the cues are drawn on the material canvas (the pane's second canvas, under the words: `ladder-pane.ts`). Everything here is a function of
  * the cue, its cell and its age, so a frame is as good as the one before it and the pane repaints only the cells that are lit.
  *
+ * A cell grows out of the book's scale of prices to the left (`ladder-lanes.ts`), so its inner end, nearest the scale, is its right edge and its outer
+ * end its left one. Every light is laid from the inner end outward (`layOut`), which is the way the orders lie.
+ *
  * One rule runs through the looks: light follows the material. An addition lights a cell where there is light to add (a dark page) and
  * deepens it where there is none (a light page); a decrease relaxes it toward the panel on both, so the sign is always read from the same
  * thing, more material or less, and never from a colour. The same signed strength and the same envelope drive both. The crest, a thin front
@@ -46,13 +49,16 @@ function lay(m: CanvasRenderingContext2D, x: number, y: number, w: number, h: nu
   m.globalAlpha = Math.min(1, alpha); m.fillStyle = color; m.fillRect(x, y, w, h); m.globalAlpha = 1;
 }
 
+/** Light over a part of a cell, `from` px out from its inner end (its right edge, at the scale) and `w` px long. */
+const layOut = (m: CanvasRenderingContext2D, cell: Cell, from: number, w: number, color: string, alpha: number): void => lay(m, cell.x + cell.w - from - w, cell.y, w, cell.h, color, alpha);
+
 /** The crest: a thin front across the cell, out for an addition and back for a decrease, with a soft glow either side; it stays inside the cell. */
 function crest(m: CanvasRenderingContext2D, cue: Cue, cell: Cell, age: number, light: number, p: Palette): void {
   if (!(light > 0.003) || cell.w < CREST_MIN_W) return;
   const up = cue.sign > 0, color = up ? crestUp(cue.side, p) : crestDown(cue.side, p);
-  const fx = cell.x + CREST_W / 2 + crestAt(cue.sign, age) * (cell.w - CREST_W);
-  lay(m, fx - CREST_GLOW, cell.y, 2 * CREST_GLOW, cell.h, color, light * 0.22);
-  lay(m, fx - CREST_W / 2, cell.y, CREST_W, cell.h, color, light * (up ? 0.95 : 0.8));
+  const front = CREST_W / 2 + crestAt(cue.sign, age) * (cell.w - CREST_W);
+  layOut(m, cell, front - CREST_GLOW, 2 * CREST_GLOW, color, light * 0.22);
+  layOut(m, cell, front - CREST_W / 2, CREST_W, color, light * (up ? 0.95 : 0.8));
 }
 
 /**
@@ -65,12 +71,12 @@ function paintContact(m: CanvasRenderingContext2D, cue: Cue, cell: Cell, age: nu
   const k = age / CONTACT_LIFE_MS, a = contactLight(cue, age);
   if (!(a > SHOWS_CONTACT)) return;
   const tint = cue.buy ? p.bid : p.ask, color = p.dark ? mixHex(tint, '#ffffff', 0.72) : mixHex(tint, '#000000', 0.5);
-  const { x, y, w, h } = cell, fx = x + Math.min(1, k * 1.7) * w, strike = Math.max(0, 1 - age / 150);
+  const { w } = cell, front = Math.min(1, k * 1.7) * w, strike = Math.max(0, 1 - age / 150);
   m.save(); clipTo(m, cell);
   // The strike: the whole cell takes the light for an instant (a narrow cell has no room for a ripple to cross), then the spark at the inner edge and the ripple through it.
-  lay(m, x, y, w, h, color, a * (0.12 + 0.55 * strike));
-  lay(m, x, y, Math.min(3, w), h, color, a * 0.95);
-  if (w >= CREST_MIN_W) { lay(m, fx - 3, y, 3, h, color, a * 0.3); lay(m, fx - 1.2, y, 2.4, h, color, a * 0.85); }
+  layOut(m, cell, 0, w, color, a * (0.12 + 0.55 * strike));
+  layOut(m, cell, 0, Math.min(3, w), color, a * 0.95);
+  if (w >= CREST_MIN_W) { layOut(m, cell, front - 3, 3, color, a * 0.3); layOut(m, cell, front - 1.2, 2.4, color, a * 0.85); }
   m.restore();
 }
 
@@ -88,34 +94,34 @@ export function paintCue(m: CanvasRenderingContext2D, look: CueLook, cue: Cue, c
   if (cue.kind === 'contact') { paintContact(m, cue, cell, age, p); return; }
   const a = bodyLight(cue.strength, age), c = crestLight(cue.strength, age);
   if (!(a > SHOWS_CHANGE) && !(c > SHOWS_CHANGE)) return;
-  const { x, y, w, h } = cell, up = cue.sign > 0;
+  const { w } = cell, up = cue.sign > 0;
   m.save();
   clipTo(m, cell);
   if (look === 'wash') {
-    lay(m, x, y, w, h, up ? washUp(cue.side, p) : p.panel, a * (up ? WASH_UP : WASH_DOWN));
+    layOut(m, cell, 0, w, up ? washUp(cue.side, p) : p.panel, a * (up ? WASH_UP : WASH_DOWN));
     crest(m, cue, cell, age, c, p);
   } else if (look === 'deposit') {
     if (up) {
       // New material fused in at the cell's outer end: the layer the addition made, between the old edge and the new one, glowing and settling.
-      const layer = Math.min(w, Math.max(2, cell.usd > 0 ? Math.abs(cue.usd) / cell.usd * w : w * 0.25)), x1 = x + w;
-      lay(m, x1 - layer, y, layer, h, washUp(cue.side, p), a * WASH_UP * 1.35);
-      lay(m, x1 - layer, y, 1, h, crestUp(cue.side, p), c * 0.7);
-      lay(m, x1 - 1.5, y, 1.5, h, crestUp(cue.side, p), c * 0.6);
+      const layer = Math.min(w, Math.max(2, cell.usd > 0 ? Math.abs(cue.usd) / cell.usd * w : w * 0.25));
+      layOut(m, cell, w - layer, layer, washUp(cue.side, p), a * WASH_UP * 1.35);
+      layOut(m, cell, w - layer, 1, crestUp(cue.side, p), c * 0.7);
+      layOut(m, cell, w - 1.5, 1.5, crestUp(cue.side, p), c * 0.6);
     } else {
-      lay(m, x, y, w, h, p.panel, a * WASH_DOWN * 0.7);
+      layOut(m, cell, 0, w, p.panel, a * WASH_DOWN * 0.7);
       crest(m, cue, cell, age, c, p);
     }
   } else {
     // rim: the cell's body stays as it is; its outer edge speaks.
-    const rim = Math.min(w, 2 + 1.5 * cue.strength), x1 = x + w;
-    if (up) lay(m, x1 - rim, y, rim, h, crestUp(cue.side, p), 1.15 * a);
-    else { lay(m, x1 - rim, y, rim, h, p.panel, 0.85 * a); lay(m, x1 - rim - 1, y, 1, h, crestDown(cue.side, p), 0.5 * a); }
+    const rim = Math.min(w, 2 + 1.5 * cue.strength);
+    if (up) layOut(m, cell, w - rim, rim, crestUp(cue.side, p), 1.15 * a);
+    else { layOut(m, cell, w - rim, rim, p.panel, 0.85 * a); layOut(m, cell, w - rim - 1, 1, crestDown(cue.side, p), 0.5 * a); }
   }
   m.restore();
 }
 
 /**
- * A row's mark in the gutter beside the bars: a triangle, up for an addition and down for a decrease, in the side's colour and as big as the
+ * A row's mark in the gutter (the scale's own margin beside the orders): a triangle, up for an addition and down for a decrease, in the side's colour and as big as the
  * change (a bar for a cell that emptied, a hollow triangle for opposite changes close together), fading over a few seconds. A change that
  * already lit its cell is drawn fainter: the light said it. `still` (reduced motion) holds it at full strength until it goes.
  */
@@ -166,5 +172,5 @@ export const STRIP_H = 2, STRIP_MIN = 0.02;
 export function paintStrip(m: CanvasRenderingContext2D, cell: Cell, share: number, tone: string, alpha = 0.95): void {
   if (!(share >= STRIP_MIN) || cell.w < 3) return;
   const len = Math.max(1, Math.min(cell.w, share * cell.w));
-  lay(m, cell.x + cell.w - len, cell.y + cell.h - STRIP_H, len, STRIP_H, tone, alpha);
+  lay(m, cell.x, cell.y + cell.h - STRIP_H, len, STRIP_H, tone, alpha);
 }

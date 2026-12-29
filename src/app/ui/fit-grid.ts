@@ -12,6 +12,8 @@
  *  1. When every cell fits on the identity line beside the name, the header is that one line. Otherwise the cells marked as the line's own
  *     (`data-fit="lead"`, the first ones: the Book's Mode) go there when they fit, all of them or none, and the others take a grid under it.
  *     A lead cell that does not fit takes a whole row of the grid.
+ *     A caption that may go (`data-fit-bare` on its cell: the Book's Group, whose list says the step by itself) goes where every cell stands on the
+ *     line only without it: a word is not worth a row.
  *  2. In the grid a cell that asks for a whole row (`data-fit="row"`: a strip of buttons) gets one. Every other cell is a tile, its caption
  *     above its select: all tiles are as wide as each other, `c` to a row, filling the row from edge to edge.
  *  3. `c` is as many tiles as fit at the widest tile's own width (the wider of its caption and its select), shared out evenly over the rows
@@ -22,16 +24,16 @@
 
 /**
  * One cell to place: its width beside the name (px; a caption beside its select), its width as a tile (the wider of its caption and its
- * select; its own width when it has no caption), whether it takes a whole row of its own and whether it belongs on the identity line
- * (`lead`, only the first cells).
+ * select; its own width when it has no caption), its width on the line without its caption where that may go (`bare`), whether it takes a whole row
+ * of its own and whether it belongs on the identity line (`lead`, only the first cells).
  */
-export interface FitCell { width: number; tile?: number; row?: boolean; lead?: boolean }
+export interface FitCell { width: number; tile?: number; bare?: number; row?: boolean; lead?: boolean }
 /**
  * The layout chosen: the first `lead` cells on the identity line (`inline`: all of them), the others in a grid of `cols` tiles to a row and
  * `rows` rows (the identity line not counted), and each cell's span (a cell taking a whole row spans `cols`; a cell on the identity line and a
- * tile 1).
+ * tile 1). `bare`: all on the line, without the captions that may go.
  */
-export interface FitChoice { lead: number; inline: boolean; cols: number; rows: number; spans: number[] }
+export interface FitChoice { lead: number; inline: boolean; cols: number; rows: number; spans: number[]; bare?: true }
 
 /** The grid for `cells` in `avail` px (none of them on the identity line). One tile to a row always fits (a tile wider than it shrinks). */
 function gridOf(cells: readonly FitCell[], avail: number, gap: number): Omit<FitChoice, 'lead' | 'inline'> {
@@ -60,11 +62,12 @@ export function chooseFit(cells: readonly FitCell[], avail: number, gap: number,
   // Nothing to place (every cell hidden: the flow column's Time & sales view) is the identity line alone, with no empty grid line under it.
   if (!n) return { lead: 0, inline: true, cols: 1, rows: 0, spans: [] };
   const own = cells.findIndex(c => !c.lead), leads = own < 0 ? n : own;
-  // Every cell on the line, then the line's own cells, then none: the first that fits.
+  const along = (lead: number, bare = false): number => cells.slice(0, lead).reduce((s, c) => s + (bare ? c.bare ?? c.width : c.width), 0) + lineGap * Math.max(0, lead - 1);
+  // Every cell on the line, all of them there without the captions that may go, then the line's own cells, then none: the first that fits.
+  if (inlineAvail !== null && along(n) > inlineAvail && cells.some(c => c.bare !== undefined) && along(n, true) <= inlineAvail) return { lead: n, inline: true, cols: 1, rows: 0, spans: new Array<number>(n).fill(1), bare: true };
   const options = inlineAvail === null ? [0] : [...new Set([n, leads, 0])];
   for (const lead of options) {
-    const along = lead ? cells.slice(0, lead).reduce((s, c) => s + c.width, 0) + lineGap * (lead - 1) : 0;
-    if (lead && along > inlineAvail!) continue;
+    if (lead && along(lead) > inlineAvail!) continue;
     const grid = lead < n ? gridOf(cells.slice(lead), avail, gap) : { cols: 1, rows: 0, spans: [] };
     return { lead, inline: lead === n, cols: grid.cols, rows: grid.rows, spans: [...new Array<number>(lead).fill(1), ...grid.spans] };
   }
@@ -73,7 +76,7 @@ export function chooseFit(cells: readonly FitCell[], avail: number, gap: number,
 
 /** Two choices that lay the cells out the same way. */
 export const sameFit = (a: FitChoice | null, b: FitChoice | null): boolean =>
-  !!a && !!b && a.lead === b.lead && a.cols === b.cols && a.spans.join() === b.spans.join();
+  !!a && !!b && a.lead === b.lead && a.cols === b.cols && a.bare === b.bare && a.spans.join() === b.spans.join();
 
 /** A width change smaller than this keeps the layout as it is (a select's text changing must not flip the rows back and forth). */
 const REFIT_PX = 4;
@@ -171,10 +174,12 @@ export class FitGrid {
     // the header's flow for the moment of measuring; a caption beside its select, so its width as a tile is the wider of the two.
     this.cells.classList.add('fit-measuring'); this.head.classList.add('fit-measuring-lead');
     const widths = shown.map(c => Math.ceil(c.getBoundingClientRect().width));
+    const bares: (number | undefined)[] = [];
     const tiles = shown.map((c, i) => {
       const control = c.tagName === 'LABEL' ? c.lastElementChild : null;
       if (!(control instanceof HTMLElement)) return widths[i]!;
       const w = Math.ceil(control.getBoundingClientRect().width), gap = parseFloat(getComputedStyle(c).columnGap) || 0;
+      if (c.dataset.fitBare !== undefined) bares[i] = w;
       return Math.max(w, widths[i]! - w - gap);
     });
     // The keys as tall as the selects (each frame and a touch screen draw these at their own height), square.
@@ -200,7 +205,7 @@ export class FitGrid {
     this.#quiet();
     // The room left beside it, with the gap before the first cell there.
     const room = Math.max(0, inner - line - gap);
-    const choice = chooseFit(shown.map((c, i) => ({ width: widths[i]!, tile: tiles[i]!, row: c.dataset.fit === 'row', lead: c.dataset.fit === 'lead' })), inner, cellGap, room, gap);
+    const choice = chooseFit(shown.map((c, i) => ({ width: widths[i]!, tile: tiles[i]!, ...(bares[i] !== undefined ? { bare: bares[i] } : {}), row: c.dataset.fit === 'row', lead: c.dataset.fit === 'lead' })), inner, cellGap, room, gap);
     // The same cells in the same roles (a cell that now takes a whole row is placed differently in an otherwise equal choice).
     const roles = shown.map(c => c.dataset.fit ?? '').join('|');
     const sameCells = shown.length === this.#placed.length && shown.every((c, i) => c === this.#placed[i]) && roles === this.#roles;
@@ -211,6 +216,7 @@ export class FitGrid {
     this.#place(all.slice(0, lastLead + 1));
     this.head.classList.toggle('fit-inline', choice.inline);
     this.head.classList.toggle('fit-has-lead', choice.lead > 0);
+    this.head.classList.toggle('fit-bare', choice.bare === true);
     // Tiles as wide as each other, filling the row; a cell that takes a whole row (or a lead cell that did not fit beside the name) spans it.
     this.cells.style.gridTemplateColumns = `repeat(${choice.cols}, minmax(0, 1fr))`;
     shown.forEach((c, i) => {
@@ -238,7 +244,7 @@ export class FitGrid {
     if (!this.#choice) return;
     this.#choice = null; this.#width = -1; this.#signature = ''; this.#placed = []; this.#roles = '';
     this.#place([]);
-    this.head.classList.remove('fit-inline', 'fit-has-lead', 'fit-keys-below');
+    this.head.classList.remove('fit-inline', 'fit-has-lead', 'fit-bare', 'fit-keys-below');
     this.head.style.removeProperty('--head-key');
     this.cells.style.removeProperty('grid-template-columns');
     for (const c of this.cells.children) if (c instanceof HTMLElement) c.style.removeProperty('grid-column');

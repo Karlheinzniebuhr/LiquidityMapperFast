@@ -45,6 +45,13 @@ test('a newer publication that changed only a neighbouring row of the bin does n
   assert.equal(latestRowChange(groups, 8_103, 10, 1.5e6)!.usd, -0.5e6, 'the second row was not touched by the newer publication: the older one\'s change stands');
 });
 
+test('gains and losses that cancel out in a row are no change of it: the change before stands', () => {
+  const groups = [[event(81_000, 0.1e6 + 0.2e6, { seq: 1, pub: 2 }), event(81_020, -0.3e6, { seq: 2, pub: 2 })], [event(81_000, 1e6, { seq: 3, pub: 1 })]];
+  assert.equal(latestRowChange(groups, 810, 100, 1.5e6)!.usd, 1e6);
+  assert.equal(latestRowChange([[event(81_000, 1e6 + 0.0004, { seq: 1 }), event(81_020, -1e6, { seq: 2 })], groups[1]!], 810, 100, 1.5e6)!.usd, 1e6, 'the remainder of adding them up is not a change either');
+  assert.equal(latestRowChange([[event(81_000, 0.02)]], 810, 100, 1.5e6)!.usd, 0.02, 'a cent of a cheap coin is');
+});
+
 test('how long ago reads as a person says it', () => {
   assert.equal(agoText(0), 'just now'); assert.equal(agoText(999), 'just now');
   assert.equal(agoText(1_000), '1 s ago'); assert.equal(agoText(4_400), '4 s ago'); assert.equal(agoText(59_000), '59 s ago');

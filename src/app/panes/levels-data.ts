@@ -58,6 +58,16 @@ export function groupLevels(kernels: Kernels, frame: LevelsFrame, ids: string[],
   return made;
 }
 
+/** The same grouping in one unit alone: a caller that only says sizes needs no dollars beside its coins. */
+export function groupInUnit(kernels: Kernels, frame: LevelsFrame, ids: string[], step: number, p0: number, p1: number, coins: boolean): Grouped {
+  if (!coins) return groupLevels(kernels, frame, ids, step, p0, p1);
+  const bin0 = Math.floor(p0 / step), nBins = Math.max(1, Math.min(MAX_BINS, Math.ceil(p1 / step) - bin0 + 1)), key = `${ids.join('\u0001')}\u0002${step}\u0002${bin0}\u0002${nBins}\u0002coins alone`;
+  let memo = grouped.get(frame); const hit = memo?.get(key); if (hit) return hit;
+  const made = groupFresh(kernels, frame, ids, step, bin0, nBins, true); if (!memo) { memo = new Map(); grouped.set(frame, memo); }
+  if (memo.size >= GROUP_MEMO) memo.delete(memo.keys().next().value!);
+  memo.set(key, made); return made;
+}
+
 /** With `coins`, each level is its dollars over its own price (a band of prices, `lo` < `hi`, over its middle) before it is spread over the rows. */
 function groupFresh(kernels: Kernels, frame: LevelsFrame, ids: string[], step: number, bin0: number, nBins: number, coins = false): Grouped {
   const books = ids.map(id => frame.books.find(book => book.id === id)).filter((book): book is NonNullable<typeof book> => !!book);

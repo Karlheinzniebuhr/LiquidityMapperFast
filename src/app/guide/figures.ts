@@ -245,7 +245,7 @@ const REGIONS = (w: number, h: number): { id: string; box: Box; title: string; t
     { id: 'profile', box: { x: left + chartW, y: top, w: profileW, h: chartH }, title: tg('Profile'), text: tg('The profile: the order book right now, one bar per price. Above the price are asks (sellers) in the sell colour, below are bids (buyers) in the buy colour.') },
     { id: 'depth', box: { x: left, y: top + chartH + 8, w: chartW + profileW, h: lowerH }, title: tg('Depth'), text: tg('The Depth pane: total bid and ask liquidity near the price, over time.') },
     { id: 'oi', box: { x: left, y: top + chartH + 16 + lowerH, w: chartW + profileW, h: lowerH }, title: tg('Open interest'), text: tg('The Open Interest pane: how many contracts are open, and how that changes with each candle.') },
-    { id: 'book', box: { x: bookX, y: top, w: w - bookX - 6, h: h - top - 6 }, title: tg('Order book'), text: tg('The order book ladder: every price with the size resting there, one column per exchange and a bar for the combined size.') },
+    { id: 'book', box: { x: bookX, y: top, w: w - bookX - 6, h: h - top - 6 }, title: tg('Order book'), text: tg('The order book: the price scale in the middle, the orders at each price on the left and their running totals on the right.') },
   ];
 };
 
@@ -268,8 +268,18 @@ const anatomy: Scene = {
     { const b = by.oi!; g.strokeStyle = th.text; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i <= 60; i++) { const px = b.x + 8 + i * ((b.w - 16) / 60), py = b.y + b.h - 8 - (b.h - 22) * (0.45 + 0.3 * Math.sin(i * 0.12) + 0.12 * Math.sin(i * 0.5)); i ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke(); g.lineWidth = 1; }
     // order book ladder
     { const b = by.book!; g.fillStyle = th.panel; g.fillRect(b.x, b.y, b.w, b.h); g.strokeStyle = th.line; g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-      const rows = Math.floor((b.h - 8) / 9), mid = Math.floor(rows / 2);
-      for (let i = 0; i < rows; i++) { const ask = i < mid, k = ask ? mid - i : i - mid + 1, len = (b.w - 10) * clamp(0.15 + 0.7 * Math.abs(Math.sin(k * 1.7)) * Math.exp(-k / 14)) * live; g.fillStyle = ask ? th.ask : th.bid; g.globalAlpha = 0.45; g.fillRect(b.x + 4, b.y + 4 + i * 9, len, 7); g.globalAlpha = 1; } }
+      // the scale of prices, the orders growing from it to the left (three walls among them), their totals to the right, and the live price in its window
+      const rows = Math.floor((b.h - 8) / 9), mid = Math.floor(rows / 2), scaleW = Math.max(8, Math.round(b.w * 0.16)), sx = b.x + Math.round((b.w - scaleW) * 0.6), side = b.x + b.w - 5 - sx - scaleW;
+      g.fillStyle = th.text; g.globalAlpha = 0.08; g.fillRect(sx, b.y + 1, scaleW, b.h - 2); g.globalAlpha = 1;
+      let total = 0;
+      for (const ask of [true, false]) {
+        total = 0;
+        for (let k = 1; k <= (ask ? mid : rows - mid); k++) {
+          const wall = ask ? k === 6 || k === 13 : k === 9, size = (wall ? 0.94 : clamp(0.16 + 0.42 * Math.abs(Math.sin(k * 1.7)) * Math.exp(-k / 20))) * live, y = b.y + 4 + (ask ? mid - k : mid + k - 1) * 9, len = (sx - b.x - 5) * size; total += size;
+          g.fillStyle = ask ? th.ask : th.bid; g.globalAlpha = wall ? 0.95 : 0.45; g.fillRect(sx - 1 - len, y, len, 7); g.globalAlpha = 0.28; g.fillRect(sx + scaleW + 1, y - 1, side * Math.min(1, total / (rows * 0.16)), 9); g.globalAlpha = 1;
+        }
+      }
+      g.fillStyle = th.text; g.fillRect(sx, b.y + 4 + mid * 9 - 4, scaleW, 6); }
     if (ptr) { const hit = regions.find(r => ptr.x >= r.box.x && ptr.x <= r.box.x + r.box.w && ptr.y >= r.box.y && ptr.y <= r.box.y + r.box.h && r.id !== 'toolbar') ?? regions.find(r => r.id === 'toolbar' && ptr.y <= 26);
       if (hit) { g.strokeStyle = th.ui; g.lineWidth = 2.5; g.strokeRect(hit.box.x + 1, hit.box.y + 1, hit.box.w - 2, hit.box.h - 2); g.lineWidth = 1; badge(g, hit.title, Math.min(hit.box.x + 8, w - 110), hit.box.y + 8, th); } }
     else { // with no pointer, the parts introduce themselves one after another

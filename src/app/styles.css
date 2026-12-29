@@ -183,7 +183,7 @@ html[data-frame="textmode"] .toolbar.cockpit :is(button, select) { padding: 2px 
 html[data-frame="textmode"] .toolbar.cockpit .led-btn { padding-left: 17px; }
 html[data-frame="textmode"] .toolbar.cockpit .led-btn::before { left: 5px; }
 .toolbar .deck .chips:empty { display: none; }
-/* Twelve pane switches in two rows of six (2026-11-12: the candles left them for the Chart type button, Mirror for the order book's Cues panel;
+/* Twelve pane switches in two rows of six (2026-11-12: the candles left them for the Chart type button, Mirror for the order book's settings;
    2026-11-21: Flow history joined them); the overlap of their outlines kept across the rows too. Each column is as wide as its widest name
    (toolbar.ts PANE_TOGGLES sets who shares a column), and the names' sides are 3 px, not 4: with Flow history's, 1,366 px in English in the
    default frame is one row at 0.85 with 7.5 px to spare at 3 px and two rows at 4 (measured in Chrome). Every frame's full bar takes it; the
@@ -716,6 +716,8 @@ html[data-layout="desktop"] .pane .pane-head.fit-has-lead > strong { flex: 0 1 a
 html[data-layout="desktop"] .pane .pane-head > .fit-lead[data-fit="row"]:not([hidden]) { flex: 1 1 auto; display: flex; }
 html[data-layout="desktop"] .pane .pane-head > .fit-lead[data-fit="row"] > button { flex: 1 1 0; }
 html[data-layout="desktop"] .pane .pane-head.fit-inline > .fit-cells:not(.fit-measuring) { display: none; }
+/* A caption that may go, where the cells stand on the first line only without it. */
+html[data-layout="desktop"] .pane .pane-head.fit-bare:not(.fit-measuring-lead) > .fit-lead[data-fit-bare] > .cap { display: none; }
 html[data-layout="desktop"] .pane .pane-head.fit-inline > .side-break { display: none; }
 html[data-layout="desktop"] .pane .pane-head.fit-inline > .pane-tools { order: 3; }
 /* A tile: its caption above its select, the select as wide as the tile; every tile of a row as wide as the others. A cell that takes a whole row spans it. */
@@ -735,8 +737,6 @@ html[data-layout="desktop"] .pane .side-head:not(.fit-keys-below):has(> [data-fi
    stays at the end of the first line. */
 html[data-layout="desktop"] .pane .side-head.fit-keys-below > [data-fit="key"] { order: 3; }
 html[data-layout="desktop"] .pane .pane-head > .recenter-btn { --lone: var(--lone-recenter-share); }
-html[data-layout="desktop"] .pane .pane-head > .cues-btn { --lone: var(--lone-cues-share); }
-html[data-layout="desktop"] .pane .pane-head > .books-btn { --lone: var(--lone-books-share); }
 /* How wide the first line is on its own (ui/fit-grid.ts measures it for a moment): one line as wide as its content, without the cells. */
 html[data-layout="desktop"] .pane .pane-head.fit-measuring-line { width: max-content !important; flex-wrap: nowrap !important; }
 html[data-layout="desktop"] .pane .pane-head.fit-measuring-line > :is(.fit-cells, .fit-lead, .side-break) { display: none !important; }
@@ -765,7 +765,9 @@ html[data-layout="desktop"] .pane.ladder > .pane-head.side-head { padding: 3px 6
 html[data-layout="desktop"] .pane.ladder > .pane-head > [data-fit="key"]:not([hidden]) ~ [data-fit="key"]:not([hidden]) { margin-left: -6px; }
 html[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells { column-gap: 6px; }
 :root:not([data-frame="bevel"])[data-layout="desktop"] .pane.ladder > .pane-head label.ctl > .cap { font-size: 10px; line-height: 12px; letter-spacing: .05em; text-transform: uppercase; }
-html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head > .fit-cells > label.ctl:not([hidden]) { row-gap: 1px; }
+/* Its one choice under the name (a narrow column): the caption beside its list, on one line. */
+html[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells > label.ctl:not([hidden]) { display: flex; align-items: center; column-gap: 6px; }
+html[data-layout="desktop"] .pane.ladder > .pane-head > .fit-cells > label.ctl > select { flex: 1 1 0; width: auto; }
 .pane > canvas { flex: 1 1 auto; width: 100%; min-height: 0; display: block; }
 
 .pane-head { display: flex; align-items: center; gap: 10px; min-height: 26px; padding: 2px 10px; flex: 0 0 auto; flex-wrap: wrap; border-bottom: 1px solid var(--line); font-size: 11px; }
@@ -786,7 +788,7 @@ html[data-layout="desktop"]:not([data-frame="bevel"]) .pane.ladder > .pane-head 
    controls fold behind the settings key, which opens them in a panel (pane-tune.ts); the Liquidity Tracker's figures took a line of their own. */
 html[data-layout="desktop"] .pane-head .folded { display: none; }
 html[data-layout="desktop"] .pane-head.folding > .tune-btn { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: var(--head-key, 22px); height: var(--head-key, 22px); min-height: 0; padding: 0; }
-html[data-layout="desktop"] .pane-head.folding > .tune-btn, .pane-head :is(.cvd-gear, .stats-gear) { --lone: var(--lone-sliders-15); }
+html[data-layout="desktop"] .pane-head.folding > .tune-btn, .pane-head :is(.cvd-gear, .stats-gear, .book-gear) { --lone: var(--lone-sliders-15); }
 html[data-layout="desktop"] .pane-head.tune-measuring { width: max-content !important; flex-wrap: nowrap !important; }
 html[data-layout="desktop"] .pane-head.tune-measuring > .readout { display: none !important; }
 .panel .tune-panel > .ctl { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin: 0; color: var(--text); }
@@ -1552,6 +1554,9 @@ button.help.empty:not(.open, :hover, :focus-visible), .script-row-about.empty:no
 .session-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 /* The Range panel (range/tool.ts): the selection, then one line per figure. Buy and sell are the bid and ask colours of the theme. */
 .panel-tools .spacer { flex: 1; min-width: 0; }
+/* Which exchanges have a book of their own (the Order Book in Single): all, spot or perpetual at one press, and how many that is. */
+.book-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.book-picks > .muted { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
 .range-lines { display: flex; flex-direction: column; gap: 2px; }
 .range-title { font-weight: 650; font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .range-note { margin: 2px 0 4px; }

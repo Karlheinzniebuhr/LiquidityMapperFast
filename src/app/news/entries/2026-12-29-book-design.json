@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-book-design",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "The order book has a new design: orders to the left of the price scale, running totals to the right. The top line says which side has more and how many times as much. Walls stand out and show how far away they are. Mode, Show, Venue lines and Pull/stack are under one settings button.",
+  "de": "Im neuen Orderbuch stehen die Orders links der Preisskala und die kumulierten Summen rechts. Oben siehst du, welche Seite mehr Orders hat und um welchen Faktor. Wände fallen auf und zeigen den Abstand zum aktuellen Kurs. Modus, Anzeige, Börsenlinien und Pull/Stack liegen jetzt unter einer einzigen Taste.",
+  "es": "El nuevo libro de órdenes muestra las órdenes a la izquierda de la escala de precios y los acumulados a la derecha. Arriba ves qué lado tiene más y en qué proporción. Los muros destacan e indican su distancia al precio actual. Un botón de Ajustes reúne Modo, Mostrar, Líneas por exchange y Retirado/apilado.",
+  "fr": "Le nouveau carnet d'ordres affiche les ordres à gauche de l'échelle des prix et leur cumul à droite. En haut, voyez quel côté domine et dans quelle proportion. Les murs ressortent et indiquent leur écart au prix actuel. Le bouton Réglages réunit Mode, Afficher, Lignes par plateforme et Retrait/empilement.",
+  "it": "Il nuovo libro degli ordini ha gli ordini a sinistra della scala dei prezzi e i totali cumulati a destra. In alto vedi quale lato prevale e in che proporzione. I muri risaltano e mostrano la distanza dal prezzo attuale. Il tasto Impostazioni riunisce Modo, Mostra, Linee per exchange e Ritirato/aggiunto.",
+  "ja": "オーダーブックが新しくなりました。価格目盛りの左に価格ごとの注文量、右に累計を表示します。上段で注文量が多い側と倍率がわかります。注文の壁は目立つ色で、現在値からの距離も表示されます。モード、表示、取引所ライン、プル/スタックは設定ボタンにまとまりました。",
+  "ko": "호가창이 새로워졌습니다. 가격 눈금 왼쪽에는 가격별 주문량이, 오른쪽에는 누적 주문량이 표시됩니다. 맨 위에서 어느 쪽이 더 많고 몇 배인지 볼 수 있습니다. 호가벽은 색으로 강조되며 현재가와의 거리도 표시됩니다. 모드, 표시, 거래소 선, 취소/추가는 설정 버튼 하나에 모았습니다.",
+  "pt": "No novo livro de ofertas, as ordens ficam à esquerda da escala de preços e os totais acumulados à direita. No topo, veja qual lado tem mais e em que proporção. As paredes se destacam e mostram a distância até o preço atual. O botão Configurações reúne Modo, Exibir, Linhas por corretora e Retirado/empilhado.",
+  "ru": "Стакан заявок обновился. Слева от шкалы цен заявки по уровням, справа их накопленные суммы. Верхняя строка показывает, где объём заявок больше и во сколько раз. Стены выделены, рядом указано расстояние до текущей цены. «Режим», «Показ», «Линии бирж» и «Снято/добавлено» открываются одной кнопкой настроек.",
+  "tr": "Yeni emir defterinde fiyat ölçeğinin solunda emirler, sağında biriken toplamlar var. Üst satır öndeki tarafı ve emir miktarları arasındaki oranı gösterir. Duvarlar öne çıkar ve anlık fiyata uzaklıklarını gösterir. Mod, Göster, Borsa çizgileri ve Çekilen/eklenen tek Ayarlar düğmesinde.",
+  "uk": "Стакан заявок оновився. Ліворуч від шкали цін видно ордери, праворуч їхні накопичені суми. Верхній рядок показує, де обсяг ордерів більший і в скільки разів. Стіни виділено кольором і підписано відстань до поточної ціни. «Режим», «Показ», «Лінії бірж» і «Знято/додано» відкриває одна кнопка налаштувань.",
+  "zh": "新版订单簿在价格刻度左侧显示各档挂单量，右侧显示累计挂单量。顶行标出挂单量更大的一侧及其倍数。挂单墙突出显示，并标注与现价的距离。模式、显示、交易所曲线和撤单/挂单都可通过同一个设置按钮打开。"
+ }
+}

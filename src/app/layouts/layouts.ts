@@ -156,7 +156,8 @@ export function samePanes(a: PaneArrangement, b: PaneArrangement, tolerance = 8)
 export function carriedSettings(raw: Partial<Settings>): Partial<Settings> {
   const full = readSettings(raw), out: Record<string, unknown> = {};
   // A layout from when the profile along the top was the measure strip carries it as that: read into the profile's settings (`readSettings`), which it therefore names.
-  const named = (key: string): boolean => Object.hasOwn(raw, key) || (key === 'traded' && Object.hasOwn(raw, 'measureStrip'));
+  // One from before the order book had views says by its mode which of them it shows.
+  const named = (key: string): boolean => Object.hasOwn(raw, key) || (key === 'traded' && Object.hasOwn(raw, 'measureStrip')) || (key === 'bookViews' && Object.hasOwn(raw, 'ladderMode'));
   for (const key of LAYOUT_KEYS) if (named(key)) out[key] = full[key];
   if (out.vwap) { const { anchors: _anchors, ...vwap } = full.vwap; out.vwap = vwap; }
   if (out.traded) { const { zone: _zone, anchors: _profileAnchors, ...traded } = full.traded; out.traded = traded; }

@@ -1,4 +1,4 @@
-import { el, setHidden } from './dom.ts';
+import { el, setHidden, setWords } from './dom.ts';
 import { isPhone, layoutMode, onLayoutMode } from './device.ts';
 import { openMenu, type MenuItem } from './menu.ts';
 import { itemsOf } from './touch-select.ts';
@@ -92,6 +92,8 @@ export interface HeadSpec {
   press?(anchor: HTMLElement): void;
   /** A key of its own between the slot and the settings key (the Depth pane's lens). */
   key?: HTMLElement;
+  /** The longest things that key says beside its picture (the Order Book's view): it is as wide as those need, and shows the picture alone where the answer would have no room. */
+  keyWords?(): readonly string[];
 }
 
 const helpOf = (spec: HeadSpec): HelpId => typeof spec.help === 'function' ? spec.help() : spec.help;
@@ -100,7 +102,7 @@ const helpOf = (spec: HeadSpec): HelpId => typeof spec.help === 'function' ? spe
 
 /** The slot's least key, a finger's; the gaps and keys beside it are the stylesheet's (pane-head.css). */
 export const KEY = 40, GAP = 8, EDGE = 10, ROW = 44;
-const PAD_FULL = 12, PAD_TIGHT = 6, ARROW = 18;
+const PAD_FULL = 12, PAD_TIGHT = 6, ARROW = 18, /** What a key that says something holds beside its words: padding, border, picture, arrow and the gaps, and a pixel to spare. */ KEY_MARK = 60;
 export const LEAD_SIZES = [16, 15, 14] as const;
 export interface RowFit { form: 'full' | 'tight' | 'list'; /** Each key's width, or the one list key's. */ cols: number[]; lead: number }
 
@@ -170,10 +172,9 @@ export function plateShows(tab: string): void {
   if (tab === plateTab) return;
   plateTab = tab; drawer?.close(false);
   if (!plate) return;
-  write(plate.name, ''); write(plate.scope, ''); plate.scope.className = 'ph-scope';
+  setWords(plate.name, ''); setWords(plate.scope, ''); plate.scope.className = 'ph-scope';
   byTab.get(tab)?.plate();
 }
-const write = (node: Element, text: string): void => { if (node.textContent !== text) node.textContent = text; };
 
 /* ---- measuring words without laying out the page ----------------------------------------------------------------------------------------- */
 
@@ -242,7 +243,7 @@ class SlotKeys {
     this.#keys.forEach((k, i) => { k.ariaChecked = String(i === at); k.tabIndex = i === at ? 0 : -1; });
     this.#cap.style.setProperty('--at', `${this.#cols.slice(0, at).reduce((a, b) => a + b, 0)}px`); this.#cap.style.setProperty('--wide', `${this.#cols[at] ?? KEY}px`);
     const now = this.#options[at];
-    write(this.#list.firstElementChild!, now?.label ?? ''); this.#list.ariaLabel = `${this.name}: ${now?.label ?? ''}`;
+    setWords(this.#list.firstElementChild!, now?.label ?? ''); this.#list.ariaLabel = `${this.name}: ${now?.label ?? ''}`;
   }
 }
 
@@ -389,14 +390,14 @@ class Drawer {
         openMenu(key, itemsOf(select), String(select.selectedIndex), { onPreview: () => {}, onSelect: id => { const o = select.options[Number(id)]; if (o) choose(select, o.value); changed(); } }, 'right', { title: row.label, keepPanel: true });
       };
       root.append(key);
-      return { root, sync: r => { row = r as typeof first; const says = row.kind === 'key' ? row.text : row.select.selectedOptions[0]?.text ?? ''; write(text, says); key.ariaLabel = `${row.label}: ${says}`; } };
+      return { root, sync: r => { row = r as typeof first; const says = row.kind === 'key' ? row.text : row.select.selectedOptions[0]?.text ?? ''; setWords(text, says); key.ariaLabel = `${row.label}: ${says}`; } };
     }
     if (first.kind === 'fader') {
       let row = first; const range = el('input', { type: 'range', min: String(first.min), max: String(first.max), step: String(first.step), ariaLabel: first.label }), value = el('output', { class: 'ph-value' });
-      range.oninput = () => { row.set(Number(range.value)); write(value, row.say(Number(range.value))); };
+      range.oninput = () => { row.set(Number(range.value)); setWords(value, row.say(Number(range.value))); };
       range.onchange = () => { row.done?.(Number(range.value)); changed(); };
       root.append(el('span', { class: 'ph-fader' }, range, value));
-      return { root, sync: r => { row = r as typeof first; if (Number(range.value) !== row.value) range.value = String(row.value); write(value, row.say(row.value)); } };
+      return { root, sync: r => { row = r as typeof first; if (Number(range.value) !== row.value) range.value = String(row.value); setWords(value, row.say(row.value)); } };
     }
     let row = first; root.classList.add('many');
     const keys = first.keys.map(k => { const b = el('button', { type: 'button', class: 'ph-lamp', textContent: k.label, onclick: () => { row.toggle(k.id); changed(); } }); if (k.tip) setTip(b, k.tip); return b; });
@@ -407,7 +408,7 @@ class Drawer {
   /** The figures as a table: names at the left, figures under their columns at the right, each in its side's colour. */
   #figures(): void {
     const now = this.head.spec.reading?.() ?? null, box = this.#body.querySelector<HTMLElement>('.ph-figures')!;
-    write(this.#when, now?.when ?? '');
+    setWords(this.#when, now?.when ?? '');
     const rows = now?.rows ?? [], width = Math.max(0, ...rows.map(r => r.cells.length)), shape = `${(now?.cols ?? []).join('\u0001')}|${rows.map(r => `${r.name}\u0001${r.cells.length}${r.rule ? 'r' : ''}${r.strong ? 's' : ''}${r.color ?? ''}`).join('\u0002')}|${(now?.notes ?? []).join('\u0002')}`;
     if (shape !== this.#shape) {
       this.#shape = shape;
@@ -424,7 +425,7 @@ class Drawer {
     const lines = box.querySelectorAll('tbody tr');
     rows.forEach((r, i) => r.cells.forEach((c, k) => {
       const cell = lines[i]!.children[k + 1] as HTMLElement, piece: Piece = typeof c === 'string' ? { text: c } : c, tone = piece.tone ?? '', color = piece.color ?? '';
-      write(cell, piece.text); if (cell.className !== tone) cell.className = tone;
+      setWords(cell, piece.text); if (cell.className !== tone) cell.className = tone;
       if (cell.dataset.ink !== color) { cell.dataset.ink = color; cell.style.color = color; }
     }));
   }
@@ -529,7 +530,7 @@ export class PaneHead {
   plate(): void {
     if (!plate || !this.spec.tab || this.spec.tab !== plateTab) return;
     const { at, caveat, scope } = this.#said, cls = at ? 'ph-scope at' : caveat ? 'ph-scope caveat' : 'ph-scope';
-    write(plate.name, this.spec.name); write(plate.scope, at || caveat || scope || '');
+    setWords(plate.name, this.spec.name); setWords(plate.scope, at || caveat || scope || '');
     if (plate.scope.className !== cls) plate.scope.className = cls;
   }
 
@@ -552,7 +553,7 @@ export class PaneHead {
   }
   #fit(): void {
     if (!this.#width) return;
-    const others = (this.spec.key && !this.spec.key.hidden ? KEY + GAP : 0) + KEY + GAP, free = this.#width - others;
+    const others = (this.spec.key && !this.spec.key.hidden ? this.#keyWidth() + GAP : 0) + KEY + GAP, free = this.#width - others;
     this.#leadSize = 16; this.#less = false;
     if (this.#slot && !this.#slot.root.hidden) {
       const labels = this.#slot.labels.map(l => widthOf(l, 13, 600, this.face));
@@ -564,6 +565,16 @@ export class PaneHead {
     this.#leadKey = this.#restKey = ''; this.#paint(true);
   }
 
+  /** A key that says something is as wide as the longest of it, beside the longest answer in its few words. */
+  #keyWidth(): number {
+    const { key, keyWords } = this.spec; if (!key || !keyWords) return KEY;
+    const whole = Math.ceil(Math.max(0, ...keyWords().map(w => widthOf(w, 13, 600, this.face)))) + KEY_MARK, least = Math.max(0, ...(this.spec.narrow?.() ?? this.spec.widest?.() ?? []).map(w => widthOf(w, 15, 700, this.face))) + (this.spec.reading ? 14 : 0);
+    const short = this.#width - whole - KEY - 2 * GAP < least, w = short ? KEY + 12 : whole;
+    key.classList.toggle('short', short); key.style.width = `${w}px`; return w;
+  }
+  /** Put its own key (back) into the row: a window that is a computer's now and a phone's later has the key in another place meanwhile. */
+  seat(key: HTMLElement): void { key.classList.add('ph-key'); this.settings.before(key); if (this.#width) this.#fit(); }
+
   #paint(fitted: boolean): void {
     if (!this.#width && !fitted) return;
     const { lead: whole, caveat, at } = this.#said, few = this.#less && !!whole.less, lead = few ? { ...whole, text: whole.less! } : whole, rest = (few ? this.#said.lessRest : null) ?? this.#said.rest ?? [], upright = this.spec.tab && layoutMode() !== 'phone-landscape';
@@ -571,7 +582,7 @@ export class PaneHead {
     const extra: Piece[] = upright ? [] : [...(at ? [{ text: at }] : []), ...(caveat ? [{ text: caveat, tone: 'warn' as const }] : [])];
     const line = [...extra, ...rest].filter(p => p.text), key = `${lead.text}\u0001${lead.tone ?? ''}`, lineKey = line.map(p => `${p.text}\u0001${p.tone ?? ''}`).join('\u0002');
     if (key !== this.#leadKey) {
-      this.#leadKey = key; const b = this.#lead.firstElementChild!; write(b, lead.text); b.className = lead.tone ?? '';
+      this.#leadKey = key; const b = this.#lead.firstElementChild!; setWords(b, lead.text); b.className = lead.tone ?? '';
       // The longest answer had its room when the row was fitted; one longer still is written smaller rather than cut.
       const wide = widthOf(lead.text, 16, 700, this.face), room = this.#room - (this.spec.reading ? 14 : 0), size = Math.max(11, Math.min(this.#leadSize, Math.floor(16 * room / Math.max(1, wide) * 2) / 2));
       const px = `${size}px`; if (this.#lead.style.fontSize !== px) this.#lead.style.fontSize = px;
@@ -582,7 +593,10 @@ export class PaneHead {
       // Two figures that are a pair stay one: the bare figures in their sides' colours before one of them would leave alone, and then both leave.
       let shown = line, n = fits(line);
       if (line.slice(n).some(p => p.less)) { shown = line.map(p => p.less ? { text: p.less, tone: p.lessTone ?? p.tone ?? '' } : p); n = fits(shown); if (line.slice(n).some(p => p.less)) n = Math.min(n, line.findIndex(p => p.less)); }
-      this.#rest.replaceChildren(...shown.slice(0, n).map(p => el('span', { textContent: p.text, class: p.tone ?? '' })));
+      // The words there are changed in place (`setWords`).
+      const said = shown.slice(0, n), spans = this.#rest.children;
+      if (spans.length !== n) this.#rest.replaceChildren(...said.map(p => el('span', { textContent: p.text, class: p.tone ?? '' })));
+      else said.forEach((p, i) => { const span = spans[i]!; setWords(span, p.text); if (span.className !== (p.tone ?? '')) span.className = p.tone ?? ''; });
     }
     const opens = this.#said.opens !== false;
     if (this.answer instanceof HTMLButtonElement && this.answer.classList.contains('shut') === opens) this.answer.classList.toggle('shut', !opens);

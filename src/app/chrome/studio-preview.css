@@ -311,71 +311,81 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   padding: 4px 5px;
-  gap: 2px;
-  font: 500 10px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 500 10px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
 }
 .ls-mini-scope .ls-mini-book-side {
+  flex: 9 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 1.5px;
 }
-.ls-mini-scope .ls-mini-book-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1px 3px;
-  overflow: hidden;
-  border-radius: 1px;
-}
-.ls-mini-scope .ls-mini-book-bar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: var(--w, 40%);
-  pointer-events: none;
-}
-.ls-mini-scope .ls-mini-book-bar.ask {
-  background: color-mix(in srgb, var(--ask) 22%, transparent);
-}
-.ls-mini-scope .ls-mini-book-bar.bid {
-  background: color-mix(in srgb, var(--bid) 22%, transparent);
-}
-.ls-mini-scope .ls-mini-book-px,
-.ls-mini-scope .ls-mini-book-sz {
-  position: relative;
-  z-index: 1;
-}
-.ls-mini-scope .ls-mini-book-row.ask .ls-mini-book-px {
-  color: var(--ask-ink, var(--ask));
-}
-.ls-mini-scope .ls-mini-book-row.bid .ls-mini-book-px {
-  color: var(--bid-ink, var(--bid));
-}
-.ls-mini-scope .ls-mini-book-sz {
-  color: var(--text);
-  opacity: .88;
-}
+/* As on the page: the orders grow leftward from the scale, the prices stand on it, the totals add up on its right. */
+.ls-mini-scope .ls-mini-book-row,
 .ls-mini-scope .ls-mini-book-spread {
-  display: flex;
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 6.6ch minmax(0, .8fr);
   align-items: center;
-  justify-content: space-between;
-  padding: 2px 4px;
-  margin: 1px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+}
+/* The live price in its window on the scale, the line it stands on across the book. */
+.ls-mini-scope .ls-mini-book-spread {
+  background: linear-gradient(var(--bid), var(--bid)) center / 100% 1px no-repeat;
+}
+.ls-mini-scope .ls-mini-book-row.ask {
+  --side: var(--ask);
+}
+.ls-mini-scope .ls-mini-book-row.bid {
+  --side: var(--bid);
+}
+.ls-mini-scope .ls-mini-book-sz {
+  align-self: stretch;
+  align-content: center;
+  padding: 0 3px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text);
+  background: linear-gradient(to left, color-mix(in srgb, var(--side) 42%, var(--panel)) var(--w, 40%), transparent 0);
+  box-shadow: inset 0 -1.5px var(--panel);
+}
+.ls-mini-scope .ls-mini-book-row.wall .ls-mini-book-sz {
+  font-weight: 700;
+  color: var(--panel);
+  background-image: linear-gradient(to left, var(--side) var(--w, 40%), transparent 0);
+}
+.ls-mini-scope .ls-mini-book-px {
+  align-self: stretch;
+  align-content: center;
+  text-align: center;
+  font-size: 9px;
+  color: var(--muted);
   background: color-mix(in srgb, var(--title) 75%, var(--panel));
 }
-.ls-mini-scope .ls-mini-spread-px {
+.ls-mini-scope .ls-mini-book-row.wall .ls-mini-book-px {
   font-weight: 700;
-  color: var(--bid-ink, var(--bid));
+  color: var(--text);
+}
+.ls-mini-scope .ls-mini-book-sum {
+  align-self: stretch;
+  width: var(--t, 0%);
+  border-right: 1px solid var(--side);
+  background: color-mix(in srgb, var(--side) 24%, transparent);
+}
+.ls-mini-scope .ls-mini-spread-px {
+  grid-column: 2;
+  justify-self: center;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-weight: 700;
+  color: var(--panel);
+  background: var(--bid);
 }
 .ls-mini-scope .ls-mini-spread-bp {
+  align-self: start;
+  justify-self: end;
   font-size: 9px;
   color: var(--muted);
 }

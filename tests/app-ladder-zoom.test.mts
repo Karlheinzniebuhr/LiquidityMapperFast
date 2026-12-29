@@ -174,12 +174,11 @@ test('a drag through the whole range moves the rows smoothly: the price under a 
   }
 });
 
-test('a zoom holds the mark while the book is centred on it, the price under the pointer once it is not or with Alt held', () => {
-  assert.equal(holdsMark({ offsetRows: 0, alt: false, mark: 84_000 }), true);
-  assert.equal(holdsMark({ offsetRows: 3, alt: false, mark: 84_000 }), false, 'scrolled off the mark: about the pointer');
-  assert.equal(holdsMark({ offsetRows: -1, alt: false, mark: 84_000 }), false);
-  assert.equal(holdsMark({ offsetRows: 0, alt: true, mark: 84_000 }), false, 'Alt asks for the pointer');
-  assert.equal(holdsMark({ offsetRows: 0, alt: false, mark: 0 }), false, 'no price yet');
+test('a zoom holds the mark while the book follows it, the price under the pointer once it does not or with Alt held', () => {
+  assert.equal(holdsMark({ follow: true, alt: false, mark: 84_000 }), true);
+  assert.equal(holdsMark({ follow: false, alt: false, mark: 84_000 }), false, 'taken away from the mark: about the pointer');
+  assert.equal(holdsMark({ follow: true, alt: true, mark: 84_000 }), false, 'Alt asks for the pointer');
+  assert.equal(holdsMark({ follow: true, alt: false, mark: 0 }), false, 'no price yet');
 });
 
 test('the map zooms its price axis about the current price when asked to: the price stays on the same row however far it is zoomed', () => {

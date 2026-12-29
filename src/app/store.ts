@@ -37,6 +37,8 @@ import { readBookMarkets, type BookMarkets } from './book-markets.ts';
 import { readPullWindow, type PullWindow } from './panes/pull-stack.ts';
 import { readLadderLength, type LadderLength } from './panes/ladder-weight.ts';
 import { readLadderCues, type LadderCues } from './panes/ladder-cue-settings.ts';
+import { readBookViews, type BookViews } from './panes/book-view.ts';
+import { readReach, type Reach } from './panes/book-steps.ts';
 import { readDepthSettings, type DepthSettings, type DepthSource } from './depth-settings.ts';
 import { readDepthCopies, type DepthCopy } from './depth-copies.ts';
 import type { EngineState } from './sound/engine.ts';
@@ -244,6 +246,10 @@ export interface AppState {
   /** The visitor's own looks for the Liquidations layer (liq-map.ts `readLiqLooks`): theirs, not a layout's. */
   liqLooks: LiqSavedLook[];
   grouping: 'auto' | number;
+  /** The order book's view, apart for a phone held upright and for the book beside the map (panes/book-view.ts), and how far from the price Both sides reaches, in percent. */
+  bookViews: BookViews;
+  bookReach: Reach;
+  /** By exchange: a column for each exchange (`aggregated`) or a book for each (`single`); `compact` in a save from when By price was a mode beside those two. */
   ladderMode: LadderMode;
   ladderShow: LadderShow;
   /** How many venue lines the Compact book draws over its running total (0: none; panes/ladder-curves.ts). */
@@ -395,7 +401,7 @@ export function savedUnits(saved: Partial<AppState>): Units {
   return Object.hasOwn(saved, 'units') ? readUnits(saved.units) : 'coin';
 }
 
-const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'phoneStats', 'takesLane', 'levelsPicked', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
+const PERSISTED: (keyof AppState)[] = ['keepAwake', 'tabPrice', 'tabIcon', 'phoneHistory', 'phoneTape', 'phoneTapeTab', 'ladderLength', 'phoneFlow', 'phoneStats', 'takesLane', 'levelsPicked', 'cellDetails', 'scriptBars', 'barCollapsed', 'material', 'wavesKept', 'waveStrength', 'glass', 'hand', 'timeZone', 'units', 'timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'heatmapSource', 'disabledVenues', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'liqLooks', 'vwap', 'tpo', 'footprint', 'delta', 'sounds', 'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'bookViews', 'bookReach', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'ladderVenue', 'ladderVenues', 'theme', 'look', 'themePicked', 'themeSlots', 'defaultsRev', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'draw', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'];
 /**
  * The saved settings: the saved keys only, from an object (a backup can bring any text here, backup.ts). The keys spread into the state as
  * they are, without a reader of their own below, are checked for their type here; every other one is read field by field further on.
@@ -426,7 +432,7 @@ export type LadderCurves = (typeof LADDER_CURVES)[number];
 
 /** The settings a saved layout holds: what the chart shows and how, never the coin, the venues, the theme, the time zone or the sounds. */
 export const LAYOUT_KEYS = ['timeframe', 'layer', 'show', 'cvd', 'flowView', 'trades', 'scope', 'highlight', 'absorption', 'tradeBubbles', 'liquidations', 'keyLevels', 'liqLevels', 'liqMap', 'vwap', 'tpo', 'footprint', 'delta',
-  'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'] as const satisfies readonly (keyof AppState)[];
+  'heat', 'lt', 'barStats', 'barStatOptions', 'grouping', 'bookViews', 'bookReach', 'ladderMode', 'ladderShow', 'ladderCurves', 'pullStack', 'ladderCues', 'depthBands', 'depthSource', 'liqBands', 'depthCopies', 'depthFirst', 'traded', 'oiMarkets', 'oiChange', 'fundingVenue', 'fundingTable', 'oiTable', 'lsTable', 'ltTable', 'deltaTable', 'sizesTable', 'sizeBars', 'lsMetric', 'lsExchanges', 'lsHl', 'lsHlUnit', 'lsView', 'lsNetGroups', 'customMarkets', 'bookMarkets', 'bookPicks', 'chartType', 'extremeTags', 'candleColors', 'hiddenLines'] as const satisfies readonly (keyof AppState)[];
 export type Settings = Pick<AppState, (typeof LAYOUT_KEYS)[number]>;
 
 /** The timeframes (hub.ts TIMEFRAMES; a test keeps the two the same). */
@@ -486,9 +492,12 @@ export function readSettings(saved: Partial<Record<keyof AppState, unknown>>): S
     barStats: Array.isArray(saved.barStats) ? saved.barStats.filter((id): id is string => typeof id === 'string').slice(0, 64) : [...DEFAULT_BAR_STATS],
     barStatOptions: readStatOptions(saved.barStatOptions),
     grouping: saved.grouping === 'auto' || (typeof saved.grouping === 'number' && Number.isFinite(saved.grouping) && saved.grouping > 0) ? saved.grouping : 'auto',
+    // New on 2026-12-28: a save from before holds neither, and one that chose something in the book's settings goes on showing it (`readBookViews`).
+    bookViews: readBookViews(saved.bookViews, { mode: saved.ladderMode, show: saved.ladderShow, pull: saved.pullStack, length: saved.ladderLength, curves: saved.ladderCurves === 5 && Number(saved.defaultsRev ?? 0) < 12 ? 0 : saved.ladderCurves }),
+    bookReach: readReach(saved.bookReach),
     // Compact is the default since 2026-10-12 (Aggregated before): a page that saved Aggregated keeps it, since a choice and the old default look the same.
     ladderMode: saved.ladderMode === 'single' || saved.ladderMode === 'aggregated' ? saved.ladderMode : 'compact',
-    ladderCurves: LADDER_CURVES.includes(saved.ladderCurves as LadderCurves) ? saved.ladderCurves as LadderCurves : 5,
+    ladderCurves: LADDER_CURVES.includes(saved.ladderCurves as LadderCurves) ? saved.ladderCurves as LadderCurves : 0,
     ladderShow: saved.ladderShow === 'levels' || saved.ladderShow === 'cumulative' ? saved.ladderShow : 'both',
     oiMarkets: saved.oiMarkets === 'chart' || saved.oiMarkets === 'custom' ? saved.oiMarkets : 'all',
     // New on 2026-11-07: no save holds a choice, so the bars by who opened show for every save (it needs no revision of the defaults).
@@ -626,8 +635,11 @@ function slotTheme(v: unknown, dark: boolean): string | null {
  * visitor keeps the marks they have.
  * No revision for 2026-12-22 (Karl: "enable waves by default now on desktop as well ... new visitors"): a first visit on any screen opens with
  * Waves on. Every save holds its material, so a returning desktop visitor keeps Waves as they have it, on or off.
+ * Revision 12 (2026-12-24, the Order Book's new design): the book opens on both sides' running totals, each with the other side's behind it,
+ * where the lines of the five largest venues were (`ladderCurves`). Every save wrote those five down whether chosen or not, so a save of
+ * revision 11 or older holding five reads as none once; three or eight lines, and any number in a save of revision 12, are kept.
  */
-export const DEFAULTS_REV = 11;
+export const DEFAULTS_REV = 12;
 
 export function initialState(phone: boolean = isPhone(), touch: boolean = isCoarse()): AppState {
   const saved = readSaved();
@@ -679,6 +691,8 @@ export function initialState(phone: boolean = isPhone(), touch: boolean = isCoar
   if (rev < 10 && state.units === 'usd') state.units = 'coin';
   // Revision 11: Spot and perps apart on every screen. Classic in an older save is the default it wrote down, read as apart once.
   if (rev < 11 && state.heat.scale === 'classic') state.heat = { ...state.heat, scale: 'apart' };
+  // Revision 12: the book's totals without the venues' lines. Five in an older save are the default it wrote down, read as none once.
+  if (rev < 12 && state.ladderCurves === 5) state.ladderCurves = 0;
   state.defaultsRev = DEFAULTS_REV;
   const savedTheme = resolveThemeId(state.theme);
   // A save of revision 7 or later says itself: one that never picked a theme follows today's default, whatever default it wrote down. An older

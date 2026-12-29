@@ -118,15 +118,15 @@ const SHOW_HAND_MS = 320;
 
 /** How often the miniature follows the page behind it: often enough to be the live chart, seldom enough that trying a look stays smooth. */
 const LIVE_EVERY_MS = 2_000;
-const FLOW_ROWS = 5, BOOK_ROWS = 6;
+const FLOW_ROWS = 5, BOOK_ROWS = 9;
 
 /** The figures beside the sample chart. */
 const SAMPLE_FIGURES: MiniFigures = {
   symbol: 'BTCUSDT', coin: 'BTC', timeframe: '15m', connection: { text: t('Sample data'), live: false }, venues: '',
   ramp: { lo: '$50K', hi: '$4M' }, price: '78,422.7',
   book: {
-    asks: [['78,480', '24.8', 78], ['78,470', '13.2', 42], ['78,460', '31.4', 91], ['78,450', '18.6', 56], ['78,440', '9.5', 34], ['78,430', '21.0', 64]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
-    bids: [['78,420', '22.4', 68], ['78,410', '14.1', 46], ['78,400', '28.9', 85], ['78,390', '16.3', 52], ['78,380', '34.2', 94], ['78,370', '11.8', 38]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
+    asks: [['78,510', '17.4', 30], ['78,500', '58.2', 100], ['78,490', '15.9', 27], ['78,480', '24.8', 43], ['78,470', '13.2', 23], ['78,460', '31.4', 54], ['78,450', '18.6', 32], ['78,440', '9.5', 16], ['78,430', '21.0', 36]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
+    bids: [['78,420', '22.4', 38], ['78,410', '14.1', 24], ['78,400', '28.9', 50], ['78,390', '16.3', 28], ['78,380', '31.2', 54], ['78,370', '11.8', 20], ['78,360', '19.6', 34], ['78,350', '47.5', 82], ['78,340', '26.7', 46]].map(([price, size, width]) => ({ price, size, width }) as MiniBookRow),
     spread: '0.1bp',
   },
   depth: { bids: '$14.8M', asks: '$9.2M', top: { venue: venueLabel('binance'), share: '44%' } },
@@ -307,10 +307,10 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
 
   const mapPane = el('section', { class: 'pane heat ls-mini-map' }, mapCanvas, mapHud, mapTools);
 
-  interface BookRowParts { readonly root: HTMLElement; readonly bar: HTMLElement; readonly price: HTMLElement; readonly size: HTMLElement }
+  interface BookRowParts { readonly root: HTMLElement; readonly price: HTMLElement; readonly size: HTMLElement }
   const bookRow = (side: 'ask' | 'bid'): BookRowParts => {
-    const bar = el('span', { class: `ls-mini-book-bar ${side}` }), price = el('span', { class: 'ls-mini-book-px' }), size = el('span', { class: 'ls-mini-book-sz' });
-    return { root: el('div', { class: `ls-mini-book-row ${side}` }, bar, price, size), bar, price, size };
+    const price = el('span', { class: 'ls-mini-book-px' }), size = el('span', { class: 'ls-mini-book-sz' });
+    return { root: el('div', { class: `ls-mini-book-row ${side}` }, size, price, el('span', { class: 'ls-mini-book-sum' })), price, size };
   };
   const askRows = Array.from({ length: BOOK_ROWS }, () => bookRow('ask')), bidRows = Array.from({ length: BOOK_ROWS }, () => bookRow('bid'));
   const spreadPrice = el('span', { class: 'ls-mini-spread-px' }), spreadBp = el('span', { class: 'ls-mini-spread-bp' });
@@ -322,10 +322,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     ),
     el('div', { class: 'ls-mini-book-body' },
       el('div', { class: 'ls-mini-book-side asks' }, ...askRows.map(r => r.root)),
-      el('div', { class: 'ls-mini-book-spread' },
-        spreadPrice,
-        spreadBp,
-      ),
+      el('div', { class: 'ls-mini-book-spread' }, spreadPrice, spreadBp),
       el('div', { class: 'ls-mini-book-side bids' }, ...bidRows.map(r => r.root)),
     ),
   );
@@ -454,10 +451,19 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     row.tip.className = r.share >= 0 ? 'up' : 'down'; row.root.classList.toggle('less', r.share < 0);
     row.bar.style.setProperty('--v', `${(Math.abs(r.share) * 50).toFixed(1)}%`);
   });
-  const writeBook = (rows: readonly BookRowParts[], from: readonly MiniBookRow[] | undefined): void => rows.forEach((row, i) => {
-    const r = from?.[i];
-    say(row.price, r?.price ?? ''); say(row.size, r?.size ?? ''); row.bar.style.setProperty('--w', `${r?.width ?? 0}%`);
-  });
+  /** The orders left of the scale, what they add up to from the price outward on its right; a row far larger than the others stands in full colour, as on the page. */
+  const writeBook = (asks: readonly MiniBookRow[], bids: readonly MiniBookRow[]): void => {
+    const width = (r: MiniBookRow | undefined): number => r?.width ?? 0, sum = (rows: readonly MiniBookRow[]): number => rows.reduce((a, r) => a + r.width, 0);
+    const whole = Math.max(sum(asks), sum(bids)) || 1, sizes = [...asks, ...bids].map(width).sort((a, b) => b - a), usual = sizes[sizes.length >> 1] ?? 0, wall = usual > 0 ? Math.max(usual * 1.6, sizes[1] ?? 0) : Infinity;
+    for (const [parts, rows, ask] of [[askRows, asks, true], [bidRows, bids, false]] as const) {
+      let total = 0;
+      for (let k = 0; k < parts.length; k++) {
+        const i = ask ? parts.length - 1 - k : k, row = parts[i]!, r = rows[i]; total += width(r);
+        say(row.price, r?.price ?? ''); say(row.size, r?.size ?? ''); row.root.classList.toggle('wall', width(r) >= wall);
+        row.root.style.setProperty('--w', `${width(r)}%`); row.root.style.setProperty('--t', `${(total / whole * 100).toFixed(1)}%`);
+      }
+    }
+  };
   const writeFigures = (f: MiniFigures): void => {
     const { flow, book, depth } = f, names = Object.keys(TIMEFRAMES), at = names.indexOf(f.timeframe), beside = at >= 2 ? [at - 2, at - 1] : at === 1 ? [0, 2] : [1, 2];
     say(coinBtn, f.coin); say(tfOn, f.timeframe); tfExtra.forEach((node, i) => say(node, names[beside[i]!] ?? ''));
@@ -470,7 +476,7 @@ export function createLookPreview(opts: LookPreviewOptions): LookPreviewControll
     turn(deltaStat, up); turn(stripNet, up);
     writeFlow(venueRows, flow?.venues ?? []); writeFlow(sizeRows, flow?.sizes ?? []);
     show(venueBox, !!flow?.venues.length); show(sizeBox, !!flow?.sizes.length);
-    writeBook(askRows, book?.asks); writeBook(bidRows, book?.bids);
+    writeBook(book?.asks ?? [], book?.bids ?? []);
     say(spreadPrice, f.price); say(spreadBp, book?.spread ?? '');
     say(cardPrice, f.price); say(cardBids, depth?.bids ?? '–'); say(cardAsks, depth?.asks ?? '–');
     say(cardVenue, depth?.top?.venue ?? '–'); say(cardShare, depth?.top?.share ?? '');

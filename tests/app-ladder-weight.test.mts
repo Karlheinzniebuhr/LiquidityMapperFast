@@ -40,5 +40,5 @@ test('empty rows count for nothing: a gap or a book that ends makes no infinite 
 
 test('the choice: by distance unless the save says by size; only a phone draws by distance', () => {
   assert.equal(readLadderLength(undefined), 'distance'); assert.equal(readLadderLength('size'), 'size'); assert.equal(readLadderLength('x'), 'distance');
-  assert.match(fs.readFileSync('src/app/panes/ladder-pane.ts', 'utf8'), /isPhone\(\) && [^;\n]*ladderLength === 'distance'/);
+  assert.match(fs.readFileSync('src/app/panes/ladder-pane.ts', 'utf8'), /phone = isPhone\(\);[\s\S]*const byDistance = phone && state\.ladderLength === 'distance';/);
 });

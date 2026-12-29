@@ -256,3 +256,13 @@ test('revision 11: Colour scale opens on Spot and perps apart on every screen (K
     assert.equal(initialState(false, false).heat.scale, 'apart', 'unknown scale -> apart');
   });
 });
+
+test('revision 12: the order book opens without its venue lines on every screen (2026-12-24); the five an older save wrote down are off once', () => {
+  assert.ok(DEFAULTS_REV >= 12);
+  const screens = [[false, false], [true, true], [true, false], [false, true]] as const;
+  saved(null, () => { for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).ladderCurves, 0, `a first visit (${phone}, ${touch})`); });
+  saved({ defaultsRev: 11, ladderCurves: 5 }, () => { for (const [phone, touch] of screens) assert.equal(initialState(phone, touch).ladderCurves, 0, 'five was the default'); });
+  for (const n of [0, 3, 8] as const) saved({ defaultsRev: 11, ladderCurves: n }, () => assert.equal(initialState(false, false).ladderCurves, n, `${n} was a choice`));
+  saved({ defaultsRev: 5 }, () => assert.equal(initialState(false, false).ladderCurves, 0));
+  saved({ defaultsRev: DEFAULTS_REV, ladderCurves: 5 }, () => assert.equal(initialState(false, false).ladderCurves, 5, 'five chosen under the new revision: kept'));
+});

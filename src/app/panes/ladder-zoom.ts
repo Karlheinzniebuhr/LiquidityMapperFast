@@ -113,11 +113,11 @@ export function offsetHolding(o: { mark: number; step: number; rowH: number; pri
 }
 
 /**
- * What a zoom holds still. The mark stays on its line while the book is centred on it (so the book swells and shrinks around the price and
- * nothing slides past), and the price under the pointer stays where it is once the book has been scrolled off the mark or with Alt held.
- * The wheel, a drag on the price column and a pinch follow this one rule.
+ * What a zoom holds still. The live price stays where its window is while the book follows it (so the book swells and shrinks around the price and
+ * nothing slides past), and the price under the pointer stays where it is once a hand has taken the book away from the price or with Alt held.
+ * The wheel, a drag on the scale and a pinch follow this one rule.
  */
-export const holdsMark = (o: { offsetRows: number; alt: boolean; mark: number }): boolean => o.offsetRows === 0 && !o.alt && o.mark > 0;
+export const holdsMark = (o: { follow: boolean; alt: boolean; mark: number }): boolean => o.follow && !o.alt && o.mark > 0;
 
 /**
  * The wheel as the order book uses it: each event moves a goal for the scale (its logarithm) and the book follows the goal over a few frames,

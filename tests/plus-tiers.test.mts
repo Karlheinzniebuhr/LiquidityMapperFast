@@ -758,11 +758,14 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
     return null;
   };
   const seen = new Set<string>(), traced: string[] = [];
-  const reached = (name: string, depth: number): void => {
-    if (seen.has(name)) return;
-    seen.add(name);
+  /** Follows every call of `name`; `home` is the file it was met in: a private name (`#press`) is called from its own class alone, and another pane may have one of the same name. */
+  const reached = (name: string, depth: number, home = ''): void => {
+    const own = name.startsWith('#'), key = own ? `${home} ${name}` : name;
+    if (seen.has(key)) return;
+    seen.add(key);
     assert.ok(depth < 8, `${name}: too deep`);
     for (const { call, file } of calls.get(name) ?? []) {
+      if (own && file !== home) continue;
       let n: ts.Node = call, ok = false;
       for (;;) {
         while (n.parent && !isFn(n.parent)) n = n.parent;
@@ -771,7 +774,7 @@ test('nothing opens Plus by itself: every call of togglePlus, pressPlus, seePlus
         if (handler(fn)) { ok = true; traced.push(`${name} ← ${file}`); break; }
         const via = nameOf(fn);
         // The definition of the opener itself (pressPlus calling seePlus), or a function that only passes a press on: its own callers are traced.
-        if (via) { reached(via, depth + 1); ok = true; break; }
+        if (via) { reached(via, depth + 1, file); ok = true; break; }
         n = fn;
       }
       assert.ok(ok, `${file}: ${name}(…) is not reached from a click or a key (${call.getText().slice(0, 80)})`);

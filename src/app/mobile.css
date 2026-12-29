@@ -1029,22 +1029,7 @@ html[data-layout^="phone"] :is(.pane-head, .liq-head, .liq-what) button.help::af
 html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-value { width: 76px; min-height: 32px; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 html[data-layout^="phone"] .pane-head .ctl .size-ctl .size-menu { width: 30px; height: 32px; padding: 0; }
 html[data-layout^="phone"]:not([data-frame="bevel"]) .pane-head .ctl .size-ctl::after { right: 9px; }
-/* The Order Book's own header: the tab already says "Book", and its choices wrap onto the rows their words need (five side by side cut every value). */
-html[data-layout^="phone"] .pane.ladder .pane-head { flex-wrap: wrap; gap: 4px 6px; }
-html[data-layout^="phone"] .pane.ladder .pane-head strong, html[data-layout^="phone"] .pane.ladder .recenter-btn { display: none; }
-/* With no map above it the Book has the crosshair of the bar's own timeframes row in its header: it brings the book back to the price. */
-html[data-layout="phone"] .pane.ladder .pane-head .recenter-btn { display: inline-flex; align-items: center; justify-content: center; order: 4; flex: none; width: var(--ph-key-w); min-height: var(--ph-ctl-h); padding: 0; margin: 0; font-size: 0; align-self: flex-end; }
-html[data-layout="phone"] .pane.ladder .pane-head .recenter-btn { --lone: var(--lone-recenter-20); }
-html[data-layout^="phone"] .pane.ladder .pane-head .ctl { flex: 1 1 0; min-width: 0; margin-left: 0; }
 html[data-layout^="phone"] .pane-head .ctl[hidden] { display: none; }
-html[data-layout^="phone"] .pane.ladder .pane-head .ctl select { width: 100%; min-width: 0; text-overflow: ellipsis; padding: 0 2px 0 8px; }
-/* Narrow ladder (a portrait phone, or the half of a landscape one): the three choices get the room the help mark would take, and a size down. */
-html[data-layout^="phone"] .pane.ladder { container: ladder / inline-size; }
-@container ladder (max-width: 420px) {
-  .pane-head { gap: 4px; }
-  .pane-head button.help { display: none; }
-  .pane-head .ctl select { font-size: 13px; padding: 0 2px 0 6px; }
-}
 
 /* ---- one slim row for a pane's header (pane-tune.ts, Karl 2026-10-26) --------------------------------------------------------------- */
 /* The title, the choice made all the time and a key at the end of the row; the other controls wait in the sheet the key opens. */

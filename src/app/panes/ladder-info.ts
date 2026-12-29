@@ -14,10 +14,11 @@ export function byPublication(events: readonly CueEvent[]): CueEvent[][] {
 /**
  * The change a price row's light was made from, by the row's own index: the events of the newest publication that changed this row, shared over it and
  * added up as the cue's were (`rowEventAt`), so the figure the pointer reads is the figure the cell was lit with. Publications are tried from the newest
- * back: a newer one that changed only a neighbouring row of the same bin does not erase this row's last change. Null when none changed it.
+ * back: a newer one that changed only a neighbouring row of the same bin does not erase this row's last change, nor does one whose gains and losses here
+ * cancel out to under a cent (the remainder of adding them up). Null when none changed it.
  */
 export function latestRowChange(publications: readonly (readonly CueEvent[])[], row: number, step: number, scale: number): RowEvent | null {
-  for (const events of publications) { const r = rowEventAt(events, row, step, scale); if (r && r.usd !== 0) return r; }
+  for (const events of publications) { const r = rowEventAt(events, row, step, scale); if (r && Math.abs(r.usd) >= 0.01) return r; }
   return null;
 }
 
@@ -32,12 +33,14 @@ export interface LevelFacts {
   ask: boolean;
   /** Everything resting at this level, in the page's units (units.ts). */
   size: number;
-  /** The running total from the mark out to and including this level, in the page's units. */
-  cumulative: number;
+  /** The running total from the mark out to and including this level, in the page's units; null where the book is scrolled too far from the price to have one. */
+  cumulative: number | null;
   /** Each venue's part of the level, any order (venues with nothing there left out); `id`, the book's instrument, gives its line the venue's mark. */
   venues: readonly { name: string; usd: number; id?: string }[];
   /** A book that belongs to one venue says which. */
   title?: string;
+  /** The level is a wall: how many times the usual row around it it holds (`ladder-walls.ts`; Infinity among empty rows). */
+  wall?: number;
   /** What the level gained (+) or lost (−) over the pull/stack window (in the page's units), and whether the price traded there meanwhile. */
   pull?: { usd: number; touched: boolean; window: string };
   /** The venues' latest observed changes here (newest first), what the cues lit: `ChangeFact`. */
@@ -87,13 +90,15 @@ export function distanceText(price: number, mark: number): string {
   const bp = Math.abs((price - mark) / mark * 1e4);
   return `${distancePct(price, mark)} · ${bp < 10 ? bp.toFixed(1) : Math.round(bp)} bp`;
 }
-/** The distance in percent alone. */
-export function distancePct(price: number, mark: number): string {
+/** The distance in percent alone: two decimals below 1 %, one from there, or `digits`. */
+export function distancePct(price: number, mark: number, digits?: number): string {
   const d = price - mark, pct = Math.abs(d / mark * 100), sign = d > 0 ? '+' : d < 0 ? '−' : '';
-  return `${sign}${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}%`;
+  return `${sign}${pct.toFixed(digits ?? (pct < 0.995 ? 2 : 1))}%`;
 }
 
 const span = (f: Pick<LevelFacts, 'low' | 'step'>): string => `${fmtPrice(f.low, f.step)} – ${fmtPrice(f.low + f.step, f.step)}`;
+/** Why the row stands out in full colour, on the wall's own box and on each exchange's part of it. */
+const wallLines = (f: Pick<LevelFacts, 'wall'>): InfoLine[] => f.wall === undefined ? [] : [{ text: t('Wall: {n}× the rows around it', { n: f.wall >= 1000 ? '≥1000' : f.wall >= 10 ? Math.round(f.wall) : f.wall.toFixed(1) }), bold: true, wrap: true }];
 const side = (f: Pick<LevelFacts, 'ask'>): InfoLine => ({ label: t('Side'), text: f.ask ? t('Ask: sellers waiting') : t('Bid: buyers waiting'), color: f.ask ? 'above' : 'below' });
 
 /**
@@ -106,8 +111,9 @@ export function levelLines(f: LevelFacts, limit = 4): InfoLine[] {
     { label: t('Price'), text: span(f) },
     side(f),
     { label: t('Size'), text: amount(f.size), bold: true },
-    { label: t('From the mark'), text: amount(f.cumulative) },
+    ...(f.cumulative === null ? [] : [{ label: t('From the mark'), text: amount(f.cumulative) }]),
     { label: t('Distance'), text: distanceText(f.low + f.step / 2, f.mark) },
+    ...wallLines(f),
   ];
   if (f.pull) {
     const v = f.pull.usd;
@@ -144,7 +150,7 @@ export function venueCellLines(f: LevelFacts, venue: { name: string; usd: number
   if (f.venues.length > 1) lines.push({ label: t('Rank at this price'), text: t('{rank} of {total}', { rank, total: f.venues.length }) });
   lines.push({ label: t('Distance'), text: distanceText(f.low + f.step / 2, f.mark) });
   lines.push(...cueLines(f));
-  lines.push({ label: t('All venues here'), text: amount(f.size), rule: true });
+  lines.push({ label: t('All venues here'), text: amount(f.size), rule: true }, ...wallLines(f));
   return lines;
 }
 

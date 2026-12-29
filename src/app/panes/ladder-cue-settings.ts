@@ -1,5 +1,5 @@
 /**
- * The order book's cues (`state.ladderCues`, the Cues button in the book's header): what lights when a venue's displayed depth changes, and the
+ * The order book's cues (`state.ladderCues`, in the book's settings): what lights when a venue's displayed depth changes, and the
  * heat strip under each venue's part of a level. Kept apart from the pane so the store can read it without the pane's weight.
  *
  * `look`: Wash lights the cell and runs a crest through it; Rim leaves the cell alone and lights its outer edge; Deposit shows the layer an

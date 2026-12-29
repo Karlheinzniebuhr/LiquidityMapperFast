@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-book-views",
+ "date": "2026-12-29",
+ "kind": "new",
+ "text": {
+  "en": "The order book has new views. Both sides puts bids and asks at the same distance, side by side. By price shows every price with the totals. Summary shows which side has more and the largest walls. A button in the book's header switches between them on phones and computers.",
+  "de": "Das Orderbuch hat neue Ansichten. „Beide Seiten“ stellt Bids und Asks im gleichen Abstand nebeneinander. „Nach Preis“ zeigt jeden Preis mit den Summen. „Übersicht“ zeigt die größten Wände und welche Seite mehr hat. Eine Taste in der Kopfzeile wechselt auf Handy und Computer zwischen ihnen.",
+  "es": "El libro de órdenes tiene nuevas vistas. Ambos lados coloca bids y asks a la misma distancia, lado a lado. Por precio muestra cada precio con los totales. Resumen muestra qué lado tiene más y los mayores muros. Un botón en la cabecera del libro cambia entre ellas en móviles y ordenadores.",
+  "fr": "Le carnet d'ordres a de nouvelles vues. Deux côtés place les bids et les asks à la même distance, côte à côte. Par prix affiche chaque prix avec les totaux. Résumé montre le côté le plus fourni et les plus gros murs. Un bouton dans l'en-tête du carnet change la vue sur téléphone et ordinateur.",
+  "it": "Il libro degli ordini ha nuove viste. Due lati affianca bid e ask alla stessa distanza. Per prezzo mostra ogni prezzo con i totali. Riepilogo indica quale lato ha più ordini e i muri più grandi. Un pulsante nell'intestazione del book permette di cambiare vista su telefono e computer.",
+  "pt": "O livro de ofertas tem novas visualizações. Dois lados coloca bids e asks à mesma distância, lado a lado. Por preço mostra cada preço com os totais. Resumo mostra qual lado tem mais e as maiores paredes. Um botão no cabeçalho do livro alterna entre elas no celular e no computador.",
+  "ru": "В стакане заявок появились новые режимы. «Обе стороны»: биды и аски рядом, на одном расстоянии. «По цене»: каждая цена с суммами. «Сводка»: на какой стороне перевес и где крупнейшие стены. Кнопка в заголовке стакана переключает их на телефонах и компьютерах.",
+  "tr": "Emir defterinde yeni görünümler var. İki taraf, bid ve ask emirlerini aynı uzaklıkta yan yana koyar. Fiyata göre, her fiyatı toplamlarıyla gösterir. Özet, hangi tarafta daha çok emir olduğunu ve en büyük duvarları gösterir. Defter başlığındaki düğme telefon ve bilgisayarda aralarında geçiş yapar.",
+  "uk": "У стакана заявок з'явилися нові режими. «Обидва боки»: біди й аски поруч, на однаковій відстані. «За ціною»: кожна ціна із сумами. «Зведення»: на якому боці перевага й де найбільші стіни. Кнопка в заголовку стакана перемикає їх на телефонах і комп'ютерах.",
+  "ja": "オーダーブックに新しい表示が加わりました。両側表示は同じ距離の買い板と売り板を左右に並べます。価格別は各価格と合計を表示します。サマリーは注文量が多い側と最大の壁を示します。スマホでもPCでも、板のヘッダーにあるボタンから切り替えられます。",
+  "ko": "호가창에 새 보기가 추가되었습니다. 양쪽 보기는 같은 거리의 매수 호가와 매도 호가를 나란히 놓습니다. 가격별은 모든 가격과 합계를 보여 줍니다. 요약은 주문량이 더 많은 쪽과 가장 큰 벽을 보여 줍니다. 모바일과 PC 모두 호가창 헤더의 버튼으로 전환할 수 있습니다.",
+  "zh": "订单簿新增了多种视图。“双侧视图”将相同距离的买盘与卖盘并排显示。“按价格”显示每个价位及合计。“概览”显示哪侧占优及最大挂单墙。在手机和电脑上，都可通过订单簿标题栏的按钮切换视图。"
+ }
+}

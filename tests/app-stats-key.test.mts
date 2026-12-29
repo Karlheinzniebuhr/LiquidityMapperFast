@@ -11,9 +11,9 @@ const panes = read('panes/lower-panes.ts'), cvd = read('panes/cvd-pane.ts'), tun
 test('the Bar stats header opens its settings from a sliders key that says what it opens', () => {
   assert.ok(panes.includes("this.#button.className = 'icon-btn stats-gear'"), 'the key is an icon button of its own class');
   assert.ok(panes.includes("this.#button.setAttribute('aria-label', `${t('Settings')}: ${t('Bar stats')}`)"), 'a screen reader hears whose settings it opens');
-  assert.match(css, /\.pane-head :is\(\.cvd-gear, \.stats-gear\) \{ --lone: var\(--lone-sliders-15\); \}/, "it wears the shared sliders, and so does the flow column's key");
+  assert.match(css, /\.pane-head :is\(\.cvd-gear, \.stats-gear, \.book-gear\) \{ --lone: var\(--lone-sliders-15\); \}/, "it wears the shared sliders, and so does the flow column's key");
   assert.equal(/#button\.textContent\s*=\s*t\('Stats'\)/.test(panes), false, 'and no longer the word Stats');
-  assert.match(css, /\.pane-head\.folding > \.tune-btn, \.pane-head :is\(\.cvd-gear, \.stats-gear\) \{ --lone:/, "and the panes' folding key");
+  assert.match(css, /\.pane-head\.folding > \.tune-btn, \.pane-head :is\(\.cvd-gear, \.stats-gear, \.book-gear\) \{ --lone:/, "and the panes' folding key");
   assert.doesNotMatch(tune + cvd + panes, /M4 7h9M17 7h3M4 17h3M11 17h9/, 'none of the three carries a drawing of its own');
 });
 
@@ -26,7 +26,7 @@ test("the pane says its messages through the wrapping helper, never as one line 
 
 test('the key is sized as a header key on a desktop, drawn in pixels on Classic 95, and gives way on a phone to the key every panel has', () => {
   assert.match(css, /\.pane\.bars \.pane-head > \.stats-gear \{[^}]*width: var\(--head-key\); height: var\(--head-key\)/);
-  assert.match(chrome, /\.pane\.bars \.pane-head > \.stats-gear \{[^}]*--lone: var\(--lone-bv-sliders\);/);
+  assert.match(chrome, /\.pane\.bars \.pane-head > \.stats-gear(?:,[^{}]*)? \{[^}]*--lone: var\(--lone-bv-sliders\);/);
   assert.doesNotMatch(mobile, /stats-gear/);
   assert.match(read('pane-head.css'), /html\[data-layout\^="phone"\] \.pane\.phoned > \.pane-head:not\(\.ph-row\)[^{]*\{ display: none; \}/);
 });

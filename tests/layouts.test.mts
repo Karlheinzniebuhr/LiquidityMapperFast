@@ -60,7 +60,7 @@ test('a file can come from anywhere: every field is checked, anything else gets 
   assert.equal(junk.show.depth, defaults.show.depth);
   assert.equal(junk.show.oi, false, 'a valid field of a partly broken object is kept');
   assert.ok(!('evil' in junk.show));
-  assert.deepEqual([junk.ladderMode, junk.ladderCurves, junk.ladderShow, junk.grouping, junk.scope, junk.pullStack], ['compact', 5, 'both', 'auto', 'all', 0]);
+  assert.deepEqual([junk.ladderMode, junk.ladderCurves, junk.ladderShow, junk.grouping, junk.scope, junk.pullStack], ['compact', 0, 'both', 'auto', 'all', 0]);
   assert.deepEqual(junk.heat, { style: 'size', auto: true, contrast: 100, smooth: 'auto', scale: 'apart', lit: 1 });
   assert.equal(junk.lt.view, 'lines');
   assert.equal(junk.lt.halfLifeBp, defaults.lt.halfLifeBp);

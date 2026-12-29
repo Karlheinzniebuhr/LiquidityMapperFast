@@ -21,7 +21,7 @@ import {
   type MiniBookRow, type MiniFigures, type MiniLive, type MiniScene,
 } from './look-scene.ts';
 
-const COLS = 160, ROWS = 140, BUBBLES = 24, LANE_ROWS = 34, BOOK_ROWS = 6, FLOW_VENUES = 5;
+const COLS = 160, ROWS = 140, BUBBLES = 24, LANE_ROWS = 34, BOOK_ROWS = 9, FLOW_VENUES = 5;
 const SIZES_EVERY_MS = 15_000;
 
 export interface LookLiveDeps { store: Store; hub: Hub; heat: HeatPane; /** Venues drawing now of those chosen ("26/28"), empty where not known. */ venues: () => string }

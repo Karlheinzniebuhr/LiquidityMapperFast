@@ -704,9 +704,10 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-max { --lone: var(--lone-max-10); } :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-max[data-state="on"] { --lone: var(--lone-unmax-10); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-add { --lone: var(--lone-plus-10); } :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-data { --lone: var(--lone-download-10); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane-more { --lone: var(--lone-bv-more); }
-/* The flow column's settings key is one of the header's keys, square, its sliders drawn (the split buttons' too); Bar stats' is the same key. */
+/* The flow column's settings key is one of the header's keys, square, its sliders drawn (the split buttons' too); Bar stats' and the book's are the same key. */
 :root[data-frame="bevel"]:not([data-bar="compact"]) .pane.cvd .pane-head > .cvd-gear,
-:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear { width: var(--head-key); height: var(--head-key); padding: 0; --lone: var(--lone-bv-sliders); }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.bars .pane-head > .stats-gear,
+:root[data-frame="bevel"]:not([data-bar="compact"]) .pane.ladder .pane-head > .book-gear { width: var(--head-key); height: var(--head-key); padding: 0; --lone: var(--lone-bv-sliders); }
 :root[data-frame="bevel"]:not([data-bar="compact"]) .split > .split-cfg { --lone: var(--lone-bv-sliders); }
 /* A phone's split buttons keep their drawn sliders in the middle of a wider key. */
 :root[data-frame="bevel"][data-bar="compact"] .split > .split-cfg { --lone: var(--lone-settings-11); }
@@ -811,7 +812,6 @@ input[type="number"], input[type="text"] { border: 1px solid var(--edge); border
 :root[data-frame="bevel"] .dock-grip i { border: 1px solid; border-color: var(--bv-c-raised); border-image: var(--bv-raised) 2 / 2px; border-radius: 0; background: var(--face); height: 8px; width: 40px; transition: none; }
 :root[data-frame="bevel"] .dock-grip.active i { border-width: 2px 0 0 2px; border-color: var(--bv-c-pressed); border-image: var(--bv-pressed) 2 / 2px; width: 40px; background: var(--face); }
 :root[data-frame="bevel"][data-layout="phone-landscape"] .dock-grip i, :root[data-frame="bevel"][data-layout="phone-landscape"] .dock-grip.active i { width: 8px; height: 40px; }
-:root[data-frame="bevel"][data-layout^="phone"] .pane.ladder .pane-head .ctl select { padding-right: 20px; }
 :root[data-frame="bevel"][data-bar="compact"] .menu-item.current .tick { height: 14px; background-size: 14px 14px; }
 /* The guide on a phone: the same help window, its title bar as tall as a sheet's and clear of the notch. */
 :root[data-frame="bevel"][data-layout^="phone"] .guide-head { padding-top: calc(4px + env(safe-area-inset-top)); background: linear-gradient(var(--bar), var(--bar)) 4px calc(4px + env(safe-area-inset-top)) / calc(100% - 8px) 34px no-repeat, var(--face); }

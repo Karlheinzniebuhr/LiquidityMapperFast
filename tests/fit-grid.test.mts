@@ -30,6 +30,16 @@ test('only the cells marked for the identity line join it, all of them or none; 
   assert.equal(chooseFit(two, 420, 8, 208).lead, 2);
 });
 
+test('a caption that may go goes where the cells stand on the identity line only without it, and nowhere else', () => {
+  const book = [{ width: 130, tile: 80, bare: 80 }];
+  assert.deepEqual(chooseFit(book, 340, 8, 130), { lead: 1, inline: true, cols: 1, rows: 0, spans: [1] }, 'with its caption where that fits');
+  assert.deepEqual(chooseFit(book, 340, 8, 129), { lead: 1, inline: true, cols: 1, rows: 0, spans: [1], bare: true });
+  assert.equal(chooseFit(book, 340, 8, 79).inline, false, 'under the line it has its caption again'); assert.equal(chooseFit(book, 340, 8, 79).bare, undefined);
+  assert.equal(chooseFit([{ width: 130, tile: 80 }], 340, 8, 129).inline, false, 'a caption that is not marked stays');
+  assert.equal(chooseFit([...book, { width: 60 }], 340, 8, 150).bare, true, '80, 8 and 60 px'); assert.equal(chooseFit([...book, { width: 60 }], 340, 8, 147).inline, false);
+  assert.equal(sameFit(chooseFit(book, 340, 8, 130), chooseFit(book, 340, 8, 129)), false, 'the header changes where only the caption does');
+});
+
 test('tiles: as many as fit at the widest tile\'s width, shared out evenly over the rows; all of one width', () => {
   // Four selects whose tiles are at most 110 px: 4 to a row from 464 px, then 2 + 2 (3 would fit but leave one alone), then 1.
   const four = (avail: number) => chooseFit([{ width: 160, tile: 90 }, { width: 170, tile: 80 }, { width: 190, tile: 110 }, { width: 150, tile: 70 }], avail, 8);

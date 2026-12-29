@@ -158,6 +158,7 @@ import './chrome/panels.css';
 import './chrome/dialogs.css';
 import './chrome/panes.css';
 import './pane-head.css';
+import './panes/book.css';
 import './chrome/studio.css';
 import './chrome/studio-preview.css';
 import { onNicknames } from './trader-names.ts';
@@ -1382,7 +1383,7 @@ async function main(): Promise<void> {
     if (shape !== tableShape) { tableShape = shape; arrange.setPaneHeight('bars', tableHeight(state.barStats, state.barStatOptions)); }
     if (changed.has('barStatOptions') || changed.has('footprint') || changed.has('barStats') || changed.has('phoneStats') || changed.has('sounds')) bars.refresh();
     if (changed.has('sizeBars') || changed.has('sizesTable') || changed.has('footprint')) sizes.settingsChanged();
-    if (changed.has('grouping') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
+    if (changed.has('grouping') || changed.has('bookViews') || changed.has('bookReach') || changed.has('ladderMode') || changed.has('ladderShow') || changed.has('ladderCurves') || changed.has('cvd') || changed.has('pullStack') || changed.has('ladderVenue') || changed.has('ladderVenues') || changed.has('disabledVenues') || changed.has('scope')) { ladder.invalidate(); ladder.syncControls(); }
     if (changed.has('range')) {
       // A drag that goes on moves only its box and its size tag, which are the map's pointer layer, and the bands across the panes; its first and
       // last moves draw the map whole (a volume profile column shades the selection made on it). Each move drew the whole map, 31-36 % of a drag
