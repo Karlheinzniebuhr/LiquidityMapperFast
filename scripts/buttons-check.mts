@@ -1,5 +1,6 @@
 // Is what a button shows in the middle of the button? The built page is opened in Chrome at a real 150 % (a phone at 300 %) and taken through its
-// panels, and every button on the way that shows a drawing is looked at: how the drawing is laid, and by its pixels where it is.
+// panels, and every button on the way that shows a drawing is looked at: how the drawing is laid, and by its pixels where it is. Of one line of words
+// it is asked whether the line stands in the middle of the button's height.
 //
 //   npm run buttons:check                          the page in dist/ (build it first)
 //   npm run buttons:check -- <folder or address> [--scale 1.25] [--design retro95] [--theme light] [--only Macro] [--at-once 4]
@@ -63,6 +64,7 @@ const VISITS: readonly Visit[] = [
     { name: 'sizes', go: show('ls: false, funding: false, lt: false, sizes: true, stats: true'), wait: 900, press: '.pane-head button' },
   ] },
   { name: 'a member\'s page', member: true, places: [{ name: 'the page', press: ALL }] },
+  { name: 'a member\'s phone', held: 'phone', member: true, places: [{ name: 'the Data window', go: `check.press('.plus-btn'); await wait(900); check.press('[data-focus="door-data"]')`, wait: 1800 }] },
   { name: 'its tools', places: [
     { name: 'the drawing tools', go: `check.press('.map-draw')`, wait: 500, press: '.draw-rail button' },
     { name: 'the replay', go: `check.press('.map-goto'); await wait(300); check.press(/Replay/)`, wait: 900 },
@@ -128,13 +130,27 @@ function inPage(none: string, height: string): void {
     const middle = flex && !upright ? css.justifyContent : upright && !/normal|stretch/.test(css.alignItems) ? css.alignItems : css.display.includes('grid') ? css.justifyItems : css.textAlign; if (Math.abs(more) <= 2 || !/center|space-[ae]/.test(middle)) return 0;
     return !upright && [...['::before', '::after'].map(at => getComputedStyle(b, at)).filter(there), ...[...b.children].filter(seen).map(e => getComputedStyle(e))].some(s => s.position === 'absolute') ? 0 : more;
   };
+  /**
+   * How far the one line of words of a button higher than it stands over (less than 0) or under its middle, in CSS pixels, where that is seen:
+   * two pixels and more, its own room above and below taken off. A finger's button is made higher than its words, and what lays them by their
+   * baseline or at the start leaves them at its upper edge. 0 too for words with a drawing, and for lines of their own.
+   */
+  const askewWords = (b: HTMLElement, css: CSSStyleDeclaration, r: DOMRect): number => {
+    if (b.querySelector('svg, img, canvas') || css.flexDirection.startsWith('column') && css.display.includes('flex')) return 0;
+    const lines: DOMRect[] = [], walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (!LETTER.test(n.nodeValue ?? '') || !n.parentElement || !seen(n.parentElement)) continue; const at = document.createRange(); at.selectNodeContents(n); lines.push(...[...at.getClientRects()].filter(l => l.width > 1)); }
+    if (!lines.length) return 0; const top = Math.min(...lines.map(l => l.top)), bottom = Math.max(...lines.map(l => l.bottom)), tallest = Math.max(...lines.map(l => l.height)), px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0;
+    if (bottom - top > tallest * 1.3 || r.height < tallest * 1.35) return 0;
+    const off = (top + bottom) / 2 - (r.top + r.bottom) / 2 - (px('padding-top') + px('border-top-width') - px('padding-bottom') - px('border-bottom-width')) / 2;
+    return Math.abs(off) >= 2 ? off : 0;
+  };
   const look = (): Button[] => {
     const out: Button[] = [], its: { b: HTMLElement; r: DOMRect }[] = [], dpr = devicePixelRatio;
     for (const b of all(ALL_BUTTONS)) {
-      delete b.dataset.marks; const r = b.getBoundingClientRect(), css = getComputedStyle(b), more = pushed(b, css); if ((b.matches(none) && !more) || r.width < 6 || r.height < 6) continue;
+      delete b.dataset.marks; const r = b.getBoundingClientRect(), css = getComputedStyle(b), more = pushed(b, css), lay = b.matches(none) ? 0 : askewWords(b, css, r); if ((b.matches(none) && !more) || r.width < 6 || r.height < 6) continue;
       const said = parseFloat(css.fontSize) > 0 ? b.innerText.trim() : '', words = LETTER.test(said) || !!b.querySelector('kbd') || ['::before', '::after'].some(at => LETTER.test(typed(b, at))), upright = css.display.includes('flex') && css.flexDirection.startsWith('column'), marks: string[] = [], hand: string[] = [], gone: string[] = []; let ruled = false, whole = false, asks: Asks = words && upright ? 'across' : words || b.matches(height) ? 'down' : 'both';
       // A drawing at the first of several lines is not meant to be in the middle of the button.
-      if (!more && words && css.display.includes('flex') && /start|baseline/.test(css.alignItems)) continue;
+      if (!more && !lay && words && css.display.includes('flex') && /start|baseline/.test(css.alignItems)) continue;
       const px = (name: string): number => parseFloat(css.getPropertyValue(name)) || 0, apart = (one: string, other: string): number => px(`border-${one}-width`) - px(`border-${other}-width`) + (asks === 'both' ? 0 : px(`padding-${one}`) - px(`padding-${other}`));
       for (const at of ['before', 'after'] as const) {
         const p = getComputedStyle(b, `::${at}`); if (!there(p)) continue; if (empty(p)) { gone.push(`::${at}`); continue; } const sign = typed(b, `::${at}`);
@@ -153,11 +169,11 @@ function inPage(none: string, height: string): void {
         if (full) ruled = true; else if (/^(?:svg|img|canvas)$/.test(tag)) hand.push(`an <${tag}>`); else if (!LETTER.test((e as HTMLElement).innerText ?? '') && [own, ...['::before', '::after'].map(side => getComputedStyle(e, side)).filter(there)].some(drawn)) hand.push(`a <${tag}> cut to a shape`); else continue;
         marks.push('in'); whole ||= mask(own).includes('crispEdges'); e.dataset.mark = ''; if (own.position !== 'absolute') inLine = true;
       }
-      if (said && !words) hand.push(`a typed ${said.slice(0, 3)}`); const bare = !said && !marks.length && !hand.length && !gone.length && b.ariaHidden !== 'true' && !shows(b); if (!marks.length && !hand.length && !gone.length && !bare && !more) continue; b.dataset.marks = marks.join(' ');
+      if (said && !words) hand.push(`a typed ${said.slice(0, 3)}`); const bare = !said && !marks.length && !hand.length && !gone.length && b.ariaHidden !== 'true' && !shows(b); if (!marks.length && !hand.length && !gone.length && !bare && !more && !lay) continue; b.dataset.marks = marks.join(' ');
       b.style.setProperty('--tint', `rgb(${60 + out.length % 12 * 16}, ${60 + Math.floor(out.length / 12) % 12 * 16}, 250)`); // Its own, so that two buttons that touch are told apart.
       const mx = r.left + r.width / 2, my = r.top + r.height / 2, name = `${b.tagName.toLowerCase()}${[...b.classList].map(c => `.${c}`).join('')} “${(b.ariaLabel || said || b.title).replace(/\s+/g, ' ').slice(0, 44)}”`;
       const open = [[mx, my], [r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].every(([x, y]) => { const e = document.elementFromPoint(x!, y!); return !!e && b.contains(e); });
-      its.push({ b, r }); out.push({ kind: `${document.documentElement.dataset.design} ${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], aside: apart('left', 'right') / 2 * dpr, low: apart('top', 'bottom') / 2 * dpr, asks, wrong: more ? `it keeps ${Math.abs(more).toFixed(1).replace('.0', '')} px more room at its ${more > 0 ? 'left' : 'right'} than at the other side, and nothing stands there` : bare ? 'it shows nothing: no word, no drawing' : gone.length ? `a drawing of it does not show, its box has no width or no height: ${gone.join(', ')}` : asks !== 'both' ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', whole, clear: open && r.left > -.1 && r.top > -.1 && r.right < innerWidth + .1 && r.bottom < innerHeight + .1 });
+      its.push({ b, r }); out.push({ kind: `${document.documentElement.dataset.design} ${name} ${b.ariaPressed ?? b.ariaExpanded ?? ''} ${Math.round(r.width)}x${Math.round(r.height)}`, name, box: [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)], aside: apart('left', 'right') / 2 * dpr, low: apart('top', 'bottom') / 2 * dpr, asks, wrong: more ? `it keeps ${Math.abs(more).toFixed(1).replace('.0', '')} px more room at its ${more > 0 ? 'left' : 'right'} than at the other side, and nothing stands there` : lay ? `its words stand ${Math.abs(lay).toFixed(1)} px too ${lay > 0 ? 'low' : 'high'}` : bare ? 'it shows nothing: no word, no drawing' : gone.length ? `a drawing of it does not show, its box has no width or no height: ${gone.join(', ')}` : asks !== 'both' ? '' : hand.length ? `its drawing is ${hand.join(' and ')}` : ruled ? '' : 'its drawing is not laid by the shared rule', whole, clear: open && r.left > -.1 && r.top > -.1 && r.right < innerWidth + .1 && r.bottom < innerHeight + .1 });
     }
     // A button with another lying over it, such as the cross on a card, keeps its drawing in every picture: gone, it would be seen to go behind the other's round corners.
     its.forEach(({ b, r }, i) => {
@@ -344,9 +360,9 @@ async function main(args: readonly string[]): Promise<void> {
   if (blind) console.log('::warning::Buttons: the pixels were not trusted. In this browser a drawing laid by hand does not measure as off, or one laid by the shared rule does.');
   if (!faults.length) return;
   console.error(['', 'What these buttons show is not in the middle of them, or is laid in a way that is off at one scale of the screen or another:', ...faults.map(f => `  ${f.button}\n      ${f.wrong} (${f.place})`), '',
-    'This is not published. Name the button in the two lists of src/app/lone-marks.css and its drawing in its own rule, or make it with lone() (src/app/ui/lone.ts); the head of that file says how. Then: npm run buttons:check',
+    'This is not published. Name the button in the two lists of src/app/lone-marks.css and its drawing in its own rule, or make it with lone() (src/app/ui/lone.ts); the head of that file says how. Words too high or too low: center them in their button (align-items). Then: npm run buttons:check',
     'A run of the workflow by hand publishes without this check.'].join('\n'));
-  if (process.env.GITHUB_ACTIONS) console.log('::error::Not published: the drawing of a button is not in its middle. The log names the button and what to do.');
+  if (process.env.GITHUB_ACTIONS) console.log('::error::Not published: what a button shows is not in its middle. The log names the button and what to do.');
   process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

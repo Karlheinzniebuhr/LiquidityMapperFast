@@ -45,5 +45,10 @@
   .panel .data-list h4, .data-list > button small { display: none; }
   .data-list > button { width: auto; }
 }
+/* Under a finger the sets' buttons are higher than their line (mobile.css): the name stands in the middle of its button. */
+html[data-bar="compact"] .data-list > button { align-items: center; }
+html[data-bar="compact"] .data-list > select { margin-bottom: 0; }
+/* The quick choices of days leave room above the line over the foot. */
+html[data-bar="compact"] .data-form { margin-bottom: 14px; }
 /* What the bottom bar says of the recording, while its words make room for something else there (main.ts). */
 .data-here { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }

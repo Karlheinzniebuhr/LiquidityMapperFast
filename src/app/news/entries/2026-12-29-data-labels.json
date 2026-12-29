@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-29-data-labels",
+ "date": "2026-12-29",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "On a phone, the labels on the buttons in the Data window are now centred.",
+  "de": "Auf dem Handy sitzen die Beschriftungen auf den Schaltflächen im Fenster Daten jetzt mittig.",
+  "es": "En el móvil, las etiquetas de los botones en la ventana Datos ahora están centradas.",
+  "fr": "Sur téléphone, les intitulés des boutons dans la fenêtre Données sont désormais centrés.",
+  "it": "Su telefono, le etichette sui pulsanti nella finestra Dati ora sono centrate.",
+  "ja": "スマートフォンの「データ」ウィンドウで、ボタンのラベルが中央に配置されるようになりました。",
+  "ko": "스마트폰의 데이터 창에서 버튼 라벨이 이제 가운데에 정렬됩니다.",
+  "pt": "No celular, os rótulos dos botões na janela Dados agora estão centralizados.",
+  "ru": "На телефоне подписи на кнопках в окне «Данные» теперь расположены по центру.",
+  "tr": "Telefonda Veriler penceresindeki düğmelerin etiketleri artık ortada duruyor.",
+  "uk": "На телефоні підписи на кнопках у вікні «Дані» тепер розміщені по центру.",
+  "zh": "在手机上，“数据”窗口中按钮上的文字现已居中显示。"
+ }
+}
