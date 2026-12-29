@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-phone-circles",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "A circle on a liquidation or stop curve marks a step made by one trader. This now works on a phone too: tap a circle on the Liq tab to see how much of the step is theirs.",
+  "de": "Ein Kreis auf einer Liquidations- oder Stop-Kurve markiert eine Stufe, die von einem Trader stammt. Das funktioniert jetzt auch auf dem Handy: Tippe im Liq-Reiter auf einen Kreis, um zu sehen, welcher Teil der Stufe diesem Trader gehört.",
+  "es": "Un círculo en una curva de liquidaciones o de stops marca un escalón que es de un solo trader. Ahora también funciona en el móvil: toca un círculo en la pestaña Liq para ver qué parte del escalón es suya.",
+  "fr": "Un cercle sur une courbe de liquidations ou de stops marque une marche qui vient d’un seul trader. Cela fonctionne désormais aussi sur téléphone : touchez un cercle dans l’onglet Liq pour voir quelle part de la marche est à lui.",
+  "it": "Un cerchio sulla curva delle liquidazioni o degli stop segna un gradino di un solo trader. Ora funziona anche su telefono: tocca un cerchio nella scheda Liq per vedere che parte del gradino è sua.",
+  "pt": "Um círculo na curva de liquidação ou stop marca um degrau de um só trader. Isso agora funciona no celular também: toque em um círculo na aba Liq para ver quanto do degrau é dele.",
+  "ru": "Кружок на кривой ликвидаций или стопов отмечает ступень, которую создаёт один трейдер. Теперь это работает и на телефоне: нажмите на кружок на вкладке «Ликв.», чтобы увидеть, какая часть ступени принадлежит ему.",
+  "tr": "Tasfiye veya stop eğrisindeki bir daire, tek bir trader'a ait bir basamağı işaretler. Bu artık telefonda da çalışır: basamağın ne kadarının ona ait olduğunu görmek için Tasfiye sekmesindeki bir daireye dokunun.",
+  "uk": "Кружок на кривій ліквідацій або стопів позначає сходинку, яку створює один трейдер. Тепер це працює і на телефоні: натисніть на кружок на вкладці «Лікв.», щоб побачити, яка частина сходинки належить йому.",
+  "ja": "清算やストップの曲線上の丸は、1人のトレーダーによる段差の印です。スマートフォンでも使えるようになり、清算タブで丸をタップすると、そのトレーダーが段差のどれだけを占めるかがわかります。",
+  "ko": "청산이나 손절 곡선 위의 원은 트레이더 한 명이 만든 계단을 표시합니다. 이제 스마트폰에서도 작동해 청산 탭에서 원을 탭하면 그 트레이더가 계단에서 차지하는 비중을 볼 수 있습니다.",
+  "zh": "强平或止损曲线上的圆圈标出单个交易者形成的台阶。现在手机上也支持这一功能：在强平标签页轻点圆圈，即可查看该交易者占了这个台阶的多少。"
+ }
+}

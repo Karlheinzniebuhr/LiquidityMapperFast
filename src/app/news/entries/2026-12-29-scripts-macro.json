@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-scripts-macro",
+ "date": "2026-12-29",
+ "kind": "new",
+ "text": {
+  "en": "Macro: your own scripts now run on daily candles too, as far back as the history goes. Five ready-made examples show how, including a checklist of indicators and a buying plan. Scripts can read Macro's own figures and 23 other coins, in Live as well.",
+  "de": "Macro: Deine eigenen Skripte laufen jetzt auch auf Tageskerzen, so weit der Verlauf zurückreicht. Fünf fertige Beispiele zeigen, wie es geht, darunter eine Indikator-Checkliste und ein Kaufplan. Skripte können Macros eigene Werte und 23 weitere Coins lesen, auch in Live.",
+  "es": "Macro: tus propios scripts ahora funcionan también con velas diarias, tan atrás como llegue el historial. Cinco ejemplos ya hechos muestran cómo, entre ellos una lista de control de indicadores y un plan de compra. Los scripts pueden leer los datos propios de Macro y otras 23 monedas, también en la vista En vivo.",
+  "fr": "Macro : vos propres scripts tournent désormais aussi sur bougies journalières, sur tout l’historique. Cinq exemples tout prêts montrent comment, dont une liste de contrôle d’indicateurs et un plan d’achat. Les scripts lisent les chiffres de Macro et 23 autres cryptos, aussi dans la vue En direct.",
+  "it": "Macro: ora i tuoi script girano anche sulle candele giornaliere, fino all'inizio dello storico. Cinque esempi già pronti mostrano come fare, tra cui una checklist di indicatori e un piano di acquisto. Gli script possono leggere i dati di Macro e altri 23 coin, anche in Live.",
+  "pt": "Macro: seus scripts agora também rodam em velas diárias, desde o começo do histórico. Cinco exemplos prontos mostram como, incluindo um checklist de indicadores e um plano de compra. Os scripts podem ler os dados do Macro e outras 23 moedas, inclusive no Ao vivo.",
+  "ru": "Макро: ваши скрипты теперь работают и на дневных свечах по всей истории. Пять готовых примеров показывают, как это устроено, включая чек-лист индикаторов и план покупок. Скрипты умеют читать показатели Макро и ещё 23 монеты, в том числе в режиме Вживую.",
+  "tr": "Macro: kendi betikleriniz artık geçmişin en başına kadar günlük mumlarda da çalışır. Gösterge kontrol listesi ve alım planı dahil beş hazır örnek bunu gösterir. Betikler, Canlı görünümünde de Macro verilerini ve 23 başka coin'i okuyabilir.",
+  "uk": "Макро: ваші скрипти тепер працюють і на денних свічках за всю історію. П'ять готових прикладів показують, як це влаштовано, серед них чекліст індикаторів і план покупок. Скрипти вміють читати показники Макро та ще 23 монети, зокрема й у режимі Наживо.",
+  "ja": "マクロ：自分のスクリプトが日足でも履歴の最初まで遡って動くようになりました。指標のチェックリストや買い付けプランなど、5つの既成の例で使い方がわかります。スクリプトはライブでもマクロ独自の数値やほか23コインを読み込めます。",
+  "ko": "매크로: 이제 나만의 스크립트가 일봉에서도 전체 이력에 걸쳐 실행됩니다. 지표 체크리스트와 매수 계획을 포함해 다섯 가지 기성 예시가 방법을 보여 줍니다. 스크립트는 실시간에서도 매크로 자체 수치와 다른 23개 코인을 읽을 수 있습니다.",
+  "zh": "宏观：现在你自己的脚本也能在日线上运行，一直回溯到历史起点。五个现成示例展示了具体用法，其中包括指标检查清单和买入计划。脚本可以读取宏观自带的数值以及其他 23 个币种，在实时中同样可用。"
+ }
+}

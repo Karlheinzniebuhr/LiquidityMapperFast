@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-script-notes",
+ "date": "2026-12-29",
+ "kind": "new",
+ "text": {
+  "en": "Scripts: the ? now works on your own scripts too. Write down what a script shows and how to read it, and look it up later with one press. Your words are saved at the top of the script, so they are included when you copy, export or share it.",
+  "de": "Skripte: Das ? funktioniert jetzt auch bei deinen eigenen Skripten. Schreib auf, was ein Skript zeigt und wie man es liest, und ruf es später mit einem Druck wieder auf. Deine Worte werden oben im Skript gespeichert und sind beim Kopieren, Exportieren oder Teilen mit dabei.",
+  "es": "Scripts: el ? ahora funciona también en tus propios scripts. Anota qué muestra un script y cómo leerlo, y consúltalo después con una sola pulsación. Tus palabras se guardan al inicio del script, así que se incluyen cuando lo copias, exportas o compartes.",
+  "fr": "Scripts : le ? fonctionne désormais aussi sur vos propres scripts. Notez ce qu’un script montre et comment le lire, puis retrouvez-le plus tard d’un seul appui. Vos mots sont enregistrés en haut du script et restent inclus quand vous le copiez, l’exportez ou le partagez.",
+  "it": "Script: ora il ? funziona anche sui tuoi script. Annota cosa mostra uno script e come leggerlo, e ritrovalo poi con una sola pressione. Le tue parole sono salvate in cima allo script, così restano incluse quando lo copi, lo esporti o lo condividi.",
+  "pt": "Scripts: o ? agora funciona nos seus scripts também. Anote o que um script mostra e como ler, e veja de novo depois com um só toque. Suas palavras ficam salvas no topo do script, então vão junto quando você copiar, exportar ou compartilhar.",
+  "ru": "Скрипты: значок ? теперь работает и для ваших скриптов. Запишите, что показывает скрипт и как его читать, чтобы потом открывать это одним нажатием. Ваш текст сохраняется в начале скрипта, поэтому остаётся в нём, когда вы копируете, экспортируете его или делитесь им.",
+  "tr": "Betikler: ? artık kendi betiklerinizde de çalışır. Bir betiğin ne gösterdiğini ve nasıl okunduğunu yazın, sonra tek basışta tekrar bakın. Yazdıklarınız betiğin en üstüne kaydedilir; kopyaladığınızda, dışa aktardığınızda veya paylaştığınızda birlikte gider.",
+  "uk": "Скрипти: значок ? тепер працює і для ваших скриптів. Запишіть, що показує скрипт і як його читати, щоб потім відкривати це одним натисканням. Ваш текст зберігається на початку скрипта, тому залишається в ньому, коли ви копіюєте, експортуєте його або ділитеся ним.",
+  "ja": "スクリプト：? が自分のスクリプトでも使えるようになりました。何を表示し、どう読むかを書いておけば、あとから1回押すだけで確認できます。書いた内容はスクリプトの先頭に保存されるため、コピー、エクスポート、共有の際にも含まれます。",
+  "ko": "스크립트: 이제 ? 버튼이 내 스크립트에서도 작동합니다. 스크립트가 무엇을 보여 주고 어떻게 읽는지 적어 두면 나중에 한 번 눌러 바로 확인할 수 있습니다. 작성한 내용은 스크립트 맨 위에 저장되므로 복사, 내보내기, 공유할 때도 포함됩니다.",
+  "zh": "脚本：? 现在也适用于你自己的脚本。写下脚本显示什么以及怎么看，以后按一下就能查看。你写的内容会保存在脚本顶部，因此在复制、导出或分享时也会一并带上。"
+ }
+}

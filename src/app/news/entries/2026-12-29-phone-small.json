@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-phone-small",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "On a phone, the Order book and Liquidations buttons on the map are now transparent, the rows above the Liq chart are evenly spaced, and the logo text is centred.",
+  "de": "Auf dem Handy sind die Schaltflächen Orderbuch und Liquidationen auf der Karte jetzt transparent, die Zeilen über dem Liq-Chart haben gleichmäßige Abstände und der Logo-Text ist zentriert.",
+  "es": "En el móvil, los botones Libro de órdenes y Liquidaciones del mapa son ahora transparentes, las filas sobre el gráfico Liq están repartidas por igual y el texto del logo está centrado.",
+  "fr": "Sur téléphone, les boutons Carnet d’ordres et Liquidations sur la carte sont désormais transparents, les lignes au-dessus du graphique Liq sont espacées régulièrement et le texte du logo est centré.",
+  "it": "Su telefono i pulsanti Libro degli ordini e Liquidazioni sulla mappa sono ora trasparenti, le righe sopra il grafico Liq sono spaziate in modo uniforme e il testo del logo è centrato.",
+  "pt": "No celular, os botões Livro de ofertas e Liquidações no mapa agora são transparentes, as linhas acima do gráfico Liq têm espaçamento uniforme e o texto do logo está centralizado.",
+  "ru": "На телефоне кнопки «Стакан заявок» и «Ликвидации» на карте стали прозрачными, строки над графиком «Ликв.» распределены равномерно, а текст логотипа выровнен по центру.",
+  "tr": "Telefonda haritadaki Emir defteri ve Tasfiyeler düğmeleri artık şeffaf, Tasfiye grafiğinin üstündeki satırlar eşit aralıklı ve logo yazısı ortalanmış durumda.",
+  "uk": "На телефоні кнопки «Стакан заявок» і «Ліквідації» на карті стали прозорими, рядки над графіком «Лікв.» розташовані рівномірно, а текст логотипа вирівняно по центру.",
+  "ja": "スマートフォンで、マップ上のオーダーブックと清算のボタンが透明になり、清算チャートの上の行が均等に配置され、ロゴの文字が中央揃えになりました。",
+  "ko": "스마트폰에서 지도 위의 호가창과 청산 버튼이 투명해졌고, 청산 차트 위의 줄 간격이 균등해졌으며, 로고 글자가 가운데 정렬되었습니다.",
+  "zh": "在手机上，地图上的订单簿和强平按钮现已改为透明，强平图表上方各行间距均匀，标志文字也已居中。"
+ }
+}
