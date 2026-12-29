@@ -1650,7 +1650,7 @@ const macroHorizon: Scene = {
   },
   describe(w, h, x, y) {
     switch (partIn(x - 8, y - STRIP, w - 16, h - STRIP - 4, EXAMPLE)) {
-      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims for.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the middle.');
+      case 'count': return tg('How many of the hundred are inside on that day. The mark is what the range aims for.'); case 'narrow': return tg('The inner range aims to hold 50 of 100. The dotted line is the median.');
       case 'wide': return tg('The outer range aims to hold 80 of 100, including the inner one.'); case 'out': return tg('Outside both ranges.'); default: return null;
     }
   },

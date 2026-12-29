@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-30-horizon-median",
+ "date": "2026-12-30",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "Horizon now says what its dotted line is: the median, not the average. Half the prices end above it, half below.",
+  "de": "Horizon sagt jetzt, was seine gepunktete Linie ist: der Median, nicht der Durchschnitt. Die Hälfte der Preise endet darüber, die Hälfte darunter.",
+  "es": "Horizon ahora indica que su línea punteada es la mediana, no el promedio: la mitad de los precios termina por encima y la mitad por debajo.",
+  "fr": "Horizon indique désormais que sa ligne pointillée est la médiane, pas la moyenne : la moitié des prix finissent au-dessus et la moitié en dessous.",
+  "it": "Horizon ora indica che la sua linea punteggiata è la mediana, non la media: metà dei prezzi finisce sopra e metà sotto.",
+  "ja": "Horizonの点線が何を表すかを明記しました。平均ではなく中央値なので、価格の半分はこれより上で終わり、半分は下で終わります。",
+  "ko": "이제 Horizon은 점선이 무엇인지 밝힙니다. 평균이 아니라 중앙값이므로 가격의 절반이 그 위에서 끝나고 절반이 아래에서 끝납니다.",
+  "pt": "Horizon agora indica que sua linha pontilhada é a mediana, não a média: metade dos preços termina acima dela e metade abaixo.",
+  "ru": "В Horizon теперь указано, что пунктир показывает медиану, а не среднее, поэтому половина цен заканчивает выше него и половина ниже.",
+  "tr": "Horizon artık noktalı çizgisinin ortalama değil medyan olduğunu belirtiyor: fiyatların yarısı üstünde, yarısı altında biter.",
+  "uk": "У Horizon тепер зазначено, що пунктир позначає медіану, а не середнє, тому половина цін закінчується вище неї й половина нижче.",
+  "zh": "Horizon 现已说明其虚线是中位数，不是平均值，因此一半价格的终点在它上方，一半在下方。"
+ }
+}

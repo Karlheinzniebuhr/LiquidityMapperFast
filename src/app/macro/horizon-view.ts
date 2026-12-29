@@ -35,7 +35,7 @@ export function stateWords(state: HorizonState): string {
 export function saidOf(f: HorizonFile, at: Pointed | null, late: boolean, now: number, slim = false): Said {
   const day = nearDay(madeOn(f), now), p = at && pricesOn(f, at.n), say = (k: Line): string => macroPrice(three(p![k]!)), trust = trustWords(f.trust); if (f.trust === 'none') return { named: false, words: [{ text: trust }] };
   if (at && p) {
-    const inner = { low: say('p25'), high: say('p75') }, both = [{ text: slim ? t('inner range {low} to {high}', inner) : t('inner range {low} to {high}, middle {mid}', { ...inner, mid: say('p50') }), lit: at.band === 'narrow' }, ...(p.p10 ? [{ text: t('outer range {low} to {high}', { low: say('p10'), high: say('p90') }), lit: at.band === 'wide' }] : [])];
+    const inner = { low: say('p25'), high: say('p75') }, both = [{ text: slim ? t('inner range {low} to {high}', inner) : t('inner range {low} to {high}, median {mid}', { ...inner, mid: say('p50') }), lit: at.band === 'narrow' }, ...(p.p10 ? [{ text: t('outer range {low} to {high}', { low: say('p10'), high: say('p90') }), lit: at.band === 'wide' }] : [])];
     return { named: true, words: [{ text: tn(at.n, '{n} day after the close of {day}', '{n} days after the close of {day}', { day }) }, ...(slim ? [both.find(w => w.lit) ?? both.at(-1)!] : both)] };
   }
   return { named: true, words: [{ text: t('from the close of {day}', { day }), day: true }, ...[late ? tc('late', 'a range') : '', trust].filter(Boolean).map(text => ({ text }))] };

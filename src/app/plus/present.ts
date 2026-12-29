@@ -111,7 +111,7 @@ const part = (side: Side, where: Where, ...inside: HTMLElement[]): HTMLElement =
 };
 /** Horizon (macro/horizon-view.ts), on the side of the plan that opens it. The picture is an example (demo/horizon.ts). */
 const horizonSection = (vis: HTMLElement): HTMLElement => sectionOf(HORIZON_SECTION, t('Horizon'), [
-  el('p', { textContent: t('The range Bitcoin\'s price could move in over the next two years. It is updated after every daily close from what followed days like today in Bitcoin\'s past.') }),
+  el('p', { textContent: t('The range Bitcoin\'s price could move in over the next two years. It is updated after every daily close.') }),
   el('p', { textContent: t('Point at a day to read its range. The fan shows its record: how many of 100 prices ended inside, beside the number it aims for. It is a range, never a target.') })], vis);
 
 /** Pro's sections and the hosts of their pictures: the Guide's own moving ones, but for the list of the data sets (pro-pictures.ts). */

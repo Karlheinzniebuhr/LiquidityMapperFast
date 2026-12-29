@@ -1,6 +1,6 @@
 /**
  * The examples that Horizon's picture draws one after the other (horizon.ts): a price up to today, a fan from there over two years, and ten ways the price
- * could go on through it. After a fall the fan leans up, after a long rise it leans down: a range is seldom as wide on both sides. All of it is an
+ * could go on through it. Once the fan leans up, once down: a range is seldom as wide on both sides. All of it is an
  * invention: the real range comes with a member's file alone, and nothing of how it is made can be read off these. Eight of the ten end inside the outer
  * range and five inside the inner one, since that is what the two ranges mean.
  */

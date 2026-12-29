@@ -89,6 +89,8 @@ export function paintDots(g: CanvasRenderingContext2D, w: number, h: number, fan
   // The two ranges by name, where the last of the dots leave them free.
   g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `10px ${FONT}`; const at = pricesOn(fan, far * 0.66)!, name = (text: string, a: number, b: number): void => { if (Math.abs(y(a) - y(b)) > 11) words(g, text, x(far * 0.66), (y(a) + y(b)) / 2, ink.muted, ink.bg); };
   if (at.p90) name(t('Outer range'), at.p75!, at.p90); name(t('Inner range'), at.p50!, at.p75!);
+  // And the line between them, on the line itself as a contour has its height: early enough to stand clear of theirs.
+  const mid = pricesOn(fan, far * 0.42)!; if (y(mid.p25!) - y(mid.p75!) > 14) words(g, t('Median'), x(far * 0.42), y(mid.p50!), ink.muted, ink.bg);
   // The days that were measured, along the foot.
   g.lineWidth = 1; g.strokeStyle = ink.muted; g.globalAlpha = 0.8; path([x0, foot + 0.5], [x1, foot + 0.5]); g.stroke(); for (const d of [0, ...marks]) { const q = Math.round(x(d)) + 0.5; path([q, foot], [q, foot + 4]); g.stroke(); }
   // The day they are on, over the ticks as the chart's own pointer has it; a tick's name gives way to it.
