@@ -2,12 +2,15 @@
  * A circle on the take profits' curve, pointed at (take-breadth.ts puts one on every step that one trader makes). It has a card of its own, joined to
  * it by a line (until 2026-12-24 it had the box of any other price there, which said nothing of the circle): that one trader makes this step, their
  * part of what waits at these prices as a bar beside everybody else's, where they buy or sell, and what follows from its being one trader. On the
- * column the step they make stands out whole and the circle is filled, and the rest steps back.
+ * column the step they make stands out whole and the circle is filled, and the rest steps back. The curves of liquidations and stops have them too
+ * (one-trader.ts), and on the phone's Liq tab a tap on one gives this same card.
  */
 import { ownMarks, type InfoLine } from './infobox.ts';
 import { t } from './i18n.ts';
 import { price as fmtPrice } from './format.ts';
 import { amount } from './units.ts';
+import { sideTitle } from './liq-words.ts';
+import type { LevelsKind } from './liq-levels.ts';
 import type { OneTraderStep } from './take-breadth.ts';
 import type { Palette } from './theme.ts';
 
@@ -23,22 +26,24 @@ for (const side of ['long', 'short'] as const) ownMarks.set(CIRCLE_MARK[side], (
 });
 
 /** The side, the band's prices, what waits there and the one trader's part (in the page's units), the bin their largest order is in, and the price now. */
-export interface OneTraderCard { side: Side; lo: number; hi: number; all: number; top: number; from: number; to: number; price: number }
+/** `kind`: what the curve is of, take profits where it is not said; the longs' liquidations and stops sell, their take profits stand on the other side. */
+export interface OneTraderCard { kind?: LevelsKind; side: Side; lo: number; hi: number; all: number; top: number; from: number; to: number; price: number }
 export function oneTraderLines(f: OneTraderCard): InfoLine[] {
-  const color = f.side === 'long' ? 'buy' : 'sell', all = amount(f.all), mine = amount(f.top), part = f.all > 0 ? Math.min(1, f.top / f.all) : 1;
+  const kind = f.kind ?? 'takes', buys = (f.side === 'long') === (kind === 'takes'), color = buys ? 'buy' : 'sell', all = amount(f.all), mine = amount(f.top), part = f.all > 0 ? Math.min(1, f.top / f.all) : 1;
   const prices = (lo: number, hi: number): string => hi > lo ? `${fmtPrice(lo, hi - lo)}–${fmtPrice(hi, hi - lo)}` : fmtPrice(lo);
   // Nobody else to speak of: all of it theirs. Else both have some, and neither is said to have all or nothing.
   const only = all === mine, round = Math.round(part * 100), pct = only ? '100%' : round > 99 ? '>99%' : `${round}%`, rest = round > 99 ? '<1%' : `${100 - round}%`;
   const nearly = part >= 0.95;
   const away = f.price > 0 ? ((f.from + f.to) / 2 - f.price) / f.price * 100 : NaN, far = Math.abs(away);
   return [
-    { text: nearly ? t('One trader makes this step') : t('One trader makes most of this step'), color, bold: true, mark: CIRCLE_MARK[f.side] },
-    { label: `${t('Take profits')} ${prices(f.lo, f.hi)}`, text: all },
+    { text: nearly ? t('One trader makes this step') : t('One trader makes most of this step'), color, bold: true, mark: CIRCLE_MARK[buys ? 'long' : 'short'] },
+    { label: `${kind === 'takes' ? t('Take profits') : sideTitle(kind, f.side)} ${prices(f.lo, f.hi)}`, text: all },
     { text: pct, color, share: only ? 1 : part },
     { label: t('This trader'), text: `${mine} · ${pct}`, color, bold: true },
     ...(only ? [] : [{ label: t('Everyone else'), text: `${amount(Math.max(0, f.all - f.top))} · ${rest}` }]),
-    { label: f.side === 'long' ? t('Buys at') : t('Sells at'), text: `${prices(f.from, f.to)}${Number.isFinite(far) ? ` (${away < 0 ? '−' : '+'}${far.toFixed(far < 1 ? 2 : 1)}%)` : ''}`, rule: true },
-    { text: nearly ? t('If this trader cancels, the step is gone.') : t('If this trader cancels, most of the step is gone.'), color: 'muted', wrap: true },
+    { label: kind === 'liq' ? t('Liquidated at') : buys ? t('Buys at') : t('Sells at'), text: `${prices(f.from, f.to)}${Number.isFinite(far) ? ` (${away < 0 ? '−' : '+'}${far.toFixed(far < 1 ? 2 : 1)}%)` : ''}`, rule: true },
+    { text: kind === 'liq' || kind === 'both' ? nearly ? t('If this trader closes the position, the step is gone.') : t('If this trader closes the position, most of the step is gone.')
+      : nearly ? t('If this trader cancels, the step is gone.') : t('If this trader cancels, most of the step is gone.'), color: 'muted', wrap: true },
   ];
 }
 

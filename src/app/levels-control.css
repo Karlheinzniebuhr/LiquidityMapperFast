@@ -60,6 +60,17 @@
 .lv-cell[aria-disabled="true"] .lv-box { opacity: .45; }
 :is(.lv-sheet, .lv-in-sheet) .lv-cell { min-height: 48px; }
 @media (pointer: coarse) { .lv-cell { min-height: 44px; } }
+/* A phone's map: a row for each kind of level, a column for each group; the map stays bright over the sheet, so each lane is seen as it comes and goes. */
+.lv-grid.lv-lanes { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(66px, auto)); margin-top: 0; }
+.lv-pop .lv-grid.lv-lanes { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(52px, auto)); }
+.lv-pop .lv-lanes .lv-grid-name { gap: 6px; font-size: 13px; }
+.lv-pop .lv-lanes .lv-grid-head { padding-inline: 2px; }
+.lv-lanes .lv-grid-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 0; font-size: 14px; line-height: 1.2; }
+.lv-lanes .lv-grid-name > span { min-width: 0; overflow-wrap: anywhere; }
+.lv.of-map .lv-lanes-sec { margin-top: 0; }
+.lv-as-tab[hidden] { display: none; }
+.lv-sheet-layer.of-map .lv-scrim { background: transparent; }
+.lv-look > .lv-sec { margin: 0 0 12px; }
 .lv-grid-sum { margin-top: 2px; padding-left: 6px; }
 .lv-row.lv-surface { grid-template-columns: minmax(0, 1fr) auto; }
 .lv-sec + .lv-rows { margin-top: 10px; }

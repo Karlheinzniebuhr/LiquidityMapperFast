@@ -3,11 +3,12 @@
  * two sub-columns go, when there is room for them, their scales, and the stripe's lanes and captions (`stripePlan`). Pure, so the painters
  * (panes/heat-pane.ts, panes/liq-pane.ts) only call what the tests hold.
  */
-import { LANE_MIN_W, type Lane } from './liq-levels.ts';
+import { LANE_MIN_W, stripeLanes, type Lane } from './liq-levels.ts';
 import { localStrengths, stepStrength } from './liq-math.ts';
 import { curveOf, groupName, kindName, narrowView, pairApart, sharedScale, type LiqPair, type LiqView } from './liq-view.ts';
 import { shortKindName, takesOf } from './liq-words.ts';
 import type { LiqGroup } from './liq-url.ts';
+import { t } from './i18n.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
 import { wrapText } from './text-fit.ts';
 
@@ -117,9 +118,76 @@ export const COMPACT_LANE_W = 4;
  * extremely useful"). At 390 px that is three lanes of 28 px, where the quarter left them 24.
  */
 export function liveShare(lanes: number, plotW: number, compact: boolean): number {
+  // Lanes of take profits beside each group's levels count for their part of one (`lanesWeight`); with them all three groups may take a little more.
   if (lanes < 2 || !(plotW > 0)) return 0.08;
   const usual = Math.max(0.08, Math.min(0.25, lanes * 44 / plotW));
-  return compact ? Math.max(usual, Math.min(1 / 3, (lanes * 28 + (lanes - 1) * 4) / plotW)) : usual;
+  return compact ? Math.max(usual, Math.min(lanes > 4 ? 0.36 : 1 / 3, (lanes * 28 + (lanes - 1) * 4) / plotW)) : usual;
+}
+
+/** How wide a lane of take profits is beside its group's lane of levels (a part of that one's width). */
+export const TAKES_PART = 0.58;
+const isTakes = (v: LiqView): boolean => curveOf(v) === 'takes';
+/** What lanes group by group (liq-view.ts `phoneLaneViews`) count for: a lane of levels one, a lane of take profits its part of one. */
+export const lanesWeight = (blocks: readonly (readonly LiqView[])[]): number => {
+  const all = blocks.flat(), takes = all.filter(isTakes).length, levels = all.length - takes;
+  return levels ? levels + takes * TAKES_PART : takes;
+};
+/** The lanes' widths on `w` px: one of levels, one of take profits, the gap inside a group and between groups. */
+function laneSizes(blocks: readonly (readonly LiqView[])[], w: number): { each: number; thin: number; inner: number; outer: number } {
+  const n = blocks.length, lanes = blocks.reduce((sum, b) => sum + b.length, 0), inner = 2;
+  const outer = lanes > n ? (w >= lanes * 14 ? 5 : 2) : n > 2 && w >= n * 24 ? 4 : 2;
+  const each = Math.floor((w - outer * (n - 1) - inner * (lanes - n)) / Math.max(1e-9, lanesWeight(blocks)));
+  return { each, thin: blocks.flat().every(isTakes) ? each : Math.max(LANE_MIN_W, Math.floor(each * TAKES_PART)), inner, outer };
+}
+/**
+ * The same lanes between the live edge `x0` and the plot's right edge: each group's side by side, the groups a little further apart, against the right
+ * edge (the pixels that do not divide stay free before the first). One group's take profits beside its one lane of levels stand as they do without a
+ * split (`stripeLanes`).
+ */
+export function blockLanes(x0: number, right: number, blocks: readonly (readonly LiqView[])[]): Lane[] {
+  const only = blocks.length === 1 ? blocks[0]! : null;
+  if (only?.length === 1) return [{ x0, x1: right }];
+  if (only?.length === 2 && isTakes(only[0]!)) { const at = stripeLanes(x0, right, true); if (at.takes) return [at.takes, at.levels]; }
+  const { each, thin, inner, outer } = laneSizes(blocks, right - x0), out: Lane[] = [];
+  let x1 = right;
+  for (let b = blocks.length - 1; b >= 0; b--) {
+    const views = blocks[b]!;
+    for (let i = views.length - 1; i >= 0; i--) { const w = isTakes(views[i]!) ? thin : each; out.push({ x0: x1 - w, x1 }); x1 -= w + (i ? inner : outer); }
+  }
+  return out.reverse();
+}
+/** Whether every lane of levels has `least` px on a stripe `w` px wide. */
+const blocksFit = (blocks: readonly (readonly LiqView[])[], w: number, least: number): boolean => w > 0 && laneSizes(blocks, w).each >= least;
+/**
+ * The lanes a stripe `w` px wide has room for (a hand can leave it any width): all of them; else without the take profits; else, of three groups, the two
+ * everyone is made of; else the first lane of levels alone.
+ */
+export function fitLanes(blocks: readonly (readonly LiqView[])[], w: number, least: number = COMPACT_LANE_W): LiqView[][] {
+  const bare = blocks.map(b => b.filter(v => !isTakes(v))).filter(b => b.length > 0), levels = bare.length ? bare : blocks.map(b => [...b]);
+  const parts = levels.length > 2 ? levels.filter(b => b[0]!.group !== 'all') : levels;
+  for (const some of [blocks, levels, parts]) if (blocksFit(some, w, least)) return some.map(b => [...b]);
+  return levels.length ? [[levels[0]![0]!]] : [];
+}
+/**
+ * Lanes group by group as a plan: each named by its kind and its group, by the group alone where three or more of one kind stand together; one
+ * group's as without a split, its one lane of levels unnamed (the map's button names it).
+ */
+export function groupedPlan(blocks: readonly (readonly LiqView[])[]): StripePlan {
+  const all = blocks.flat(), several = blocks.length > 1, one = new Set(all.map(curveOf)).size === 1, levels = all.filter(v => !isTakes(v)).length;
+  const words = (v: LiqView): string => {
+    const curve = curveOf(v), who = groupName(v.group);
+    if (several) return one ? (all.length > 2 ? who : `${kindName(curve)} · ${who}`) : `${laneKind(curve)} · ${who}`;
+    if (all.length === 1 || (!isTakes(v) && levels === 1)) return '';
+    return isTakes(v) || v.group === 'all' ? kindName(curve) : `${kindName(curve)} · ${who}`;
+  };
+  return { lanes: all.map(view => ({ view, caption: words(view), whose: several ? groupName(view.group) : null })), takes: null, takesWhose: null, standalone: true, blocks: blocks.map(b => b.length) };
+}
+/** A lane's kind in a word or two: Liq, Stops, Liq + stops, TP. */
+export const laneKind = (curve: ReturnType<typeof curveOf>): string => curve === 'takes' ? t('TP') : shortKindName(curve);
+/** A plan's lanes group by group again (`groupedPlan`). */
+export function planBlocks(plan: Pick<StripePlan, 'lanes' | 'blocks'>): LiqView[][] {
+  let at = 0;
+  return (plan.blocks ?? []).map(n => plan.lanes.slice(at, at += n).map(lane => lane.view!));
 }
 /**
  * The views a split's lanes draw on a stripe `width` px wide, left to right (2026-12-07; Karl: all three groups chosen drew three profiles
@@ -151,8 +219,9 @@ export interface StripeLane { view: LiqView | null; caption: string; whose: stri
  * - Without room for lanes: everyone's in one lane.
  * - No split, lanes chosen apart from the profiles (`alone`, liq-view.ts `laneChoice`): that group's in one lane, captioned, as the column's
  *   button names another's.
- * The take profits are the source's own (`takesGroup`), by the live edge, captioned with whose. No split: one lane, and no captions but the
- * take profits' own.
+ * The take profits are the source's own (`takesGroup`), by the live edge, captioned with whose; under a split of traders each group's own beside its
+ * levels where the page asks for their lane and there is room (`ownTakes`, `groupedPlan`). No split: one lane, and no captions but the take
+ * profits' own.
  */
 export interface StripePlan {
   lanes: StripeLane[];
@@ -162,8 +231,10 @@ export interface StripePlan {
   takesWhose: string | null;
   /** Each lane draws on its own set's readiness, though the first has nothing to draw. */
   standalone: boolean;
+  /** Lanes group by group (`groupedPlan`): how many each group has, its take profits first, a lane like the others; absent, `splitLanes`' lanes. */
+  blocks?: number[];
 }
-export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: LiqView | null; takesGroup?: LiqGroup; least?: number | undefined } = {}): StripePlan {
+export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: LiqView | null; takesGroup?: LiqGroup; least?: number | undefined; ownTakes?: boolean } = {}): StripePlan {
   const caption = (v: LiqView): string => `${kindName(curveOf(v))} · ${groupName(v.group)}`;
   if (!pair) {
     if (!o.alone) return { lanes: [{ view: null, caption: '', whose: null }], takes: null, takesWhose: null, standalone: false };
@@ -177,6 +248,11 @@ export function stripePlan(pair: LiqPair | null, width: number, o: { alone?: Liq
   }
   // A split of traders: the take profits' lane is the source's own, everyone's (its one series, `narrowView`), whatever groups stand beside it.
   const views = laneViews(pair, width, o.least), group = o.takesGroup ?? 'all', takes = takesOf(group);
+  if (o.ownTakes && views.length > 1) {
+    const blocks: LiqView[][] = [];
+    for (const v of views) { const last = blocks[blocks.length - 1]; if (last && last[0]!.group === v.group) last.push(v); else blocks.push([{ liq: false, stops: false, takes: true, group: v.group }, v]); }
+    if (blocksFit(blocks, width, pair.whole && views === pair.cols ? PAIR_LANE_W : o.least ?? GROUP_LANE_W)) return groupedPlan(blocks);
+  }
   if (views.length === 1) return { lanes: [{ view: views[0]!, caption: caption(views[0]!), whose: null }], takes, takesWhose: null, standalone: false };
   const captions = pair.whole && views === pair.cols ? views.map(v => `${groupName(v.group)} · ${shortKindName(curveOf(v))}`) : views.length > 2 || (pair.whole ?? pair).cols.length > 2 ? views.map(v => groupName(v.group)) : views.map(caption);
   return { lanes: views.map((view, i) => ({ view, caption: captions[i]!, whose: groupName(view.group) })), takes, takesWhose: groupName(group), standalone: true };

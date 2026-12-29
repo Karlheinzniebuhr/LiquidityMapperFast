@@ -11,7 +11,11 @@ import { currentCoin, switchCoin } from '../coin.ts';
 import { BTC } from '../../shared/coins.ts';
 import { niceStep } from '../view.ts';
 import { measureInfoBox, paintInfoBox } from '../infobox.ts';
-import { binsIn, dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DASH, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
+import { dimOutside } from '../mirror.ts';
+import { traderRow, traderSteps, type TraderStep } from '../one-trader.ts';
+import { paintOneTrader } from '../take-breadth.ts';
+import { oneTraderLines, paintCircleLit } from '../take-circle.ts';
+import { dollarPriceOf, liqProfile, standingBelow, standingSaid, TAKE_DASH, type LevelsKind, type LiqLevels, type LiqProfile, type LiqSet, type LiqStanding } from '../liq-levels.ts';
 import { compareLocked, curveOf, groupName, groupTitle, heldBack, kindName, kindTitle, liveAsk, lockedNote, narrowView, pairOf, plusOn, takesBeside, viewKey, type LiqPair, type LiqView } from '../liq-view.ts';
 import { liqNote, liqRatioWords, liqWhy, narrowFor, narrowNote, ordersAbsent, sideTitle, snapshotGap, splitName, takesRatioWords, tpRatioWords } from '../liq-words.ts';
 import { LADDER_GAP, bandQuantiles, columnRatioBadge, gatedBandStyle, ladderColumns, ladderColumnsFit, profileShades, shadedBandStyle } from '../liq-split.ts';
@@ -46,6 +50,10 @@ const FOOT_STEPS = ['smaller', 'smallest'] as const;
 const MIN_PAINT = 80;
 /** The fewest ms between two drawings: the price ticks many times a second, the levels change every half hour. */
 const PAINT_MS = 200;
+/** How near a circle a finger takes it, and the least a step is tall on the screen to have one (px). */
+const RING_REACH = 18, RING_TALL = 7;
+/** The room in a level's name for the circle that says one trader holds at least half of it. */
+const RING_ROOM = 13;
 /** How far from the price the milestones are marked, as fractions: those that fit the range and stand apart. */
 const MILESTONES = [0.0025, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25];
 const NUM_FONT = '10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -94,10 +102,25 @@ interface Col {
 }
 
 /**
+ * One trader's step as this frame drew it, for the finger: its key from frame to frame, what it is of and its bins' width, the circle's middle, the step
+ * across, the drawing's sides, and the box of a level's name that carries the circle too (`pill`).
+ */
+interface Ring { key: string; kind: LevelsKind; bin: number; q: TraderStep; row: number; x: number; y: number; from: number; to: number; x0: number; x1: number; pill?: { x: number; y: number; w: number; h: number } }
+
+/** The circles found on a column's curves, with how the levels' own curve goes from dollars to the screen. */
+interface Circles { across: (usd: number) => number; rings: readonly Ring[] }
+/** Where a level's name `w` wide, wanted at `x`, stands clear of the circles at its height: as near as it can, left of them or right, between `lo` and `hi`. */
+export function asideOf(rings: readonly { x: number; y: number }[], x: number, y: number, w: number, lo: number, hi: number): number {
+  const near = rings.filter(r => Math.abs(r.y - y) < 17).map(r => r.x), free = (at: number): boolean => at >= lo && at + w <= hi + 0.5 && near.every(c => c < at - 6 || c > at + w + 6);
+  if (free(x)) return x;
+  return near.flatMap(c => [c - w - 9, c + 9]).filter(free).sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0] ?? x;
+}
+
+/**
  * The phone's Liq tab (dock.ts, the tab a phone opened on from 2026-11-29 to 2026-12-22): Hyperliquid's BTC liquidation levels as a ladder that fills the
  * screen, centred on the price. Each level is a bar out of the price axis, shorts above in the rising colour and longs below in the falling
  * one; behind them two mountains grow away from the price, everything that would be liquidated if price got that far (the levels' profile),
- * read at the marked distances; the largest levels are named. Above it two rows of buttons choose what is shown, all of them always in sight
+ * read at the marked distances; the largest levels are named, and a circle marks each step that one trader makes. Above it two rows of buttons choose what is shown, all of them always in sight
  * (Karl: "all the options are visible, immediately evident, and if you click, they immediately show up"): whose (`liq-chips.ts`: a group, or
  * two or three groups side by side) and what (liquidations, stops, take profits, liquidations beside stops). Side by side, each group is a
  * column of its own on the one price axis: a strip of its levels at its right edge and their profile from there, on the columns' one dollar
@@ -105,7 +128,7 @@ interface Col {
  * foot (longs). Take profits beside the others are a dashed profile of their own, from the price out to each price, on a scale of their own
  * (they are a third to a half of the liquidations' size: as bars on theirs they were a few pixels). The summary weighs the longs below against
  * the shorts above within the range chosen, and a finger on the ladder reads any price in every column: its distance, what would go on the
- * way there, what sits at that level, the take profits on the way, and (one ladder) the same distance the other way.
+ * way there, what sits at that level, the take profits on the way, and (one ladder) the same distance the other way. A tap on a circle says how much of the step is that trader's.
  * The levels are the map's (liq-levels.ts): this pane keeps them fresh while it shows, the map being covered then.
  */
 export class LiqPane {
@@ -173,6 +196,9 @@ export class LiqPane {
   #dpr = 1;
   /** The price a finger reads, or null. */
   #probe: number | null = null;
+  /** The circle a finger tapped (`Ring.key`), whose card stands in the reading's place, and every circle of the frame drawn last. */
+  #ring: string | null = null;
+  #rings: Ring[] = [];
   /** The ladder fills the phone's screen (phone-full.ts): the buttons are put away, so the foot says what they would. */
   #full = false;
   /** Fills the screen with the ladder, or gives the page back: the way to it that can be seen, beside the double tap. */
@@ -477,21 +503,22 @@ export class LiqPane {
       return f.price + (mid - y) / half * f.span;
     };
     let down: { y: number; had: boolean; moved: boolean } | null = null, turned = false;
-    const taps = new DoubleTap<number>(before => { turned = true; this.#probe = before; this.onFull(); this.invalidate(); });
+    const taps = new DoubleTap<number>(before => { turned = true; this.#probe = before; this.#ring = null; this.onFull(); this.invalidate(); });
     this.#canvas.addEventListener('pointerdown', e => {
       turned = false; taps.down(e, this.#probe);
       const at = priceAt(e); if (at === null) return;
-      down = { y: e.clientY, had: this.#probe !== null && Math.abs(at - this.#probe) / (this.#frame!.span || 1) < 0.04, moved: false };
+      const box = this.#canvas.getBoundingClientRect(), ring = this.#ringAt(e.clientX - box.left, e.clientY - box.top)?.key ?? null;
+      down = { y: e.clientY, had: this.#probe !== null && ring === this.#ring && (ring !== null || Math.abs(at - this.#probe) / (this.#frame!.span || 1) < 0.04), moved: false };
       try { this.#canvas.setPointerCapture(e.pointerId); } catch { /* a pointer the browser no longer tracks */ }
-      if (!down.had) { this.#probe = at; this.invalidate(); }
+      if (!down.had) { this.#probe = at; this.#ring = ring; this.invalidate(); }
     });
     this.#canvas.addEventListener('pointermove', e => {
       taps.move(e);
       if (!down) return;
       if (Math.abs(e.clientY - down.y) > 4) down.moved = true;
-      const at = priceAt(e); if (at !== null && down.moved) { this.#probe = at; this.invalidate(); }
+      const at = priceAt(e); if (at !== null && down.moved) { this.#probe = at; this.#ring = null; this.invalidate(); }
     });
-    const up = (): void => { if (down?.had && !down.moved) { this.#probe = null; this.invalidate(); } down = null; };
+    const up = (): void => { if (down?.had && !down.moved) { this.#probe = null; this.#ring = null; this.invalidate(); } down = null; };
     this.#canvas.addEventListener('pointerup', e => { up(); taps.up(e); }); this.#canvas.addEventListener('pointercancel', e => { up(); taps.cancel(e); });
     // The browser makes a click of the lift, at whatever is under the finger by then: a tab or a button that has just come back there.
     this.#canvas.addEventListener('touchend', e => { if (turned && e.cancelable) e.preventDefault(); turned = false; }, { passive: false });
@@ -538,7 +565,7 @@ export class LiqPane {
     const ctx = this.#ctx, p = this.#palette, W = this.#w, H = this.#h;
     if (!this.#shown || W < MIN_PAINT || H < MIN_PAINT) return;
     ctx.setTransform(this.#dpr, 0, 0, this.#dpr, 0, 0);
-    ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = p.bg; ctx.fillRect(0, 0, W, H); this.#rings = [];
     const asked = this.#ensure(), src = this.hub.liqLevels, state = this.store.state, member = plusOn();
     this.#syncChips();
     const split = phoneSplit(state.liqLevels, member), fit = this.#fit(phoneColumns(state.liqLevels, member), split, W - AXIS);
@@ -575,14 +602,17 @@ export class LiqPane {
     this.#paintGrid(ctx, p, price, lo, hi, span, yOf, xR, W);
     this.#paintReach(ctx, p, levels.mark, lo, hi, yOf, 0, xR);
     this.#paintStrip(ctx, p, prof, step, yOf, 0, xR, H, quant, alone, false, shades);
-    this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
-    if (tprof) this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true);
+    const across = this.#paintMountains(ctx, p, prof, step, price, yOf, xR, plotW, mid, undefined, alone);
+    const takesAcross = tprof ? this.#paintMountains(ctx, p, tprof, step, price, yOf, xR, plotW * 0.92, mid, undefined, true, true) : null;
     const keep = tprof && ts ? this.#paintTakesTotals(ctx, p, ts, s, price, lo, hi, 0, xR, H) : [];
     const placed = this.#paintMilestones(ctx, p, s, price, yOf, plotW, 0, keep, alone);
-    this.#paintBars(ctx, p, prof, step, levels, yOf, xR, plotW, H, placed, undefined, 0, s, 3, Math.min(0.28, 160 / Math.max(plotW, 1)), alone);
+    // The circles lie over the bars and under no name: a name steps aside for them, and none stands under the words already placed.
+    const rings = this.#findRings(0, levels.kind, levels, s, prof, view, across, yOf, 0, xR, H, placed);
+    if (tprof && ts && takesAcross) rings.push(...this.#findRings(0, 'takes', levels, ts, tprof, view, takesAcross, yOf, 0, xR, H, placed));
+    this.#paintBars(ctx, p, prof, step, levels, yOf, xR, plotW, H, placed, undefined, 0, s, 3, Math.min(0.28, 160 / Math.max(plotW, 1)), alone, { across, rings });
     this.#paintAxisPeaks(ctx, p, [{ prof, alone }], step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
-    if (this.#probe !== null) {
+    if (this.#probe !== null && !this.#paintRingCard(ctx, p, price, yOf, xR, W, H)) {
       // The box on the side away from the finger's line, so the line and its bars stay in sight.
       const read = this.#probeReading(ctx, p, s, levels, prof, step, price, yOf, xR, W, H, one, true, ts, alone);
       if (read) paintInfoBox(ctx, probeBoxLines(read.facts), 8, read.y, { x0: 0, y0: 0, x1: xR, y1: H }, p, { gap: 0, placement: read.y < H / 2 ? 'down' : 'up', edge: read.color });
@@ -669,9 +699,12 @@ export class LiqPane {
       if (!c.s || !c.prof || !c.set.levels) { this.#reason(ctx, p, c, H); return; }
       const alone = c.set.levels.kind === 'takes', w = c.x1 - c.x0;
       this.#paintStrip(ctx, p, c.prof, step, yOf, c.x0, c.x1, H, quant, alone, true, shadesOf.get(c) ?? null);
-      this.#paintMountains(ctx, p, c.prof, step, price, yOf, c.x1, w, mid, maxCum, alone, false, true);
-      if (c.tprof) this.#paintMountains(ctx, p, c.tprof, step, price, yOf, c.x1, w * 0.94, mid, maxTake, true, true, true);
-      if (n === 2) this.#paintWalls(ctx, p, c, step, yOf, c.x1 - 4, H, heads[i]!, maxLevel, alone);
+      const across = this.#paintMountains(ctx, p, c.prof, step, price, yOf, c.x1, w, mid, maxCum, alone, false, true);
+      const takesAcross = c.tprof ? this.#paintMountains(ctx, p, c.tprof, step, price, yOf, c.x1, w * 0.94, mid, maxTake, true, true, true) : null;
+      const rings = this.#findRings(i, c.set.levels.kind, c.set.levels, c.s, c.prof, c.view, across, yOf, c.x0, c.x1, H, heads[i]!);
+      if (c.tprof && c.ts && takesAcross) rings.push(...this.#findRings(i, 'takes', c.set.levels, c.ts, c.tprof, c.view, takesAcross, yOf, c.x0, c.x1, H, heads[i]!));
+      this.#paintRings(ctx, p, rings);
+      if (n === 2) this.#paintWalls(ctx, p, c, i, { across, rings }, step, yOf, c.x1 - 4, H, heads[i]!, maxLevel, alone);
     });
     // The dividers, then each column's name and totals over its drawing, and dominant-wall ticks on the shared price axis.
     ctx.save(); ctx.strokeStyle = p.line; ctx.lineWidth = 1;
@@ -682,7 +715,7 @@ export class LiqPane {
     const peakScan = ready.length ? (trader && ready[0]!.view.group === 'all' ? [ready[0]!] : ready).map(c => ({ prof: c.prof!, alone: c.set.levels!.kind === 'takes' })) : [];
     this.#paintAxisPeaks(ctx, p, peakScan, step, yOf, xR, mid, H);
     this.#paintPrice(ctx, p, price, mid, xR, W);
-    if (this.#probe !== null) this.#paintColumnsProbe(ctx, p, cols, step, price, yOf, xR, W, H, split === 'kinds');
+    if (this.#probe !== null && !this.#paintRingCard(ctx, p, price, yOf, xR, W, H)) this.#paintColumnsProbe(ctx, p, cols, step, price, yOf, xR, W, H, split === 'kinds');
   }
 
   /** Why a column has nothing, centred in it. */
@@ -774,11 +807,11 @@ export class LiqPane {
   }
 
   /**
-   * In two columns, each side's largest level named beside the strip (its dollars in the page's units, a diamond where one position holds at
-   * least half of it), where it is a fifth of the largest row of the columns or more and clear of the column's name and totals. Three columns
+   * In two columns, each side's largest level named beside the strip (its dollars in the page's units, the circle before them where one trader
+   * holds at least half of it), where it is a fifth of the largest row of the columns or more and clear of the column's name and totals. Three columns
    * have no room for them: a finger reads any level.
    */
-  #paintWalls(ctx: CanvasRenderingContext2D, p: Palette, c: Col, step: number, yOf: (pr: number) => number, edge: number, H: number, keep: Placed[], max: number, alone: boolean): void {
+  #paintWalls(ctx: CanvasRenderingContext2D, p: Palette, c: Col, col: number, { across, rings }: Circles, step: number, yOf: (pr: number) => number, edge: number, H: number, keep: Placed[], max: number, alone: boolean): void {
     const prof = c.prof!, levels = c.set.levels!, said = c.s && inCoins() ? standingSaid(c.s, true) : null;
     ctx.save(); ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `700 11.5px ${SANS}`;
     for (const side of ['long', 'short'] as const) {
@@ -786,13 +819,13 @@ export class LiqPane {
       for (let r = 0; r < prof.long.length; r++) { const x = side === 'long' ? prof.long[r]! : prof.short[r]!; if (x > v) { v = x; best = r; } }
       if (best < 0 || v < max * 0.2) continue;
       const a = (prof.row0 + best) * step, y = (yOf(a) + yOf(a + step)) / 2, color = this.#color(p, side, alone);
-      const one = binsIn(levels, side, a, a + step).top >= v * 0.5;
-      const text = `${one ? '◆ ' : ''}${amount(said ? Math.max(0, standingBelow(said, side, a + step) - standingBelow(said, side, a)) : v)}`;
-      const w = ctx.measureText(text).width + 14, x = Math.max(c.x0 + 2, edge - w - 3), top = y - 10;
+      const one = traderRow(levels, c.s!, prof, side, best), text = amount(said ? Math.max(0, standingBelow(said, side, a + step) - standingBelow(said, side, a)) : v);
+      const w = ctx.measureText(text).width + 14 + (one ? RING_ROOM : 0), x = asideOf(rings, Math.max(c.x0 + 2, edge - w - 3), y, w, c.x0 + 2, edge - 3), top = y - 10;
       if (top < 0 || top + 20 > H || keep.some(b => top < b.y1 && top + 20 > b.y0 && x < b.x1 + 4)) continue;
       ctx.fillStyle = p.panel; ctx.globalAlpha = 0.95; this.#pill(ctx, x, top, w, 20, 10); ctx.fill();
       ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 1.2; this.#pill(ctx, x + 0.5, top + 0.5, w - 1, 19, 9.5); ctx.stroke();
-      ctx.fillStyle = color; ctx.fillText(text, x + 7, y + 0.5);
+      ctx.fillStyle = color; ctx.fillText(text, x + 7 + (one ? RING_ROOM : 0), y + 0.5);
+      if (one) this.#ringName(ctx, one, `${col}`, levels, step, across, yOf, c.x0, c.x1, { x, y: top, w, h: 20 });
       keep.push({ y0: top, y1: top + 20, x1: x + w });
     }
     ctx.restore();
@@ -1099,7 +1132,7 @@ export class LiqPane {
    * a filled shape brightening away from the axis and a glowing edge. `alone`: take profits, their edge alone, dashed, never filled, in the
    * colours of what they do; `beside`: take profits beside the levels (a line of their own over the levels' mountains, a little thinner).
    */
-  #paintMountains(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, price: number, yOf: (pr: number) => number, xR: number, plotW: number, mid: number, scale?: number, alone = this.#takesAlone(), beside = false, narrow = false): void {
+  #paintMountains(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, price: number, yOf: (pr: number) => number, xR: number, plotW: number, mid: number, scale?: number, alone = this.#takesAlone(), beside = false, narrow = false): (usd: number) => number {
     const maxCum = Math.max(scale ?? prof.maxCum, 1), xOf = (cum: number): number => xR - Math.min(1, cum / maxCum) * plotW * 0.94;
     for (const side of ['short', 'long'] as const) {
       const color = this.#color(p, side, alone), cum = side === 'short' ? prof.cumShort : prof.cumLong;
@@ -1127,6 +1160,57 @@ export class LiqPane {
       trace(); ctx.stroke();
       ctx.restore();
     }
+    return xOf;
+  }
+
+  /**
+   * Every step of a curve that one trader makes (one-trader.ts), kept for the finger. `col`: the column, `standing` and `prof` what the curve is drawn from,
+   * `across` how its dollars go over the screen, `words` what is written there already: a circle under words is left out.
+   */
+  #findRings(col: number, kind: LevelsKind, levels: LiqLevels, standing: LiqStanding, prof: LiqProfile, view: LiqView, across: (usd: number) => number, yOf: (pr: number) => number, x0: number, x1: number, H: number, words: readonly Placed[]): Ring[] {
+    const takes = kind === 'takes', breadth = takes ? this.hub.liqLevels.takesBreadthOf(view) : null;
+    // Take profits beside the levels come with their count or without any: the levels' own largest ones are not theirs.
+    if (takes && !breadth && levels.kind !== 'takes') return [];
+    const out = traderSteps(levels, standing, prof, breadth).map((q): Ring => ({ key: `${col}:${kind}:${q.side}:${q.at}`, kind, bin: levels.step, q, row: prof.step, x: across(q.usd), y: yOf(q.p), from: across(q.usd - q.tall / 2), to: across(q.usd + q.tall / 2), x0, x1 }))
+      .filter(r => r.y > 5 && r.y < H - 5 && Math.abs(r.from - r.to) >= RING_TALL && !words.some(b => r.y > b.y0 - 3 && r.y < b.y1 + 3 && r.x < b.x1 + 3));
+    this.#rings.push(...out);
+    return out;
+  }
+  #paintRings(ctx: CanvasRenderingContext2D, p: Palette, rings: readonly Ring[]): void {
+    for (const r of rings) { const takes = r.kind === 'takes'; paintOneTrader(ctx, [r.q], () => r.x, () => r.y, { long: this.#color(p, 'long', takes), short: this.#color(p, 'short', takes) }, p.bg); }
+  }
+
+  /** The circle before a level's name, where one trader holds at least half of the level: a tap on the name says who, as one on the curve's circle does. */
+  #ringName(ctx: CanvasRenderingContext2D, q: TraderStep, col: string, levels: LiqLevels, row: number, across: (usd: number) => number, yOf: (pr: number) => number, x0: number, x1: number, pill: NonNullable<Ring['pill']>): void {
+    ctx.save(); ctx.setLineDash([]); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(pill.x + 11.5, pill.y + pill.h / 2, 3.7, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    this.#rings.push({ key: `${col}:${levels.kind}:${q.side}:${q.at}`, kind: levels.kind, bin: levels.step, q, row, x: across(q.usd), y: yOf(q.p), from: across(q.usd - q.tall / 2), to: across(q.usd + q.tall / 2), x0, x1, pill });
+  }
+
+  /** The circles of the frame drawn last, for the tests and by hand. */
+  get circles(): readonly { x: number; y: number; kind: LevelsKind }[] { return this.#rings.filter(r => !r.pill); }
+
+  /** The circle under a finger, the nearest within its reach, else the level's name that has one, or null. */
+  #ringAt(x: number, y: number): Ring | null {
+    let on: Ring | null = null, least = RING_REACH;
+    for (const r of this.#rings) { const d = r.pill ? Infinity : Math.hypot(r.x - x, r.y - y); if (d <= least) { least = d; on = r; } }
+    return on ?? this.#rings.find(({ pill }) => pill && x >= pill.x - 5 && x <= pill.x + pill.w + 5 && y >= pill.y - 8 && y <= pill.y + pill.h + 8) ?? null;
+  }
+
+  /** The circle tapped: its prices stand out, its step is whole, and its card says how much of it is one trader's. False where none is, and the finger reads the price as ever. */
+  #paintRingCard(ctx: CanvasRenderingContext2D, p: Palette, price: number, yOf: (pr: number) => number, xR: number, W: number, H: number): boolean {
+    const on = this.#ring === null ? undefined : this.#rings.find(r => r.key === this.#ring);
+    if (!on) return false;
+    const { q, x, y } = on, takes = on.kind === 'takes', color = this.#color(p, q.side, takes), out = q.side === 'long' ? -1 : 1, half = on.row / 2;
+    dimOutside(ctx, on.x0, on.x1 - on.x0, 0, H, Math.min(y - 9, yOf(q.hi)), Math.max(y + 9, yOf(q.lo)), p.bg, 0.6);
+    // In coins at the price of their largest one, so that the parts add up.
+    const said = (usd: number): number => inCoins() ? usd / q.at : usd, bounds = { x0: 0, y0: 0, x1: xR, y1: H }, down = y < H / 2;
+    const lines = oneTraderLines({ kind: on.kind, side: q.side, lo: q.lo, hi: q.hi, all: said(q.all), top: said(q.top), from: q.at - on.bin / 2, to: q.at + on.bin / 2, price });
+    const { w } = measureInfoBox(ctx, lines, probeWrap(xR)), left = Math.max(2, Math.min(x - w / 2, xR - w - 2)), edge = Math.max(left + 8, Math.min(left + w - 8, x));
+    ctx.save(); ctx.setLineDash([]); ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(edge, y + (down ? 16 : -16)); ctx.stroke(); ctx.restore();
+    paintCircleLit(ctx, x, y, [on.from, yOf(q.p - out * half), on.to, yOf(q.p + out * half)], color, p.bg);
+    paintInfoBox(ctx, lines, left, y, bounds, p, { gap: 0, placement: down ? 'down' : 'up', edge: color, wrapAt: probeWrap(xR) });
+    this.#paintTag(ctx, p, q.at, yOf(q.at), xR, W);
+    return true;
   }
 
   /** Whether the levels are take profits on alone (drawn as take profits, the buys below the price in the rising colour). */
@@ -1183,7 +1267,7 @@ export class LiqPane {
    * each bin over its own price).
    */
   #paintBars(ctx: CanvasRenderingContext2D, p: Palette, prof: LiqProfile, step: number, levels: LiqLevels, yOf: (pr: number) => number, xR: number, plotW: number, H: number, placed: Placed[],
-    scale?: number, x0 = 0, standing: LiqStanding | null = null, top = 3, reachShare = 0.6, alone = this.#takesAlone()): void {
+    scale?: number, x0 = 0, standing: LiqStanding | null = null, top = 3, reachShare = 0.6, alone = this.#takesAlone(), circles: Circles | null = null): void {
     const said = standing && inCoins() ? standingSaid(standing, true) : null;
     const maxLevel = Math.max(scale ?? prof.maxLevel, 1), reach = plotW * reachShare;
     const lenOf = (v: number): number => Math.max(1.5, Math.min(1, Math.pow(v / maxLevel, 0.75)) * reach);
@@ -1211,22 +1295,23 @@ export class LiqPane {
         best[side].push({ r, v });
       }
     }
-    // The largest levels, named beside their bars' tips (and marked when one position holds at least half of the level).
+    if (circles) this.#paintRings(ctx, p, circles.rings);
+    // The largest levels, named beside their bars' tips (with the circle where one trader holds at least half of the level).
     ctx.textBaseline = 'middle';
     for (const side of ['long', 'short'] as const) {
       const color = this.#color(p, side, alone);
       const topN = best[side].sort((a, b) => b.v - a.v).slice(0, top).filter(b => b.v >= maxLevel * 0.2);
       for (const { r, v } of topN) {
         const a = (prof.row0 + r) * step, y = (yOf(a) + yOf(a + step)) / 2, len = lenOf(v);
-        const one = binsIn(levels, side, a, a + step).top >= v * 0.5;
-        const text = `${one ? '◆ ' : ''}${amount(said ? Math.max(0, standingBelow(said, side, a + step) - standingBelow(said, side, a)) : v)}`;
+        const one = standing ? traderRow(levels, standing, prof, side, r) : null, text = amount(said ? Math.max(0, standingBelow(said, side, a + step) - standingBelow(said, side, a)) : v);
         ctx.font = `700 11.5px ${SANS}`;
-        const w = ctx.measureText(text).width + 14, x = Math.max(x0 + 4, xR - len - w - 6), boxTop = y - 10;
+        const w = ctx.measureText(text).width + 14 + (one ? RING_ROOM : 0), x = asideOf(circles?.rings ?? [], Math.max(x0 + 4, xR - len - w - 6), y, w, x0 + 4, xR - len - 6), boxTop = y - 10;
         if (x + w > xR + 2 || placed.some(b => boxTop < b.y1 && boxTop + 20 > b.y0 && x < b.x1 + 4)) continue;
         ctx.shadowColor = rgba(color, p.dark ? 0.6 : 0.35); ctx.shadowBlur = 10;
         ctx.fillStyle = p.panel; ctx.globalAlpha = 0.95; this.#pill(ctx, x, boxTop, w, 20, 10); ctx.fill();
         ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 1.2; this.#pill(ctx, x + 0.5, boxTop + 0.5, w - 1, 19, 9.5); ctx.stroke();
-        ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(text, x + 7, y + 0.5);
+        ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(text, x + 7 + (one ? RING_ROOM : 0), y + 0.5);
+        if (one && circles) this.#ringName(ctx, one, '0', levels, step, circles.across, yOf, x0, xR, { x, y: boxTop, w, h: 20 });
         placed.push({ y0: boxTop, y1: boxTop + 20, x1: x + w });
       }
     }
@@ -1267,12 +1352,19 @@ export class LiqPane {
     if (decorate) {
       ctx.save();
       ctx.strokeStyle = p.ui; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(xR, Math.round(y) + 0.5); ctx.stroke();
-      ctx.fillStyle = p.ui; this.#pill(ctx, xR + 3, y - 10, W - xR - 6, 20, 4); ctx.fill();
-      ctx.fillStyle = p.bg; ctx.font = `700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(fmtPrice(at), xR + (W - xR) / 2, y + 0.5);
       ctx.restore();
+      this.#paintTag(ctx, p, at, y, xR, W);
     }
     return { facts, color, y };
+  }
+
+  /** A price's tag on the axis, in the finger's colour. */
+  #paintTag(ctx: CanvasRenderingContext2D, p: Palette, at: number, y: number, xR: number, W: number): void {
+    ctx.save();
+    ctx.fillStyle = p.ui; this.#pill(ctx, xR + 3, y - 10, W - xR - 6, 20, 4); ctx.fill();
+    ctx.fillStyle = p.bg; ctx.font = `700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(fmtPrice(at), xR + (W - xR) / 2, y + 0.5);
+    ctx.restore();
   }
 
   #pill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

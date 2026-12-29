@@ -74,6 +74,21 @@ export const whoseKey = (s: Pick<LiqLevelSettings, 'group' | 'split' | 'laneGrou
 export type LiqScale = 'auto' | 'one' | 'own';
 
 /**
+ * The lanes of a phone's map where they are chosen on their own (its Levels sheet: a box for every kind of level of every group): for each kind
+ * the groups whose lane is drawn, in `LIQ_GROUPS`' order, at least one lane in all; and whether a group's liquidations and stops stand in lanes of
+ * their own (`apart`) instead of added up in one.
+ */
+export interface PhoneLanes { liq: readonly LiqGroup[]; stops: readonly LiqGroup[]; takes: readonly LiqGroup[]; apart?: true | undefined }
+/** Saved lanes of a phone's map, checked: known groups, each once and in order; nothing where they are not that or no lane is left. */
+function readPhoneLanes(v: unknown): { phoneLanes?: PhoneLanes } {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Record<string, unknown>, known = LIQ_GROUPS as readonly unknown[];
+  if (!LIQ_PARTS.every(part => Array.isArray(o[part]) && (o[part] as unknown[]).every(g => known.includes(g)))) return {};
+  const of = (part: LiqPart): LiqGroup[] => LIQ_GROUPS.filter(g => (o[part] as unknown[]).includes(g)), liq = of('liq'), stops = of('stops'), takes = of('takes');
+  return liq.length + stops.length + takes.length ? { phoneLanes: { liq, stops, takes, ...(o.apart === true ? { apart: true as const } : {}) } } : {};
+}
+
+/**
  * The Chart deck's Liquidation levels: whether they are drawn on the map, whether their own column stands beside the profile column, and what
  * they show (`liq`, `stops`, `takes`: at least one on; `group`; `split`); under a split of traders whether each group's liquidations and stops
  * stand side by side (`apart`, 2026-12-03: counted only under a split of traders, where both kinds are on; one group's are Liquidations |
@@ -82,6 +97,8 @@ export type LiqScale = 'auto' | 'one' | 'own';
 export interface LiqLevelSettings { on: boolean; column: boolean; liq: boolean; stops: boolean; takes: boolean; group: LiqGroup; split: LiqSplit; apart: boolean; scale: LiqScale;
   /** The groups the map's lanes show where they are not the profiles' (2026-12-07): in `LIQ_GROUPS`' order, none for no lanes; absent, the profiles'. */
   laneGroups?: readonly LiqGroup[] | undefined;
+  /** The lanes of a phone's map where they are chosen on their own (`PhoneLanes`); absent, those of the choice its Liq tab shows. */
+  phoneLanes?: PhoneLanes | undefined;
   /** The lanes' colour strength: one for all of them, so the same dollars look the same; absent, each lane its own. */
   laneStrength?: 'shared' | undefined;
   /**
@@ -132,7 +149,7 @@ export function readLiqLevels(saved: unknown): LiqLevelSettings {
   const apart = s.apart === true, scale: LiqScale = (LIQ_SCALES as readonly unknown[]).includes(s.scale) ? s.scale as LiqScale : 'auto';
   // The lanes' own groups, each once and in order, and their strength; anything else reads as absent (the profiles' groups, each lane its own).
   const lanes = Array.isArray(s.laneGroups) && s.laneGroups.every(g => (LIQ_GROUPS as readonly unknown[]).includes(g)) ? { laneGroups: LIQ_GROUPS.filter(g => (s.laneGroups as unknown[]).includes(g)) } : {};
-  const own = { ...lanes, ...(s.laneStrength === 'shared' ? { laneStrength: 'shared' as const } : {}), ...(s.takesScale === 'same' ? { takesScale: 'same' as const } : {}),
+  const own = { ...lanes, ...readPhoneLanes(s.phoneLanes), ...(s.laneStrength === 'shared' ? { laneStrength: 'shared' as const } : {}), ...(s.takesScale === 'same' ? { takesScale: 'same' as const } : {}),
     ...(s.barLength === 'fit' ? { barLength: 'fit' as const } : {}), ...shadingOf(s.laneShading) };
   const free: LiqLevelSettings = { ...shown, liq: true, stops: false, takes: false, group: 'all', split: 'none', apart: false, scale: 'auto' };
   const kinds = (liq: boolean, stops: boolean, takes: boolean): LiqLevelSettings => ({ ...shown, liq, stops, takes, group, split: asked, apart, scale, ...own });

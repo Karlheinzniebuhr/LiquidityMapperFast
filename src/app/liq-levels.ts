@@ -445,7 +445,7 @@ export function liqRows(levels: LiqLevels, taken: { long: Taken; short: Taken } 
   return [...rows.values()].sort((a, b) => a.p0 - b.p0);
 }
 
-function lowerBound(a: Int32Array, v: number): number {
+export function lowerBound(a: Int32Array, v: number): number {
   let lo = 0, hi = a.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid]! < v) lo = mid + 1; else hi = mid; }
   return lo;

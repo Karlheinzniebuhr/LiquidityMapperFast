@@ -51,13 +51,17 @@ const offered = (root: FakeElement): (string | undefined)[] => shown(root, '.lv-
 
 test('a phone offers only what its map draws: one strength for the lanes once several groups show, and no switch, scale or bar length of a column it has not', () => {
   onPhone(() => {
-    const m = model(readLiqLevels({ liq: true })), c = createLevelsControl(m, { locked: () => {} }), root = c.root as unknown as FakeElement;
+    const m = model(readLiqLevels({ liq: true })), c = createLevelsControl(m, { locked: () => {}, map: true }), root = c.root as unknown as FakeElement;
     const strength = section(root, '[data-strength="shared"]'), scale = section(root, '[data-scale="one"]');
-    assert.equal(strength.hidden, true); root.querySelector('[data-view="cohorts"]')!.click(); assert.equal(strength.hidden, false);
+    assert.equal(strength.hidden, true); for (const group of ['profitable', 'losing']) root.querySelector(`.lv-lanes [data-part="liq"][data-group="${group}"]`)!.click(); assert.equal(strength.hidden, false);
     root.querySelector('[data-strength="shared"]')!.click(); assert.equal(m.now().laneStrength, 'shared');
     assert.equal(scale.hidden, true, 'three groups, no column to scale');
     assert.deepEqual(offered(root), [], 'its lanes are always there');
     c.destroy();
+    // The Liq tab's own sheet, which has no lanes: nothing of them.
+    const t = createLevelsControl(m, { locked: () => {} }), tab = t.root as unknown as FakeElement;
+    tab.querySelector('[data-view="cohorts"]')!.click(); assert.equal(section(tab, '[data-strength="shared"]').hidden, true);
+    t.destroy();
   });
   // Turned on its side the map is wide and has the column: its switch and its scale are there.
   asPhone(() => {

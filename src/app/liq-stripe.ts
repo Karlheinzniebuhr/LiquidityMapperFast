@@ -6,16 +6,16 @@
  */
 import type { LaneShading } from './liq-math.ts';
 import { laneRows, lanesHeat, paintLiqStripe, stripeLanes, type Lane, type LaneHeat, type LaneRows, type LiqLevelsSource, type LiqSet } from './liq-levels.ts';
-import { splitLanes, type StripePlan } from './liq-split.ts';
+import { blockLanes, laneKind, planBlocks, splitLanes, type StripePlan } from './liq-split.ts';
 import { curveOf, groupName, groupTitle, narrowView, viewKey, type LiqPair, type LiqView } from './liq-view.ts';
-import { groupNoteParts, liqNote, liqWhy, ofGroup, shortKindName } from './liq-words.ts';
+import { groupNoteParts, liqNote, liqWhy, ofGroup } from './liq-words.ts';
 import { fitText } from './text-fit.ts';
 import { PLATE_H } from './map-top.ts';
 import { t } from './i18n.ts';
 import type { View } from './view.ts';
 
 /** Each lane's rows as last painted (the lanes of levels left to right, the take profits'), kept while their keys hold (`laneRows`), and the strength they share. */
-export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: LaneHeat } | null }
+export interface StripeHeld { lanes: (LaneRows | null)[]; takes: LaneRows | null; shared?: { key: string; heat: LaneHeat; takes: LaneHeat | null } | null }
 export const noStripeHeld = (): StripeHeld => ({ lanes: [], takes: null });
 /** The colours the stripe is painted in (the pane's palette). */
 export interface StripeColors { candleUp: string; candleDown: string; text: string; muted: string; bg: string }
@@ -59,8 +59,9 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   const sets = plan.lanes.map(lane => laneSet(src, lane.view)), many = sets.length > 1;
   // No lane of take profits where the liquidation column draws their curve (`takesInColumn`, the pane's `#takesInColumn`; Karl, 2026-11-30).
   // It is always the source's own (everyone's under a split of traders: `stripePlan` captions it so).
-  const takes = !o.takesInColumn && stood(sets[0]!) && stood(src) && src.takesState === 'ready' ? src.takes : null;
-  const one = many ? null : stripeLanes(x0, pw, !!takes), at = one ? { takes: one.takes, lanes: [one.levels] } : splitLanes(x0, pw, !!takes, sets.length);
+  // Lanes group by group have each group's among them.
+  const takes = !plan.blocks && !o.takesInColumn && stood(sets[0]!) && stood(src) && src.takesState === 'ready' ? src.takes : null;
+  const one = many || plan.blocks ? null : stripeLanes(x0, pw, !!takes), at = plan.blocks ? { takes: null, lanes: blockLanes(x0, pw, planBlocks(plan)) } : one ? { takes: one.takes, lanes: [one.levels] } : splitLanes(x0, pw, !!takes, sets.length);
   const painted: StripePainted = { lanes: [], takes: null, captions: null };
   // Each lane's rows, kept by its set's key, which names its view (its group) and the family of its orders, so a lane of one group never
   // shows another's rows.
@@ -71,19 +72,20 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   });
   held.lanes.length = sets.length;
   // One strength for every lane (`shared`): the same dollars in the same colour whichever lane they are in.
-  let heat: LaneHeat | null = null;
+  // Lanes of take profits beside them share one among themselves: they are a few times smaller, and on the levels' own most would not show.
+  let heat: LaneHeat | null = null, takesHeat: LaneHeat | null = null;
   if (o.shared && many) {
     const key = drawn.map(d => d?.key ?? '').join('¦');
     // Under Local each lane's rows against its own neighbours, on the median of every lane (`lanesHeat`).
-    if (held.shared?.key !== key) held.shared = { key, heat: lanesHeat(drawn.flatMap(d => d ? [d] : []), o.shading) };
-    heat = held.shared.heat;
+    const of = (takes: boolean): LaneRows[] => drawn.flatMap((d, i) => d && (!plan.blocks || (sets[i]!.levels?.kind === 'takes') === takes) ? [d] : []);
+    if (held.shared?.key !== key) held.shared = { key, heat: lanesHeat(of(false), o.shading), takes: plan.blocks ? lanesHeat(of(true), o.shading) : null };
+    heat = held.shared.heat; takesHeat = held.shared.takes;
   }
   drawn.forEach((rows, i) => {
     const set = sets[i]!, lane = at.lanes[i];
     if (!rows || !lane) return;
-    const as = heat ? { ...rows, heat } : rows;
     // Take profits on alone are the levels: drawn as they are beside the others (dashed, buys below in the rising colour), the full width.
-    const alone = set.levels?.kind === 'takes';
+    const alone = set.levels?.kind === 'takes', own = alone && takesHeat ? takesHeat : heat, as = own ? { ...rows, heat: own } : rows;
     paintLiqStripe(ctx, v, lane.x0, lane.x1, ph, as.rows, as.heat, alone ? { long: p.candleUp, short: p.candleDown, text: p.text, muted: p.muted, bg: p.bg }
       : { long: p.candleDown, short: p.candleUp, text: p.text, muted: p.muted, bg: p.bg }, alone);
     painted.lanes.push({ lane, set, drawn: as, whose: plan.lanes[i]!.whose });
@@ -100,7 +102,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
   const captions: LaneCaption[] = [...(painted.takes ? [{ lane: painted.takes.lane, words: plan.takes ?? t('Take profits'), group: plan.takesWhose ?? '', kind: t('TP'), dashed: true, old: src.takesOutOfDate() }] : [])];
   plan.lanes.forEach(({ view, caption }, i) => {
     const lane = at.lanes[i], old = !!drawn[i] && sets[i]!.outOfDate();
-    if (lane && (drawn[i] ? caption || old : caption && sets.length > 2)) captions.push({ lane, words: caption, group: view ? groupName(view.group) : '', kind: view ? shortKindName(curveOf(view)) : '', dashed: false, old });
+    if (lane && (drawn[i] ? caption || old : caption && sets.length > 2)) captions.push({ lane, words: caption, group: view ? groupName(view.group) : '', kind: view ? laneKind(curveOf(view)) : '', dashed: !!plan.blocks && !!view && curveOf(view) === 'takes', old });
   });
   if (captions.length) painted.captions = captions;
   return painted;
@@ -114,6 +116,7 @@ export function paintStripe(ctx: CanvasRenderingContext2D, o: { src: LiqLevelsSo
  * groups' times agree and nothing is missing, it says what it said before.
  */
 export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | null, plan: StripePlan, short = false): string {
+  if (plan.blocks) return blocksNote(src, planBlocks(plan), short);
   const levels = src.levels, both = pair?.split === 'kinds' ? narrowView(pair) : null, ready = !!levels && src.state === 'ready';
   const why = (): string => liqWhy(src, src.asOfs().liq) || t('Liquidation levels are loading.');
   if (plan.standalone) {
@@ -125,6 +128,17 @@ export function stripeNote(src: LiqLevelsSource, view: LiqView, pair: LiqPair | 
   }
   const said = both ? { ...src.setOf(both), takesState: src.takesState, attribution: () => src.attribution() } : src;
   return levels && ready ? liqNote(said, both ?? view, levels.asOf, undefined, short) : why();
+}
+
+/** The note of lanes group by group: the first group's, its take profits with it, then of each other group what differs, named. */
+function blocksNote(src: LiqLevelsSource, blocks: readonly LiqView[][], short: boolean): string {
+  const drawn = blocks.map(b => ({ liq: b.some(v => v.liq), stops: b.some(v => v.stops), takes: b.some(v => curveOf(v) === 'takes'), group: b[0]!.group })), first = drawn[0];
+  if (!first) return '';
+  const set = laneSet(src, first), who = drawn.length > 1 ? groupTitle(first.group) : undefined, ready = !!set.levels && set.state === 'ready', at = ready ? set.asOfs() : { liq: null, orders: null };
+  const why = liqWhy(set, set.asOfs().liq) || t('Liquidation levels are loading.');
+  // The levels are dated by their own snapshot; the source says whose data they are.
+  const head = ready ? liqNote(set === src ? src : { ...set, takesState: src.takesStateOf(first), attribution: () => src.attribution() }, first, set.levels!.asOf, who, short) : who ? ofGroup(who, why) : why;
+  return [head, ...new Set(drawn.slice(1).flatMap(v => groupNoteParts(laneSet(src, v), at)))].join(' · ');
 }
 
 /**

@@ -14,11 +14,12 @@ import { t } from './i18n.ts';
 import { plus, plusEnt } from './plus/pass.ts';
 import { PLUS_ENT, plusFree, plusTiers } from './plus/config.ts';
 import { replaying } from './replay/clock.ts';
-import { splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type LiqScale, type LiqSplit, type TraderSplit } from './liq-url.ts';
+import { isPhone } from './device.ts';
+import { LIQ_GROUPS, splitFor, splitGroups, traderSplit, traderSplitOf, type LiqGroup, type LiqLevelSettings, type LiqScale, type LiqSplit, type PhoneLanes, type TraderSplit } from './liq-url.ts';
 
 export interface LiqView { liq: boolean; stops: boolean; takes: boolean; group: LiqGroup }
 /** The parts of the setting a view is made of (a choice from before the split reads as none, from before side by side as added up). */
-export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'laneStrength' | 'takesScale' | 'barLength' | 'laneShading'>>;
+export type LiqChoice = Pick<LiqLevelSettings, 'liq' | 'stops' | 'takes' | 'group'> & { split?: LiqSplit; apart?: boolean; scale?: LiqScale } & Partial<Pick<LiqLevelSettings, 'column' | 'laneGroups' | 'phoneLanes' | 'laneStrength' | 'takesScale' | 'barLength' | 'laneShading'>>;
 /** What everyone sees without Plus. */
 export const FREE_VIEW: LiqView = Object.freeze({ liq: true, stops: false, takes: false, group: 'all' });
 
@@ -106,6 +107,31 @@ export function withGroups(s: LiqChoice, groups: readonly LiqGroup[]): { group?:
 }
 /** The choice as the map's lanes draw it (2026-12-07, chosen apart from the profiles): its own groups where it has any, else as it is. */
 export const laneChoice = (s: LiqChoice): LiqChoice => s.laneGroups?.length ? { ...s, ...withGroups(s, s.laneGroups) } : s;
+
+/**
+ * The lanes a phone's map has for a choice: its own where they were chosen (`phoneLanes`), else the kinds and the groups its Liq tab shows, each
+ * group's take profits its own as that tab's columns draw them; liquidations and stops in lanes of their own for one group only, as there.
+ */
+export function phoneLanesOf(s: LiqChoice): PhoneLanes {
+  if (s.phoneLanes) return s.phoneLanes;
+  const groups = shownGroups(s), of = (on: boolean): readonly LiqGroup[] => on ? groups : [];
+  return { liq: of(s.liq), stops: of(s.stops), takes: of(s.takes), ...(s.split === 'kinds' && s.liq && s.stops ? { apart: true as const } : {}) };
+}
+/** The groups a phone's map draws a lane of, in `LIQ_GROUPS`' order. */
+export const phoneLaneGroups = (m: PhoneLanes): LiqGroup[] => LIQ_GROUPS.filter(g => m.liq.includes(g) || m.stops.includes(g) || m.takes.includes(g));
+/**
+ * What each lane of a phone's map draws, group by group: the group's take profits, then its levels (added up in one lane, or liquidations then stops),
+ * so that what would stop a move stands beside what would drive it. The first lane of levels says the group's take profits are drawn
+ * (`takes`), as a column does that draws their curve beside its own.
+ */
+export function phoneLaneViews(m: PhoneLanes): LiqView[][] {
+  return phoneLaneGroups(m).map(group => {
+    const liq = m.liq.includes(group), stops = m.stops.includes(group), takes = m.takes.includes(group), lanes: LiqView[] = takes ? [{ liq: false, stops: false, takes: true, group }] : [];
+    if (liq && stops && m.apart) lanes.push({ liq: true, stops: false, takes, group }, { liq: false, stops: true, takes: false, group });
+    else if (liq || stops) lanes.push({ liq, stops, takes, group });
+    return lanes;
+  });
+}
 
 /** The same pair, the same key (the scale chosen included: it draws the bars again). */
 export const pairKey = (p: LiqPair | null): string => p ? `${p.split}|${p.cols.map(viewKey).join('|')}${p.scale ? `|${p.scale}` : ''}` : '';
@@ -280,6 +306,14 @@ export const liveSplit = (s: LiqChoice): LiqPair | null => splitPair(lockedChoic
 /** The same for the map's lanes, where they have groups of their own (`laneChoice`): the split they draw, and the one group's view. */
 export const liveLaneSplit = (s: LiqChoice): LiqPair | null => splitPair(laneChoice(lockedChoice(s, compareLocked())), plusOn());
 export const liveLaneView = (s: LiqChoice): LiqView => effectiveView(laneChoice(lockedChoice(s, compareLocked())), plusOn());
+/**
+ * The lanes a phone's map draws for these settings now: its own (`phoneLanesOf`) for a member who may compare groups; else those of the page's choice as
+ * it is drawn, one group's or everyone's liquidations, the lanes chosen kept for their return.
+ */
+export function livePhoneLanes(s: LiqChoice): PhoneLanes {
+  if (!plusOn()) return { liq: ['all'], stops: [], takes: [] };
+  return compareLocked() ? phoneLanesOf({ ...lockedChoice(s, true), phoneLanes: undefined }) : phoneLanesOf(s);
+}
 /** The split as chosen, whatever the comparison lock: the Depth pane's word under a split of traders (the Depth pane is not locked). */
 export const chosenSplit = (s: LiqChoice): LiqPair | null => splitPair(s, plusOn());
 /**
@@ -301,6 +335,8 @@ export function liveAsk(s: LiqChoice): { view: LiqView; right: LiqView | null; a
     const lanes = liveLaneSplit(s);
     for (const v of lanes ? [...pairColumns(lanes), ...(lanes.whole ? pairColumns(lanes.whole) : []), narrowView(lanes)] : [liveLaneView(s)]) add(v);
   }
+  // A phone's map has lanes of its own, a set each.
+  if (isPhone()) for (const lanes of phoneLaneViews(livePhoneLanes(s))) for (const v of lanes) add(v);
   // What a phone's Liq tab draws besides (its own columns: take profits alone side by side, each group's own take profits; its summary's set)
   // is drawn too: its files and its snapshots count where the candles that take levels away start (Sol, review 2026-11-29: a column drawn from
   // a file only kept loaded could keep an order price had crossed before midnight UTC).

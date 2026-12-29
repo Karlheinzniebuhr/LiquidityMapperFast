@@ -22,8 +22,8 @@ import { setTip } from './tip.ts';
 import { togglePlus } from './plus/panel.ts';
 import { plus } from './plus/pass.ts';
 import { PLUS_NAME } from './plus/name.ts';
-import { LIQ_GROUPS, LIQ_PARTS, splitFor, splitGroups, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit, type TraderSplit } from './liq-url.ts';
-import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
+import { LIQ_GROUPS, LIQ_PARTS, splitFor, splitGroups, traderSplit, type LiqGroup, type LiqLevelSettings, type LiqPart, type LiqScale, type LiqSplit, type PhoneLanes, type TraderSplit } from './liq-url.ts';
+import { FREE_VIEW, compareLocked, groupName, heldBack, kindName, laneGroupsOf, leftGroup, levelsSummary, lockedChoice, lockedNote, narrowView, pairApart, pairColumns, phoneLaneGroups, phoneLaneViews, phoneLanesOf, plusOn, sharedScale, shownGroups, sideBySide, splitPair, withGroups, type LiqChoice } from './liq-view.ts';
 import { curveSentence, oneScaleWords, pairSummary, splitChoiceName, splitName } from './liq-words.ts';
 import { inCoins } from './units.ts';
 import { createLookSection, type LookChoice } from './levels-look.ts';
@@ -177,6 +177,23 @@ export function gridSummary(s: LiqChoice): string {
   const lanes = groupsOn(s, 'lanes').length, profiles = groupsOn(s, 'profiles').length;
   return [...(lanes ? [tn(lanes, '{n} map lane', '{n} map lanes', { n: lanes })] : []), ...(profiles ? [tn(profiles, '{n} profile', '{n} profiles', { n: profiles })] : [])].join(' · ');
 }
+/** The lanes as a phone's map has them while they are not chosen on their own: those of the Liq tab's choice. */
+const tabLanes = (s: LiqChoice): PhoneLanes => phoneLanesOf({ ...s, phoneLanes: undefined });
+/** The change that gives a phone's map these lanes; the ones the Liq tab's choice gives are not kept as its own, so the map goes with that tab again. */
+function lanesChange(s: LiqChoice, next: PhoneLanes): { change: Partial<LiqLevelSettings> } {
+  const key = (m: PhoneLanes): string => phoneLaneViews(m).flat().map(v => `${v.group}${+v.liq}${+v.stops}${+v.takes}`).join();
+  return { change: { phoneLanes: key(next) === key(tabLanes(s)) ? undefined : next } };
+}
+/** What a box of a phone's grid does: that kind of level of that group on its map or off it, every other lane as it was; the last one on stays (`last`). */
+export function pressLane(s: LiqChoice, part: LiqPart, group: LiqGroup): { change: Partial<LiqLevelSettings> } | 'last' {
+  const now = phoneLanesOf(s), next: PhoneLanes = { ...now, [part]: LIQ_GROUPS.filter(g => (g === group) !== now[part].includes(g)) };
+  return phoneLaneGroups(next).length ? lanesChange(s, next) : 'last';
+}
+/** Each group's liquidations and stops on a phone's map in lanes of their own, or added up in one. */
+export const pressLanesApart = (s: LiqChoice, apart: boolean): { change: Partial<LiqLevelSettings> } => lanesChange(s, { ...phoneLanesOf(s), apart: apart || undefined });
+/** Whether a group on a phone's map has both liquidations and stops, which stand added up or in lanes of their own. */
+export const lanesHaveBoth = (m: PhoneLanes): boolean => m.liq.some(g => m.stops.includes(g));
+
 /**
  * What the Liquidations and stops choice does (2026-12-03): side by side (`on`) turns both on and sets them beside each other, one group's
  * (`kinds`) or each group's under a split of traders (`apart`, which under the comparison lock draws its left group's: liq-view.ts
@@ -274,6 +291,8 @@ export interface LevelsOptions {
   done?: () => void;
   /** Opened for its Scales (the phone Liq tab's key): the section unfolded and brought into sight. */
   scales?: boolean;
+  /** Opened from a phone's map: it chooses that map's lanes alone (a box for every kind of level of every group), not what the Liq tab shows. */
+  map?: boolean;
 }
 
 /**
@@ -307,6 +326,8 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   // Whether Traders takes several groups at a time (the column builder): a member's, outside the comparison lock, where there are columns to
   // split (not with `hideSplit`). Elsewhere it is one choice.
   const picking = (): boolean => !o.hideSplit && model.member() && !shut();
+  // Whether it chooses the lanes of a phone's map alone.
+  const ofMap = (): boolean => !!o.map && picking() && isPhone();
   const lockTag = (): HTMLElement => el('span', { class: 'plus-tag locked lv-lock', textContent: PLUS_NAME, hidden: true });
   const set = (change: Partial<LiqLevelSettings>): void => { model.set(change); };
   const rows = new Map<LiqPart, { b: HTMLButtonElement; sw: HTMLElement; lock: HTMLElement | null; label: string }>();
@@ -356,7 +377,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   sideSeg.setAttribute('aria-labelledby', sideId);
   const sides = new Map<boolean, HTMLButtonElement>(), SIDES = [false, true] as const;
   const chooseSide = (side: boolean): HTMLElement | null => {
-    const p = pressSide(model.get(), side, model.member());
+    const p = ofMap() ? pressLanesApart(model.get(), side) : pressSide(model.get(), side, model.member());
     if (typeof p !== 'object') return null;
     set(p.change); return sides.get(side) ?? null;
   };
@@ -364,7 +385,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const b = el('button', { type: 'button', class: 'lv-radio' }, ...(side ? [lockTag()] : []), el('span', { textContent: sideName(side) }));
     b.dataset.side = side ? 'apart' : 'added'; b.dataset.focus = `lv-side-${b.dataset.side}`;
     b.addEventListener('click', () => {
-      const p = pressSide(model.get(), side, model.member());
+      const p = ofMap() ? pressLanesApart(model.get(), side) : pressSide(model.get(), side, model.member());
       if (p === 'plus') o.locked(b);
       else set(p.change);
     });
@@ -435,6 +456,26 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       grid.append(b); cells.push({ b, surface, group });
     }
   }
+  // A phone's map: a box for every kind of level of every group, each a lane of its own; the way back to what the Liq tab shows under it.
+  const lanesId = `${id}l`, laneGrid = el('div', { class: 'lv-grid lv-lanes', role: 'group' }, el('span'), ...groups.map(group => el('span', { class: 'lv-grid-head', ariaHidden: 'true', textContent: groupName(group) })));
+  const boxes3: { b: HTMLButtonElement; part: LiqPart; group: LiqGroup }[] = [];
+  for (const part of LIQ_PARTS) {
+    laneGrid.append(el('span', { class: 'lv-grid-name', ariaHidden: 'true' }, sample(part), el('span', { textContent: kindName(part) })));
+    for (const group of groups) {
+      const b = el('button', { type: 'button', class: 'lv-cell', role: 'checkbox' }, el('span', { class: 'lv-box', ariaHidden: 'true' }));
+      b.dataset.part = part; b.dataset.group = group; b.dataset.focus = `lv-lane-${part}-${group}`;
+      b.setAttribute('aria-label', `${kindName(part)}, ${groupName(group)}`);
+      b.addEventListener('click', () => {
+        const p = pressLane(model.get(), part, group);
+        if (p === 'last') say(t('At least one lane must stay on.'));
+        else set(p.change);
+      });
+      laneGrid.append(b); boxes3.push({ b, part, group });
+    }
+  }
+  const asTab = el('button', { type: 'button', class: 'lv-how lv-as-tab', textContent: t('Show what the Liq tab shows'), onclick: () => set({ phoneLanes: undefined }) });
+  const lanesSec = o.hideSplit || !(o.map || isPhone()) ? null : el('div', { class: 'lv-sec lv-lanes-sec', hidden: true }, el('p', { class: 'lv-sub', id: lanesId, textContent: t('Map lanes') }), laneGrid, asTab);
+  laneGrid.setAttribute('aria-labelledby', o.map ? headId : lanesId);
   const gridSum = el('p', { class: 'lv-hint lv-grid-sum', hidden: true });
   gridSum.setAttribute('aria-live', 'polite');
   // Where Traders is one choice: the two surfaces, each a switch.
@@ -491,6 +532,9 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   // Its "More in the guide" closes a popover or sheet first, so the guide is not opened under it.
   const look = o.hideSplit || o.depthFrom ? null : createLookSection(set, id, o.scales, () => { if (o.close) o.close(); else o.done?.(); showGuide('liq-scales'); });
   const strengthSec = o.hideSplit ? null : el('div', { class: 'lv-sec', hidden: true }, sub(strengthId, t('Lane strength')), strengthSeg);
+  // From a phone's map the lanes' strength is folded with their shading: what stays in sight is which lanes there are, and the map itself.
+  const folded = !!(o.map && isPhone() && look && strengthSec);
+  if (folded) look!.body.prepend(strengthSec!);
   const sum = el('p', { class: 'lv-sum' });
   sum.setAttribute('aria-live', 'polite');
   const kept = el('p', { class: 'lv-kept', textContent: t('Without Plus the page shows liquidations of all traders. Your choice is kept and comes back with Plus.'), hidden: true });
@@ -514,11 +558,14 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
   const closeButton = o.close ? el('button', { type: 'button', class: 'sheet-x lv-close', ariaLabel: t('Close'), tip: t('Close') }) : null;
   if (closeButton && o.close) closeButton.addEventListener('click', o.close);
   const root = el('div', { class: 'lv' },
-    el('div', { class: 'lv-head' }, el('h3', { id: headId, textContent: t('Levels') }), ...(closeButton ? [closeButton] : [])),
+    el('div', { class: 'lv-head' }, el('h3', { id: headId, textContent: ofMap() ? t('Levels on the map') : t('Levels') }), ...(closeButton ? [closeButton] : [])),
+    // From the map's own button first; beside a column (a phone on its side) after what that column shows.
+    ...(lanesSec && o.map ? [lanesSec] : []),
     tradersSec,
     rowsEl,
     ...(sideSec ? [sideSec] : []),
-    ...(strengthSec ? [strengthSec] : []),
+    ...(lanesSec && !o.map ? [lanesSec] : []),
+    ...(strengthSec && !folded ? [strengthSec] : []),
     ...(scaleSec ? [scaleSec] : []),
     ...(look ? [look.root] : []),
     el('div', { class: 'lv-foot' }, sum, splitKept, act, kept, flash, how, howText));
@@ -549,7 +596,8 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     // What is drawn: a split kept while a kind it needs is off draws as none, so the saved group is drawn again (`keptSplitNote` says why).
     const split = o.hideSplit ? 'none' : shownSplit(saved, member), drawnSplit = splitFor(split, saved), byTraders = traderSplit(drawnSplit);
     // Liquidations and stops: one group's or each group's side by side (`sideBySide`), else added up; side by side is locked without Plus.
-    const apart = member && sideBySide(saved);
+    const mapOnly = ofMap(), lanesNow = phoneLanesOf(chosenNow), apart = mapOnly ? !!lanesNow.apart : member && sideBySide(saved);
+    if (sideSec) sideSec.hidden = mapOnly && !lanesHaveBoth(lanesNow);
     sideSeg.setAttribute('role', member ? 'radiogroup' : 'group');
     for (const [side, b] of sides) {
       const chosen = side === apart, locked = !member && side, lock = b.querySelector<HTMLElement>('.lv-lock');
@@ -564,6 +612,19 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     // radio group with one tab stop (the first radio's when none is chosen: an opener drawing one series under a split of traders).
     const pick = picking(), boxes = SURFACES.reduce((n, surface) => n + groupsOn(chosenNow, surface).length, 0);
     const phonePick = pick && isPhone(), bare = bareMap();
+    // A phone's map chooses its lanes by themselves: from its own button that is all there is; beside its column (a phone on its side) over the column's.
+    if (lanesSec) {
+      const lanesOn = phoneLaneViews(lanesNow).flat().length;
+      lanesSec.hidden = !(mapOnly || (phonePick && !bare));
+      lanesSec.querySelector<HTMLElement>('.lv-sub')!.hidden = mapOnly;
+      for (const { b, part, group } of boxes3) {
+        const on = lanesNow[part].includes(group), last = on && lanesOn === 1 && pressLane(chosenNow, part, group) === 'last';
+        b.classList.toggle('sel', on); b.setAttribute('aria-checked', String(on));
+        if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+      }
+      asTab.hidden = !chosenNow.phoneLanes;
+    }
+    tradersSec.hidden = rowsEl.hidden = mapOnly; root.classList.toggle('of-map', mapOnly);
     presetSeg.hidden = !pick || phonePick;
     // A phone's map has one set of levels for both (its Liq tab's buttons), so no grid: each group alone, then the comparisons, every one the
     // Liq tab has (Karl, 2026-12-22: with the arrangements alone no single group could be chosen there).
@@ -586,7 +647,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
       if (last) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
       setTip(b, last ? lastSurfaceTip() : null);
     }
-    if (strengthSec) strengthSec.hidden = !pick || (phonePick ? shownGroups(chosenNow) : laneGroupsOf(chosenNow)).length < 2;
+    if (strengthSec) strengthSec.hidden = !pick || (phonePick ? (mapOnly || !bare ? phoneLaneGroups(lanesNow) : []) : laneGroupsOf(chosenNow)).length < 2;
     for (const [shared, b] of strengths) {
       const chosen = shared === (chosenNow.laneStrength === 'shared');
       b.classList.toggle('sel', chosen); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
@@ -614,7 +675,7 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
     const pair = drawnSplit !== 'none' ? splitPair(saved, true) : null;
     // Scale, while columns are drawn: the one saved, or as it falls by default (`sharedScale`); each group's own under side by side of several.
     // Not for groups the comparison lock keeps from being drawn (the first Depth pane's control names the split as chosen: Sol, P2-9).
-    if (scaleSec) scaleSec.hidden = !pair || chosenNow.column === false || bare || (shutNow && traderSplit(pair.split));
+    if (scaleSec) scaleSec.hidden = mapOnly || !pair || chosenNow.column === false || bare || (shutNow && traderSplit(pair.split));
     if (pair) {
       const shared = sharedScale(pair), own = pairApart(pair) ? t('Per group') : t('Per column');
       if (ownLabel.textContent !== own) ownLabel.textContent = own;
@@ -624,14 +685,14 @@ export function createLevelsControl(source: Store | LevelsModel, o: LevelsOption
         b.classList.toggle('sel', chosen); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(chosen)); b.tabIndex = chosen ? 0 : -1;
       }
     }
-    if (look) look.sync(chosenNow, lookChoices(chosenNow, s, isPhone(), bare));
+    if (look) look.sync(chosenNow, mapOnly ? ['lanes'] : lookChoices(chosenNow, s, isPhone(), bare));
     // Under a drawn split whose columns share one scale, that too (`oneScaleWords`): the map's heading said it under the figures until
     // 2026-12-03, and the settings button's tip that says it now cannot be reached by touch.
     const drawn = pair && one === null ? [pairSummary(pair), ...(sharedScale(pair) ? [oneScaleWords(pairColumns(pair).length, inCoins())] : [])].join(' · ') : null;
-    const text = pair ? (drawn ?? levelsSummary(narrowView(pair))) : levelsSummary(member ? s : FREE_VIEW);
+    const lanesOn = mapOnly ? phoneLaneViews(lanesNow).flat().length : 0, text = mapOnly ? tn(lanesOn, '{n} map lane', '{n} map lanes', { n: lanesOn }) : pair ? (drawn ?? levelsSummary(narrowView(pair))) : levelsSummary(member ? s : FREE_VIEW);
     if (sum.textContent !== text) sum.textContent = text;
     kept.hidden = !heldBack(saved, member);
-    const note = o.hideSplit ? '' : one || keptSplitNote(saved, member) || (lockedNote(chosenNow, shutNow) ?? '');
+    const note = o.hideSplit || mapOnly ? '' : one || keptSplitNote(saved, member) || (lockedNote(chosenNow, shutNow) ?? '');
     if (splitKept.textContent !== note) splitKept.textContent = note;
     splitKept.hidden = !note;
     action = o.depthFrom !== undefined ? levelsOffers.depth(o.depthFrom) : null;
@@ -662,6 +723,8 @@ export function controlListeners(store: { subscribe(fn: (state: unknown, changed
   return () => { if (done) return; done = true; offStore(); offPlus(); };
 }
 
+/** What an opener may ask of the control it opens. */
+type OpenOptions = Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales' | 'map'>;
 /** The control open as a popover or a sheet, and what it was opened by. */
 let opened: { anchor: HTMLElement; close(restore: boolean): void } | null = null;
 /** Whether the levels control is open (as a popover or a sheet) from `anchor`, or from anything when none is given. */
@@ -672,7 +735,7 @@ export const closeLevels = (restore = false): void => opened?.close(restore);
  * Open the levels control by `anchor` (a popover; a bottom sheet on a phone), or close it when it is already open from there: the page's own
  * choice (a store), or another choice of the same shape (a second Depth pane's own, depth-copies.ts, with `hideSplit`: it has no columns to split).
  */
-export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'> = {}): void {
+export function toggleLevels(anchor: HTMLElement, store: Store | LevelsModel, options: OpenOptions = {}): void {
   if (opened?.anchor === anchor) { opened.close(true); return; }
   opened?.close(false);
   if (window.innerWidth < SHEET_BELOW) openSheet(anchor, store, options); else openPopover(anchor, store, options);
@@ -692,7 +755,7 @@ export function popoverPlace(a: { left: number; right?: number; top: number; bot
 
 const lockedFrom = (anchor: HTMLElement) => (): void => { opened?.close(false); togglePlus(anchor); };
 
-function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'>): void {
+function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: OpenOptions): void {
   // Its Depth panes' action done, it closes: the panes it added are under the map, and the anchor has moved with them.
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), done: () => close(true), ...options });
   // The panels' title bar (its own heading gives way to it): it is dragged by it, and once moved it stays until it is closed, as a panel does.
@@ -734,11 +797,11 @@ function openPopover(anchor: HTMLElement, store: Store | LevelsModel, options: P
   pop.querySelector<HTMLElement>('.lv-seg:not([hidden]) .lv-radio:not([tabindex="-1"]), .lv-row:not([aria-disabled="true"])')?.focus({ preventScroll: true });
 }
 
-function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: Pick<LevelsOptions, 'hideSplit' | 'oneSeries' | 'depthFrom' | 'scales'>): void {
+function openSheet(anchor: HTMLElement, store: Store | LevelsModel, options: OpenOptions): void {
   const control = createLevelsControl(store, { locked: () => lockedFrom(anchor)(), close: () => close(true), done: () => close(true), ...options });
   const sheet = el('div', { class: 'lv-sheet', role: 'dialog', tabIndex: -1 }, control.root);
   sheet.setAttribute('aria-modal', 'true'); sheet.setAttribute('aria-labelledby', control.headId);
-  const scrim = el('div', { class: 'lv-scrim' }), layer = el('div', { class: 'lv-sheet-layer' }, scrim, sheet);
+  const scrim = el('div', { class: 'lv-scrim' }), layer = el('div', { class: `lv-sheet-layer${options.map ? ' of-map' : ''}` }, scrim, sheet);
   // Modal: what is behind it can be neither reached nor read until it closes (only what this sheet made inert is given back).
   const made: HTMLElement[] = [];
   for (const child of [...document.body.children]) if (child instanceof HTMLElement && !child.inert) { child.inert = true; made.push(child); }

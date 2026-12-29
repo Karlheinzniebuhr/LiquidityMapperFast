@@ -1988,3 +1988,29 @@ html[data-philosophy="minimal"]:not([data-frame="bevel"]) .draw-say.warn {
 :root[data-material="glass"][data-glass]:not([data-frame="bevel"], [data-frame="textmode"]) .pane .popover label:hover {
   background: color-mix(in srgb, var(--ui) 16%, var(--gm-surface));
 }
+
+/* The two keys a phone has on the map, the levels button and the switch between the two heat maps, let the map through in every design: no ground of
+   their own, a light along the top edge, and a halo in the map's colour behind their words. The half of the map drawn is tinted. Not in the Bevel
+   frame, whose keys are solid. (Last here: each design above has a rule of its own for them.) */
+html:is([data-layout^="phone"], [data-bar="compact"]):not([data-frame="bevel"]) .pane.heat :is(.map-heat-keys > .map-heat-phone, .liq-kind.liq-phone) {
+  --glaze: linear-gradient(180deg, color-mix(in srgb, #ffffff 10%, transparent), transparent 46%, color-mix(in srgb, #000000 18%, transparent));
+  background: var(--glaze);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #ffffff 22%, transparent), 0 1px 2px rgba(0, 0, 0, .34);
+  text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel);
+}
+html[data-theme="light"]:is([data-layout^="phone"], [data-bar="compact"]):not([data-frame="bevel"]) .pane.heat :is(.map-heat-keys > .map-heat-phone, .liq-kind.liq-phone) {
+  --glaze: linear-gradient(180deg, color-mix(in srgb, #ffffff 62%, transparent), color-mix(in srgb, #ffffff 14%, transparent) 50%, color-mix(in srgb, var(--panel) 30%, transparent));
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 1.5px rgba(0, 0, 0, .14);
+}
+/* The arrow (and the lock) of the levels' key is a mask, which no shadow shows around: a soft spot of the ground stands behind it. */
+html:is([data-layout^="phone"], [data-bar="compact"]):not([data-frame="bevel"]) .pane.heat .liq-kind.liq-phone {
+  --spot: color-mix(in srgb, var(--panel) 78%, transparent), color-mix(in srgb, var(--panel) 52%, transparent) 45%, transparent;
+  background: radial-gradient(circle 13px at calc(100% - 15.5px) 50%, var(--spot)), var(--glaze);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):not([data-frame="bevel"]) .pane.heat .liq-kind.liq-phone.locked {
+  background: radial-gradient(circle 13px at calc(100% - 15.5px) 50%, var(--spot)), radial-gradient(circle 13px at 13.5px 50%, var(--spot)), var(--glaze);
+}
+html:is([data-layout^="phone"], [data-bar="compact"]):not([data-frame="bevel"]) .pane.heat .map-heat-keys > .map-heat-phone[data-state="on"] {
+  background: color-mix(in srgb, var(--ui) 34%, transparent);
+  border-color: var(--ui);
+}

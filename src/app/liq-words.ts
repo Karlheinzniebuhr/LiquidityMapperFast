@@ -9,8 +9,8 @@ import { coinText, inCoins, unitName } from './units.ts';
 import type { LevelsKind, LiqLevelsSource, LiqSet } from './liq-levels.ts';
 import type { LiqFamily } from './liq-history.ts';
 import { curveOf, groupName, groupTitle, kindName, kindTitle, ownTakes, pairApart, pairColumns, takesBeside, type LiqCurve, type LiqPair, type LiqView } from './liq-view.ts';
-import type { LiqGroup, LiqSplit } from './liq-url.ts';
-import { LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
+import type { LiqGroup, LiqSplit, PhoneLanes } from './liq-url.ts';
+import { LIQ_GROUPS, LIVE_ATTRIBUTION, traderSplit } from './liq-url.ts';
 import type { HeadLine } from './map-top.ts';
 import { BALANCED_RATIO, ratioText } from './mirror.ts';
 import { nameList } from './venue-notice.ts';
@@ -343,6 +343,15 @@ export function splitChoiceName(split: LiqSplit): string {
 }
 /** A drawn split's name: its split's, and under side by side that each group's liquidations stand beside its stops ("Everyone | +PnL · Liq | Stops"). */
 export const pairName = (p: Pick<LiqPair, 'split' | 'whole'>): string => pairApart(p) ? `${splitName(p.split)} · ${t('Liq | Stops')}` : splitName(p.split);
+/**
+ * What a phone's map draws, on its button: what the lanes of levels hold and whose ("Liq levels · +PnL | −PnL"), or the take profits' where they
+ * are alone (beside levels their lanes say it themselves).
+ */
+export function phoneLanesName(m: PhoneLanes): string {
+  const liq = m.liq.length > 0, stops = m.stops.length > 0, groups = LIQ_GROUPS.filter(g => liq || stops ? m.liq.includes(g) || m.stops.includes(g) : m.takes.includes(g));
+  const what = liq && stops ? (m.apart ? t('Liq | Stops') : kindName('both')) : liq ? t('Liq levels') : kindName(stops ? 'stops' : 'takes');
+  return `${what} · ${groups.length > 2 ? t('All three') : groups.map(groupName).join(' | ')}`;
+}
 /** What heads each sub-column of a split: the kind (liquidations, stops), or whose levels they are (everyone, the profitable traders, the rest). */
 export function subNames(p: LiqPair): [string, string] {
   return p.split === 'kinds' ? [kindName('liq'), kindName('stops')] : [groupName(p.left.group), groupName(p.right.group)];

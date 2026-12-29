@@ -1291,6 +1291,35 @@ test('the phone\'s Liq tab draws a new choice from its first frame, never the la
   } finally { plus().forget(); page.restore(); }
 });
 
+test('the phone\'s Liq tab: a tap on a circle says how much of the step is one trader\'s, a second one lets go, and a finger beside it reads the price', async () => {
+  const drawn = { texts: [] as { t: string; x: number; y: number }[], lines: [] }, page = standInPage(390, drawn);
+  try {
+    // The price at 10,000; below it $900K at 9,500, nearly all one trader's, and $100K of nine traders at 9,300.
+    const levels = { ...free([[930, 0, 100_000, 0, 0, 9, 0, 20_000, 0], [950, 0, 900_000, 0, 0, 3, 0, 880_000, 0]]), mark: 10_000 };
+    const s = service({}, { value: null as never }, () => levels);
+    const store = new Store(initialState());
+    const pane = new LiqPane(page.parent as never, store, { liqLevels: s.src } as never);
+    pane.setShown(true);
+    for (let i = 0; i < 3; i++) { page.tick(); await tick(); }
+    page.frames();
+    const [ring] = pane.circles;
+    assert.equal(pane.circles.length, 1, 'one circle, on the step one trader makes'); assert.ok(ring); assert.equal(ring.kind, 'liq');
+    const canvas = (page.parent as never as { findTag(t: string): { listeners: Map<string, ((e: unknown) => void)[]> } }).findTag('canvas');
+    let at = 0;
+    const tap = (x: number, y: number): string[] => {
+      at += 2_000;
+      for (const type of ['pointerdown', 'pointerup']) for (const fn of canvas.listeners.get(type) ?? []) fn({ type, clientX: x, clientY: y, pointerId: 1, pointerType: 'touch', isPrimary: true, button: 0, timeStamp: at });
+      drawn.texts.length = 0; pane.invalidate(); page.frames();
+      return drawn.texts.map(q => q.t);
+    };
+    const card = (texts: string[]): boolean => texts.some(q => /^One trader makes/.test(q));
+    assert.ok(!card(tap(ring.x, 30)), 'far from it the price is read');
+    assert.ok(card(tap(ring.x + 6, ring.y - 5)), 'a tap near the circle opens its card');
+    assert.ok(!card(tap(ring.x + 6, ring.y - 5)), 'the same tap lets go');
+    pane.setShown(false);
+  } finally { page.restore(); }
+});
+
 /** A history reader over `files` (by path on the levels host), each ask counted; anything not there answers 404. */
 function historyOf(files: Record<string, unknown>, day: number) {
   const host = (u: string): string => u.replace(/^https?:\/\/[^/]+/, 'https://levels.liquiditymapper.com'), asks = new Map<string, number>(), held: Record<string, unknown> = {};

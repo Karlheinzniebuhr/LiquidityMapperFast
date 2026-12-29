@@ -149,9 +149,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .toolbar .brand .lmf-plate, .toolbar .deck.deck-tools > legend.tools-legend .lmf-plate {
   display: inline-block; flex: none; padding: 0 3px; font-size: 10px; line-height: 13px; font-weight: 800; letter-spacing: .16em; text-indent: .16em;
   color: var(--panel); background: var(--text); border-radius: 2px;
+  /* The letters are centred by their own height: what a device's font leaves above and below them does not count. */
+  height: 13px; align-content: center; text-box: trim-both cap alphabetic;
 }
+/* An odd height starts on a whole pixel this way: from half a pixel on, the letters would be rounded down by one. */
+.toolbar .deck.deck-tools > legend.tools-legend .lmf-plate { margin-top: 1px; }
 /* In the phone's and tablet's bar the mark stands beside full-size keys, so it is drawn larger. */
-.toolbar .brand .lmf-plate { padding: 0 5px; font-size: 13px; line-height: 20px; letter-spacing: .1em; text-indent: .1em; }
+.toolbar .brand .lmf-plate { height: 20px; padding: 0 5px; font-size: 13px; line-height: 20px; letter-spacing: .1em; text-indent: .1em; }
 .toolbar .deck.deck-tools > legend.tools-legend .tools-legend-rule {
   flex: 1; min-width: 6px; height: 1px; background: color-mix(in srgb, var(--edge) 55%, var(--line));
 }

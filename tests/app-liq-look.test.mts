@@ -191,7 +191,7 @@ test('the map reads the choices where it draws (pinned by source)', () => {
   assert.match(pane, /shading: state\.liqLevels\.laneShading \?\? 'balanced'/);
   assert.match(stripe, /laneRows\(rowsOf, 'levels', set\.levels, v, ph, held\.lanes\[i\] \?\? null, o\.shading\)/);
   assert.match(stripe, /laneRows\(src, 'takes', takes, v, ph, held\.takes, o\.shading\)/);
-  assert.match(stripe, /lanesHeat\(drawn\.flatMap\(d => d \? \[d\] : \[\]\), o\.shading\)/, 'one strength for every lane: each lane\'s neighbours its own');
+  assert.match(stripe, /heat: lanesHeat\(of\(false\), o\.shading\)/, 'one strength for every lane: each lane\'s neighbours its own');
   // The paint and the pointer pass the row, so Local's strength is the row's and the box answers only rows painted.
   assert.match(fs.readFileSync('src/app/liq-levels.ts', 'utf8'), /const a = heat\(usd, r, side\)/);
   assert.match(pane, /heat\(r\[`\$\{side\}Left`\], r, side\) > 0/);

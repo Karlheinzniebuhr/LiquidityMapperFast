@@ -85,7 +85,7 @@ export function takeSample(same: boolean): { levels: number; takes: number } {
   return { levels: 0.9, takes: same ? 0.9 * 0.27 : 0.94 };
 }
 
-export interface LookSection { root: HTMLElement; sync(s: LiqChoice, shown: readonly LookChoice[]): void }
+export interface LookSection { root: HTMLElement; body: HTMLElement; sync(s: LiqChoice, shown: readonly LookChoice[]): void }
 
 /** Whether the section is unfolded: kept for the page's life, so a reopened control shows it as it was left. */
 let unfolded = false;
@@ -162,7 +162,7 @@ export function createLookSection(set: (change: Partial<LiqLevelSettings>) => vo
   });
   fold(unfolded);
   return {
-    root,
+    root, body,
     sync(s, shown) {
       held = s; shownNow = shown;
       root.hidden = shown.length === 0;

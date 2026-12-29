@@ -406,7 +406,7 @@ test('Sol 1 (P2): a move across the split column\'s divider at one height redraw
   // The columns the column draws this frame (2026-12-03: under side by side the groups added up where every column has no room).
   assert.match(heat, /const drawnCols = profile\?\.column === 'liq' && profile\.x !== undefined \? drawnSplit\(state\)\?\.cols\.length \?\? 0 : 0;\s+const side = drawnCols > 0 \? `,\$\{subIndexAt\(profile!\.x!, pw, liqColumnW\(state\), drawnCols\)\}` : '';/);
   assert.match(heat, /\$\{profile \? `\$\{profile\.column\},\$\{profile\.y\}\$\{side\}\$\{on\}` : ''\}/, 'the side is part of the key, and so is the circle pointed at');
-  assert.match(heat, /const circle = this\.#takeCircleAt\(\), on = circle \? `,\$\{circle\.mark\.side\}\$\{circle\.mark\.band\}` : '';/, 'a move onto a circle of the take profits\' curve or off it, at one height, redraws too');
+  assert.match(heat, /const circle = this\.#takeCircleAt\(\), on = circle \? `,\$\{circle\.kind\}\$\{circle\.mark\.side\}\$\{circle\.mark\.at\}` : '';/, 'a move onto a circle of the take profits\' curve or off it, at one height, redraws too');
   assert.match(heat, /at = hv\?\.x !== undefined \? subIndexAt\(hv\.x, x0, W, n\) : 0/, 'and Mirror reads the same side');
 });
 

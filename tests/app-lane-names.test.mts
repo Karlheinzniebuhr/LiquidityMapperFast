@@ -156,5 +156,5 @@ test('the map names the lanes so on a desktop, a phone\'s always upright, under 
   assert.match(pane, /this\.#liqPinned = small \|\| step === 'row';/);
   assert.match(pane, /top: Math\.max\(plateTop\([^)]*\), corner \? corner\.y1 \+ 4 : 0\), right: pw,/);
   assert.match(pane, /const held = this\.#followHeld\(\), note = this\.#liqNoteBox, \{ y, plates, brackets \} = laneNames\(step, items, \{ held,/);
-  assert.match(stripePainter, /group: view \? groupName\(view\.group\) : '', kind: view \? shortKindName\(curveOf\(view\)\) : ''/);
+  assert.match(stripePainter, /group: view \? groupName\(view\.group\) : '', kind: view \? laneKind\(curveOf\(view\)\) : ''/);
 });

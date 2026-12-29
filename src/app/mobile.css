@@ -202,7 +202,7 @@ html[data-layout="phone-landscape"] .toolbar .notice.tour-invite { position: fix
   html[data-layout="phone"][data-bar="compact"] .toolbar .status { width: 16px; }
   html[data-layout="phone"][data-bar="compact"] .toolbar .brand:not(.no-room) { display: flex; height: 22px; line-height: 22px; }
   /* The mark at the width the row has for it beside BTC, the price, Install and Plus (35.8 px). */
-  html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
+  html[data-layout="phone"][data-bar="compact"] .toolbar .brand .lmf-plate { height: 22px; padding: 0 3px; font-size: 12px; letter-spacing: .04em; text-indent: .04em; }
 }
 @media (max-width: 399px) {
   html[data-layout="phone"][data-bar="compact"] .tb-main { padding: 0 8px; }
@@ -765,7 +765,7 @@ html[data-layout="phone"] .liq-flash { position: absolute; left: var(--ph-edge, 
 .liq-sum-tp .liq-balance .long { background: repeating-linear-gradient(90deg, var(--candle-up) 0 4px, transparent 4px 7px); }
 .liq-sum-tp .liq-balance .short { background: repeating-linear-gradient(90deg, var(--candle-down) 0 4px, transparent 4px 7px); }
 .liq-sum-tp .liq-ratio { font-size: 11px; }
-.liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 1px var(--ph-edge, 10px) 6px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.liq-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px var(--ph-edge, 10px); font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* Over columns the summary is everyone's, a line beside the groups the columns compare: smaller, so the columns' own names and totals lead. */
 .liq-sum.compact .liq-usd { font-size: 14px; }
 /* The side names go where the amounts would not fit beside them (the pane measures: `#fitSummary`); a screen reader still reads them. */
