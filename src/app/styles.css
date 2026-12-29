@@ -2009,6 +2009,9 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .script-row .layout-date.error { color: var(--ask); }
 /* One that reads what this view has not: it cannot be switched on here, only opened, explained, kept or deleted. */
 .script-row.idle > :is(.script-on, button:nth-child(2)) { opacity: 0.5; }
+/* Its reason gives way before the name does; what is cut is in its tip. */
+.script-row.idle > button:nth-child(2) { min-width: 11em; }
+.script-row.idle > .layout-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* On a phone the name has the first line to itself, with its switch and its "?"; how it stands and the other keys go under it. */
 html:is([data-layout^="phone"], [data-bar="compact"]) .script-row { flex-wrap: wrap; row-gap: 6px; }
 html:is([data-layout^="phone"], [data-bar="compact"]) .script-row > button:nth-child(2) { flex: 1 1 calc(100% - 108px); }
