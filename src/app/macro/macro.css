@@ -12,6 +12,8 @@
 /* The switch's deck is as large as the live view's own, however much this bar is drawn in to fit: the knob does not jump when the bars change places. */
 .macro > .toolbar.cockpit > .deck-view { zoom: calc(var(--mc-view-zoom, 1) / var(--bar-zoom, 1)); }
 .macro > .toolbar.cockpit > .deck-view > .mc-views { flex: none; height: var(--mc-views, 46px); }
+/* In several lines the decks of keys share the room their line has left; the dials keep their size. */
+.macro > .toolbar.cockpit.wrapped > :is(.deck-view, .deck-mc-all, .deck-mc-compass, .deck-mc-horizon) { flex: none; }
 /* The drawing tools, and beside them (over them on a phone) one place that the chart and the fold share. */
 .mc-stage { position: relative; z-index: 40; flex: 1 1 auto; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / auto minmax(0, 1fr); background: var(--bg); }
 .mc-stage > .mc-rail { grid-area: 1 / 1; }
@@ -26,11 +28,12 @@
 .toolbar.mc-bar .mc-inst { padding-right: 1px; }
 .mc-bar .mc-inst[hidden], .mc-bar > .deck[hidden] { display: none; }
 .mc-insts { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 3px; }
-/* The page's own deck: Plus and the Guide in equal parts of their row, unless a language's word needs more, and the camera a small square. */
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type { display: flex; }
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > :not(.icon-btn) { flex: 1 1 0; width: auto; min-width: max-content; }
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:first-of-type > .icon-btn { flex: none; width: 24px; min-height: 0; }
-.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row:last-of-type { grid-template-columns: auto minmax(0, 1fr); }
+/* A lone last instrument: both rows, its meter as large as its neighbours' windows, its name and lamp under it. */
+.mc-insts > .mc-tall { grid-row: 1 / span 2; flex-direction: column-reverse; justify-content: center; gap: 2px; min-width: 64px; } .mc-tall > .mc-gauge.key { width: 46px; height: 29px; }
+/* The page's own deck: Plus and the Guide in equal parts of their row, unless a language's word needs more; under them the course, and the camera a small square. */
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row { display: flex; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row > :not(.icon-btn) { flex: 1 1 0; width: auto; min-width: max-content; }
+.toolbar.cockpit.mc-bar .deck-tools.mc-own .deck-row > .icon-btn { flex: none; width: 24px; min-height: 0; }
 /* The panel of lamps: a recessed plate with a cell for every indicator. */
 .toolbar.mc-bar .mc-lamps { height: auto; display: inline-flex; align-items: center; justify-content: center; min-height: 0; padding: 0 5px; background: var(--bg); border: 1px solid var(--line); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .22); }
 .mc-bar .mc-lamps:hover { border-color: var(--accent); }
@@ -81,9 +84,11 @@
 :is(.deck-mc-compass, .deck-mc-horizon) > .deck-row { flex: 1 1 auto; align-items: stretch; }
 :is(.deck-mc-compass, .deck-mc-horizon) .split { display: flex; align-items: stretch; } .toolbar :is(.deck-mc-compass, .deck-mc-horizon) .split > .split-cfg { height: auto; }
 /* The lamp stands beside the reading, under the window, which has the key's whole width: no lamp's own rule may keep room for it on the left. */
+.toolbar.mc-bar .mc-tall { height: auto; padding: 2px 4px; line-height: 1.15; }
 .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { height: auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 64px; padding: 2px 4px; line-height: 1.15; }
-:root:not([data-bar="compact"]) .toolbar.cockpit.mc-bar .led-btn:is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; }
-:root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all)::before { translate: 0 12px; } :is(.mc-compass, .mc-horizon, .mc-hz-draw).locked::before { display: none; }
+:root:not([data-bar="compact"]) .toolbar.cockpit.mc-bar .led-btn:is(.mc-compass, .mc-horizon, .mc-all, .mc-tall) { padding: 2px 4px; }
+:root:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all, .mc-tall)::before { translate: 0 12px; } :is(.mc-compass, .mc-horizon, .mc-hz-draw).locked::before { display: none; }
+.mc-bar .mc-tall > span { margin-left: 11px; }
 .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 11px; font-size: 13px; font-variant-numeric: tabular-nums; }
 :is(.mc-compass, .mc-horizon) > .plus-tag { margin-left: 0; } :is(.mc-compass, .mc-horizon) > [hidden] { display: none; }
 /* Without a pass there is nothing to set. */
@@ -105,8 +110,8 @@
 html[data-bar="compact"] .mc-hz-pair > .mc-hz-draw { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; } html[data-bar="compact"] .mc-hz-pair > button.help { width: 40px; height: auto; margin: 0; } html[data-bar="compact"] .mc-hz-pair > button.help::before { inset: 0; width: 12px; height: 18px; margin: auto; -webkit-mask-size: contain; mask-size: contain; }
 .mc-cname { display: none; }
 /* The bevelled frame gives every key of a bar one height; these two are as tall as their deck. */
-:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass, .mc-horizon, .mc-all) { height: auto; }
-:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass, .mc-horizon, .mc-all) > b { margin-left: 16px; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-lamps, .mc-compass, .mc-horizon, .mc-all, .mc-tall) { height: auto; }
+:root[data-frame="bevel"]:not([data-bar="compact"]) .toolbar.mc-bar :is(.mc-compass, .mc-horizon, .mc-all, .mc-tall) { padding: 2px 4px; } :root[data-frame="bevel"]:not([data-bar="compact"]) .mc-bar :is(.mc-compass > b, .mc-horizon > b, .mc-all > b, .mc-tall > span) { margin-left: 16px; }
 /* On a phone the lamp is at the left again. All signals have no name there: beside their figure the word for the end of the scale it is at says what it is of. */
 .mc-word { display: none; }
 html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon, .mc-all) { flex-direction: row; gap: 7px; min-width: 0; padding: 0 10px 0 22px; } html[data-bar="compact"] .mc-bar .mc-swipe > :is(.mc-compass, .mc-horizon).locked { padding: 0 10px; } html[data-bar="compact"] .mc-bar .mc-swipe > .mc-all { gap: 4px; padding: 0 5px 0 17px; } html[data-bar="compact"] .mc-swipe > .mc-all::before { left: 5px; }

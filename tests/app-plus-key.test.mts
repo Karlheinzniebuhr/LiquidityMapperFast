@@ -41,12 +41,19 @@ test('both bars\' keys are one: the same word and class, and a light that follow
   for (const name of ['state', 'unverified', 'subscribe', 'pass']) delete (member as unknown as Record<string, unknown>)[name];
 }));
 
-test('a computer\'s Macro bar ends in the page\'s own deck: Plus, the Guide and the camera, over what is made here and the course', () => device(1600, 900, false, () => {
+test('a computer\'s Macro bar ends in the page\'s own deck: Plus and the Guide, over the course and the camera', () => device(1600, 900, false, () => {
   let shots = 0; const key = document.createElement('button'); key.className = 'plus-btn'; key.textContent = 'Plus';
-  const own = bar({ plus: () => key, shoot: () => { shots++; } }).querySelector('.mc-own')!, rows = own.querySelectorAll('.deck-row'); assert.deepEqual(rows.map(words), [['PLUS', 'Guide', 'screenshot'], ['My data', 'Course']]);
-  const camera = rows[0]!.children.at(-1) as FakeElement; assert.equal(camera.ariaLabel, 'Screenshot'); assert.ok(camera.classList.contains('icon-btn')); camera.click(); assert.equal(shots, 1);
+  const own = bar({ plus: () => key, shoot: () => { shots++; } }).querySelector('.mc-own')!, rows = own.querySelectorAll('.deck-row'); assert.deepEqual(rows.map(words), [['PLUS', 'Guide'], ['Course', 'screenshot']]);
+  const camera = rows[1]!.children.at(-1) as FakeElement; assert.equal(camera.ariaLabel, 'Screenshot'); assert.ok(camera.classList.contains('icon-btn')); camera.click(); assert.equal(shots, 1);
   // Where Plus is not offered there is no key, and no hole.
-  assert.deepEqual(bar({ plus: () => null }).querySelector('.mc-own')!.querySelectorAll('.deck-row').map(words), [['Guide', 'screenshot'], ['My data', 'Course']]);
+  assert.deepEqual(bar({ plus: () => null }).querySelector('.mc-own')!.querySelectorAll('.deck-row').map(words), [['Guide'], ['Course', 'screenshot']]);
+}));
+
+test('the decks of a computer\'s Macro bar are two rows of about the same width, and end together: with the coins\' cost, and for a coin without it', () => device(1600, 900, false, () => {
+  const rows = (root: FakeElement, id: string): string[][] => { const box = root.querySelector(`.deck-mc-${id}`)!; assert.ok(box.classList.contains('deck-flush'), id); return ([...box.querySelectorAll('.deck-row')] as FakeElement[]).map(r => (r.children as FakeElement[]).map(k => k.classList.contains('split') ? (k.children[0] as FakeElement).textContent : k.textContent)); };
+  const btc = bar({}), sol = bar({ coin: () => 'SOL' });
+  assert.deepEqual(rows(btc, 'chart'), [['Log', 'Fold', 'Marks'], ['Replay', 'Coins’ cost']]); assert.deepEqual(rows(sol, 'chart'), [['Log', 'Fold'], ['Replay', 'Marks']]);
+  for (const root of [btc, sol]) { assert.deepEqual(rows(root, 'yours'), [['Scripts'], ['My data']]); assert.deepEqual(rows(root, 'draw'), [['Draw'], ['Magnet']]); for (const id of ['market', 'time']) assert.equal(rows(root, id).length, 2); }
 }));
 
 test('on a phone, upright and sideways, and on a tablet the first row ends in Plus, after the key to the rest', () => {
