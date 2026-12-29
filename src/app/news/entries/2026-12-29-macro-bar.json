@@ -1,0 +1,19 @@
+{
+ "id": "2026-12-29-macro-bar",
+ "date": "2026-12-29",
+ "kind": "better",
+ "text": {
+  "en": "Macro: the top bar now lines up neatly at every window width. Scripts and My data share a box labelled Yours. The screenshot button sits next to Course. When you view a coin other than Bitcoin, the top bar in Live is one row lower, leaving more room for the chart.",
+  "de": "Macro: Die obere Leiste richtet sich nun bei jeder Fensterbreite sauber aus. „Skripte“ und „Meine Daten“ teilen sich die Box „Deine“. Der Screenshot-Button liegt neben „Lernkurs“. Öffnest du einen anderen Coin als Bitcoin, ist die obere Leiste in „Live“ eine Zeile flacher und der Chart hat mehr Platz.",
+  "es": "Macro: la barra superior ahora se alinea bien a cualquier ancho de ventana. Scripts y Mis datos comparten el cuadro Lo tuyo. El botón de captura de pantalla está junto a Curso. Si ves una moneda distinta de Bitcoin, la barra superior de En vivo ocupa una fila menos y da más espacio al gráfico.",
+  "fr": "Macro : la barre du haut s'aligne bien à toute largeur de fenêtre. Scripts et Mes données partagent le bloc nommé À vous. Le bouton de capture d'écran est à côté de Formation. Si vous ouvrez une autre crypto que Bitcoin, la barre de la vue En direct perd une ligne et laisse plus de place au graphique.",
+  "it": "Macro: la barra superiore ora si allinea bene a ogni larghezza di finestra. Script e I miei dati condividono il riquadro chiamato I tuoi. Il pulsante screenshot è accanto a Corso. Se guardi una moneta diversa da Bitcoin, la barra superiore in Live occupa una riga in meno e dà più spazio al grafico.",
+  "pt": "Macro: a barra superior agora fica alinhada em qualquer largura de janela. Scripts e Meus dados dividem o bloco Seus. O botão de captura de tela fica ao lado de Curso. Quando você vê uma moeda diferente do Bitcoin, a barra superior na tela Ao vivo ocupa uma linha a menos e dá mais espaço ao gráfico.",
+  "ru": "Макро: верхняя панель теперь ровно выравнивается при любой ширине окна. «Скрипты» и «Мои данные» собраны в блоке «Ваше». Кнопка скриншота — рядом с кнопкой «Курс». Если вы смотрите любую монету, кроме биткоина, верхняя панель в режиме «Вживую» занимает на строку меньше, оставляя больше места графику.",
+  "tr": "Macro: Üst çubuk artık her pencere genişliğinde düzgün hizalanıyor. Betikler ve Verilerim, Sizinkiler adlı kutuda. Ekran görüntüsü düğmesi, Kurs ile yan yana. Bitcoin dışında bir coin açtığınızda Canlı görünümündeki üst çubuğun yüksekliği bir satır azalıyor ve grafiğe daha fazla yer kalıyor.",
+  "uk": "Макро: верхня панель тепер охайно вирівнюється за будь-якої ширини вікна. «Скрипти» й «Мої дані» зібрано в блоці «Ваші». Кнопка знімка екрана — поруч із кнопкою «Курс». Якщо ви відкрили будь-яку монету, крім біткоїна, верхня панель у режимі «Наживо» займає на рядок менше й дає більше місця для графіка.",
+  "ja": "マクロ：どのウィンドウ幅でも上部バーがきれいに揃うようになりました。「スクリプト」と「マイデータ」は「自作」の枠にまとめました。スクリーンショットボタンは「講座」の隣にあります。ビットコイン以外のコインを開くと、「ライブ」の上部バーの高さが1行分減り、チャートが広く表示されます。",
+  "ko": "매크로: 이제 어떤 창 너비에서도 상단 바가 깔끔하게 정렬됩니다. '스크립트'와 '내 데이터'를 '내 것' 상자에 함께 모았습니다. 스크린샷 버튼은 '강좌' 옆에 있습니다. 비트코인 외의 코인을 볼 때는 '실시간' 상단 바 높이가 한 줄 줄어들어 차트 공간이 더 넓어집니다.",
+  "zh": "宏观：无论窗口多宽，顶部栏现在都能整齐对齐。“脚本”和“我的数据”合并到“你的内容”框中。截图按钮在“课程”旁边。查看比特币以外的币种时，“实时”视图的顶部栏高度减少一行，给图表留出更多空间。"
+ }
+}

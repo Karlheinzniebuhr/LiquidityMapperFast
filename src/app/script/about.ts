@@ -122,7 +122,7 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
   },
   'buying-plan': {
     tip: t('Compares buying for a fixed sum on Mondays when an indicator was low with buying for the same sum every Monday.'),
-    body: [t('The solid line is the average price the plan paid. The dotted line is the average from buying every week without a rule. The table shows both side by side: what went in, what it is worth now and the change. The every-week column is the one to beat. Without it, a good result means little.'),
+    body: [t('The solid line is the average price the plan paid. The dots mark the weeks it bought. The dotted line is the average from buying every week without a rule. The table shows both side by side: what went in, what it is worth now and the change. The every-week column is the one to beat. Without it, a good result means little.'),
       t('The sum, the indicator, its limit and the first year are settings. In a replay, the table shows the result up to the replay day, so you can see how the plan looked in the middle of a fall.'),
       t('It tests one stretch of history, without fees or taxes. A limit picked after seeing the chart always looks good. Changing the year and coin shows how much depends on them.')],
   },

@@ -90,6 +90,7 @@ line(days > 0 ? 100 : NaN, title="As the basket", scale="log", color=theme.text,
 
 export const PLAN_SOURCE = `// Buying plan: a fixed sum every Monday, but only while an indicator is below a limit, beside the same sum on every Monday.
 // The solid line is what the plan's coins cost on average, the dotted one what the every-week coins cost. The table adds both up.
+// Each dot is a week in which the plan bought.
 // It looks back at one past: fees and taxes are left out, and the limit was chosen knowing how it went.
 sum = option(default=100, min=1, max=100000, step=1, label="Dollars a week")
 measure = option(default="mayer", type=list, options=["mayer", "mvrv", "mvrvz", "ahr999", "rsiw"], label="Indicator")
@@ -104,6 +105,7 @@ if (chosen) { planIn = planIn + options.sum; planCoins = planCoins + options.sum
 
 line(planCoins > 0 ? planIn / planCoins : NaN, title="Average cost of the plan", color=theme.up, lineWidth=2)
 line(allCoins > 0 ? allIn / allCoins : NaN, title="Average cost, every week", color=theme.text, lineWidth=1, lineStyle=1)
+mark(chosen ? $price.low : NaN, "", chosen ? "Bought for " + dollars(options.sum) + " at " + dollars(price) : "", title="Bought", color=theme.up, position=below)
 
 function dollars(v) { return "$" + (v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(1) + "K" : v >= 10 ? v.toFixed(0) : v.toFixed(4)) }
 function won(spent, coins) { var by = 100 * (coins * price / spent - 1); return spent > 0 ? {value: (by < 0 ? "−" : "+") + Math.abs(by).toFixed(0) + " %", color: by < 0 ? theme.down : theme.up} : NaN }
