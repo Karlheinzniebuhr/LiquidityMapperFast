@@ -24,7 +24,7 @@ function sheet(): { readonly ctx: CanvasRenderingContext2D; readonly drawn: Draw
 
 const N = 1000, FROM = Date.UTC(2020, 0, 1), flat = (v: number): Float64Array => new Float64Array(N).fill(v), days: Days = { from: FROM, n: N, o: flat(1), h: flat(1), l: flat(1), c: flat(1), v: flat(1) };
 /** 1000 days and 250 to come on 1000 pixels, in a strip so low that it shows the reading alone. */
-const room: StripRoom = { top: 400, h: 78, plotW: 1000, axisX: 1000, w: 1060, view: new MacroView({ t0: FROM, t1: FROM + 1250 * DAY, p0: 1, p1: 2 }), days, p: PALETTES.nightfall, narrow: false };
+const room: StripRoom = { chart: null as unknown as StripRoom['chart'], top: 400, h: 78, plotW: 1000, axisX: 1000, w: 1060, view: new MacroView({ t0: FROM, t1: FROM + 1250 * DAY, p0: 1, p1: 2 }), days, p: PALETTES.nightfall, narrow: false };
 function stand(read: number, handed: boolean, more: object = {}) {
   const way = { days: 200, hold: 0, read: (d: number) => 0.4 + (read - 0.4) * d / 200, place: () => 0.5 }, past = Float64Array.from({ length: N }, (_, i) => i < 100 ? 0.1 : i < 150 ? 0.9 : 0.4), to = { at: FROM + 1200 * DAY, price: 2, by: TOGETHER };
   const page = { coin: 'BTC', ready: () => true, day: N - 1, votes: { read: past, low: past, high: past }, ahead: { rows: { way, to }, handed, offers: () => null, supposed: to, all: { read, votes: [read, read, read, read] } }, allOn: () => ({ day: N - 1, read: 0.4, place: 0.5, votes: [0.4, 0.4, 0.4, 0.4], ends: { low: 0.05, high: 0.95 } }), placeOf: () => null, wear() { /* nothing worn */ }, chart: { invalidateOver() { /* - */ } }, ...more };

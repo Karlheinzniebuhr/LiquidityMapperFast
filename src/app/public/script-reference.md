@@ -1,4 +1,4 @@
-# LiquidityMapperFast script language (version 5)
+# LiquidityMapperFast script language (version 6)
 
 Scripts are the indicators people write for LiquidityMapperFast, a liquidity heat map that runs in the browser. This is the whole language, for people and for AI assistants. A machine-readable form is at https://liquiditymapper.com/scripts.json.
 
@@ -11,11 +11,13 @@ To write or fix a script with an assistant: open the script in the Scripts panel
 - A name assigned without var, let or const anywhere in the script (x = ...) keeps its value from candle to candle and starts at 0; x[1] is its value one candle back (x[n], n candles back; the first candle reads itself). Such names are one name whatever their case. A var, let or const starts again each candle.
 - Plot calls, option(...), source(...), alert(...), table.row(...), table.place(...) and standing.* take named arguments: line(x, title="CVD", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function goes by position and ignores a named one: write sma(x, 20), not sma(x, length=20).
 - A plot's named arguments are its style, read once, at its first call: what changes from candle to candle goes in its values, by position or in a point object (a mark's text, tip and colour: mark(v, text, tip, colour) or mark({value: v, text: t, color: c}); a line's colour: line({value: x, color: c})). A level is the one plot that can be drawn from an earlier candle: level(price, from, to, text) starts it at the candle from names.
-- Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1} and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.
+- Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1}, scale="log" (equal steps are equal growth: for values that are all above zero, in a row of their own) and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.
 - A table on the chart: table.row("Won", won), table.columns("Long", "Short"), optional band=[lo, hi] on table.row to highlight a price zone on hover, and table.place(...) for corner/size. Cell colour: {value: x, color: theme.up}.
 - A script draws in a row of its own under the map, or on the map, where plots on the default price scale (priceScaleId right) stand at their prices and the others on scales of their own; the Draw setting in its panel chooses. $price.color colours the map's candles.
 - A candle whose flow is known neither from the recording nor from Binance's own candles, or whose liquidations were not recorded (no candle reports them), reads NaN: the functions skip it (they do not take it as 0) and a plot draws nothing there. Use nz(x) where 0 is meant.
 - Each call of a function with a history (sma, ema, cum, ...) keeps its own: call them at fixed places, not in a loop over windows (a loop would share one).
+- The Macro view runs scripts too, on the daily candles of the whole history of a coin (Bitcoin from 2010). A script is switched on for each view by itself. renderer.view is "macro" there and "live" on the live chart, renderer.coin is what the chart shows (BTC, ETH/BTC). In Macro there is no taker flow, open interest, order book and no standing level (they read NaN), a script placed on the map draws over the price and any other in a strip under it, table.place(...) does nothing (a table stands under the names of the lines) and alert(...) does not ring.
+- Begin a script with a comment that says in one sentence what it shows and in the next lines how to read it. The page shows that comment behind the script's ? button. Keep it, and bring it up to date, when you change the script.
 - Lengths may be any expression (sma(x, options.length)); a window shorter than its length uses the values there are.
 
 ## Inputs
@@ -48,6 +50,8 @@ To write or fix a script with an assistant: open the script in the Scripts panel
 | `depthabove(usd) / depthbelow(usd)` | As askdepth and biddepth, over every dollar recorded at each price, bids and asks alike: the price at which usd dollars of the book are passed going up (down) from the close. At a candle's close nearly the same as askdepth (biddepth): they differ in the bin that holds the close, and where the price moved within the last minute, whose prices held some of the other side's orders too. Where the books are averages over the candle (a server from before), the band that reads the book's usual depth instead of a side the averaging thinned. |
 | `depthatclose()` | Whether the books read at this candle are their books at its close (true), as the page and an up-to-date server record them, or averages over the candle (false: a server from before); NaN where no book of the set has depth for the candle. It says how the book was sampled, not how fresh it is: where a candle's last minute was not recorded, its latest recorded minute stands in. The Depth bands example reads askdepth and biddepth where it is true, depthabove and depthbelow where not. |
 | `depthbooks()` | How many order books of the set read (see askdepth) have their depth recorded for the candle: 0 where none was. |
+| `macro(name)` | An indicator of the Macro view at this candle, as the view shows it: macro("mvrvz"), or in dollars for one it draws over the price: macro("realized"). See Daily histories for the names. The name is written in quotes, or is an option that holds one, since the page loads the history before the run. Each day has one value; a day whose figure is not out yet reads the last one known. On candles shorter than a day it reads the last day that had ended when the candle began. |
+| `coin(name, field)` | Another coin's price in dollars, day by day, whatever the chart shows: coin("ETH") is its close, coin("ETH", "high") another price of the day (open, high, low, close). NaN before the coin's first day. It reads the same day as macro does. |
 | `alert(text, sound=, when=)` | An alert: the page lists text and makes a sound, through its Sounds switch (off: nothing happens) and the cap on how many alerts come at once. Only the candle under way and the last closed one alert; each call alerts once a candle, never for what was already there when the script started, and one call at most every 20 s. sound is chime (the default), rise, fall, tick or none (listed, silent). when=bar (the default) alerts as soon as the call runs in the candle; when=close once the candle has closed with the call made. A replay never alerts. |
 | `table.row(name, value, ..., band=)` | One row of the map table: a name and up to 6 values (text, number or {value: x, color: c}; NaN/null show a dash; a name alone is a heading). Optional band=[lo, hi] (or [lo, hi, color]) lights that price zone on hover. Written on the newest candle only. At most 32 rows, 48 chars a cell. |
 | `table.columns(title, ...)` | Titles for the values of the table's rows, not for the names: table.columns("Long", "Short") over table.row("Won", 4, 2). Leave it out where each row has one value. |
@@ -76,6 +80,7 @@ Each call in the text keeps its own history.
 | `lowest(x, length)` | The lowest of the last length values of x, this candle included. |
 | `linreg(x, length)` | The least-squares line over the last length values of x, at this candle. |
 | `last(x, length)` | The oldest of the last length values: x as it was length - 1 candles ago once there are that many (last(x, 2) is the candle before). |
+| `percentrank(x, length)` | Where x stands among its last length values, or among all of them so far without a length: 0 the lowest, 100 the highest. percentrank(macro("mvrvz")) is what the Macro view says as "higher than 93 % of the days before". NaN until there are 100 values, or length of them where that is less. |
 | `stoch(close, high, low, length)` | Where close stands between the lowest low and the highest high of the last length candles, 0 to 100. |
 | `pivot_high(x, left, right)` | A swing high: the value right candles ago when it is higher than the left before it and the right after it, else NaN. |
 | `pivot_low(x, left, right)` | A swing low, likewise. |
@@ -91,7 +96,7 @@ Each call in the text keeps its own history.
 
 ## Plots
 
-Every kind also takes title, priceScaleId, scaleMargins, visible; the style keys of the other kinds do nothing in it.
+Every kind also takes title, priceScaleId, scaleMargins, scale, visible; the style keys of the other kinds do nothing in it.
 
 | Kind | Calls | Fields of a point | Style it reads | What it draws |
 |---|---|---|---|---|
@@ -128,6 +133,82 @@ if (renderer.last) {
 
 source(x, exchange=...) takes these exchange names: BINANCE, BINANCE_FUTURES, BINANCE_US, OKEX, OKX, HUOBI, HTX, GATEIO, GATE, CRYPTOCOM, KRAKEN, KRAKEN_FUTURES, BITFINEX, BITSTAMP, COINBASE, BITMEX, DERIBIT, DYDX, HYPERLIQUID, BYBIT, BITGET, KUCOIN, MEXC, PHEMEX, POLONIEX, WHITEBIT, ASTER. type= is spot or perp; quote= is the quote currency (USDT, USDC, USD, ...). A filter can also be an option: exchange=options.venue.
 
+## Daily histories
+
+What macro(...) and coin(...) read, on both charts. A line over the price is in dollars, a share a number from 0 to 1. Those marked BTC exist only for Bitcoin and read NaN on other coins.
+
+| Name | What it is | |
+|---|---|---|
+| `sma200w` | 200-week average | dollars |
+| `sma200d` | 200-day average | dollars |
+| `mayer` | Mayer Multiple |  |
+| `bmsb` | Bull-market support band: the 20-week average | dollars |
+| `bmsb2` | Bull-market support band: the 21-week exponential average | dollars |
+| `golden` | Golden Ratio Multiplier: the 350-day average | dollars |
+| `ma2y` | Two-year multiplier: the two-year average | dollars |
+| `picycle` | Pi Cycle Top: the 111-day average | dollars |
+| `picycle2` | Pi Cycle Top: twice the 350-day average | dollars |
+| `rsiw` | Weekly RSI, 0 to 100 |  |
+| `rsim` | Monthly RSI, 0 to 100 |  |
+| `fall` | Fall from the high: -0.5 is half of it |  |
+| `swing` | Yearly volatility: 0.6 is 60 % a year |  |
+| `pace` | Four-year growth: 0.3 is 30 % a year |  |
+| `realized` | Realized price | BTC, dollars |
+| `median` | Median cost | BTC, dollars |
+| `sthcost` | Cost of recent buyers | BTC, dollars |
+| `lthcost` | Cost of long-term holders | BTC, dollars |
+| `tmm` | True market mean | BTC, dollars |
+| `active` | Active price | BTC, dollars |
+| `vaulted` | Vaulted price | BTC, dollars |
+| `cointime` | Cointime price | BTC, dollars |
+| `balanced` | Balanced price | BTC, dollars |
+| `delta` | Delta price | BTC, dollars |
+| `cvdd` | Value of days destroyed | BTC, dollars |
+| `terminal` | Terminal price | BTC, dollars |
+| `mvrv` | Market value to realized value | BTC |
+| `mvrvz` | MVRV Z-score | BTC |
+| `nupl` | Net unrealized profit and loss: 0.5 is half of the market value | BTC |
+| `lossshare` | Coins at a loss: 0.4 is 40 % of all coins | BTC |
+| `sth` | Recent buyers’ profit: the price over their cost | BTC |
+| `lthmvrv` | Long-term holders’ profit: the price over their cost | BTC |
+| `aviv` | Active value to investor value | BTC |
+| `woke` | Old coins moving: coins untouched for five years or more that moved in 30 days | BTC |
+| `lth` | Coins held long-term: 0.7 is 70 % of all coins | BTC |
+| `sopr` | Profit on coins that move | BTC |
+| `sthsopr` | Profit on coins recent buyers move | BTC |
+| `lthsopr` | Profit on coins long-term holders move | BTC |
+| `taken` | Gains against losses taken over 30 days: 0.8 is 80 % gains | BTC |
+| `liveliness` | Liveliness | BTC |
+| `cdd` | Holding time ended: days per existing coin over 30 days | BTC |
+| `reserve` | Reserve Risk | BTC |
+| `rhodl` | RHODL Ratio | BTC |
+| `exhaust` | Seller exhaustion | BTC |
+| `whales` | Coins at the largest addresses, as a share | BTC |
+| `small` | Coins at small addresses, as a share | BTC |
+| `nvt` | NVT Signal | BTC |
+| `exposed` | Coins with a known key, as a share | BTC |
+| `thermo` | Thermocap | BTC, dollars |
+| `puell` | Puell Multiple | BTC |
+| `hash` | Hash Ribbons: the 30-day over the 60-day average | BTC |
+| `hashrate` | Computing power, hashes per second over 14 days | BTC |
+| `hashprice` | Pay for computing power: dollars a day per petahash per second | BTC |
+| `fees` | Fees in miners’ pay over 30 days, as a share | BTC |
+| `power` | Power law | BTC, dollars |
+| `power2` | Power law: its floor | BTC, dollars |
+| `floors` | Power-law floors: the one by Mooij | BTC, dollars |
+| `floors2` | Power-law floors: the one by Sminston | BTC, dollars |
+| `rainbow` | Rainbow: its lowest band | BTC, dollars |
+| `s2f` | Stock-to-flow | BTC, dollars |
+| `ahr999` | AHR999 index | BTC |
+| `supply` | Coins in circulation | BTC |
+| `profits` | Gains taken that day, in dollars, by coins that moved above their cost | BTC |
+| `losses` | Losses taken that day, in dollars, by coins that moved below their cost | BTC |
+| `coindays` | Holding time ended that day, in coin days | BTC |
+| `minerpay` | What miners were paid that day, in dollars: new coins and fees | BTC |
+| `feespaid` | Fees paid that day, in dollars | BTC |
+
+coin(...) knows: BTC, ETH, XRP, SOL, BNB, DOGE, ADA, TRX, LINK, ZEC, NEAR, AVAX, UNI, LTC, AAVE, FET, XLM, BCH, HBAR, FIL, DOT, DASH, INJ, ICP.
+
 ## Not supported
 
 - try, catch, throw, switch, class, this, import, export, async, await, yield, delete, with
@@ -142,7 +223,7 @@ source(x, exchange=...) takes these exchange names: BINANCE, BINANCE_FUTURES, BI
 
 ## Limits
 
-At most 20 scripts on at once (200 kept) of 60,000 characters, 64 plots and 24 different sets of markets a script (the unfiltered one counted); about 40,000 steps a candle; 10 s a run from the first candle and 2.5 s a live update of the newest candles; arrays of 1,000,000 elements and texts of 100,000 characters. A run that passes them stops with its line and column.
+At most 20 scripts on at once (200 kept) of 60,000 characters, 64 plots and 24 different sets of markets a script (the unfiltered one counted), 48 daily histories; about 40,000 steps a candle; 10 s a run from the first candle and 2.5 s a live update of the newest candles; arrays of 1,000,000 elements and texts of 100,000 characters. A run that passes them stops with its line and column.
 
 ## Errors
 
@@ -400,6 +481,75 @@ Put right:
 line(1)
 ```
 
+### macro-name
+
+No Macro indicator is called “X”. Nearest: exhaust (Seller exhaustion), ahr999 (AHR999 index). Met while the script is read, before it runs: nothing is drawn.
+
+Meets it:
+
+```js
+line(macro("mvrv-z"))
+```
+
+Put right:
+
+```js
+line(macro("mvrvz"))
+```
+
+### coin-name
+
+There is no daily history for “X”. Coins: BTC, ETH, XRP, SOL, BNB, DOGE, ADA, TRX, LINK, ZEC, NEAR, AVAX, UNI, LTC, AAVE, FET, XLM, BCH, HBAR, FIL, DOT, DASH, INJ, ICP. Met while the script is read, before it runs: nothing is drawn.
+
+Meets it:
+
+```js
+line(coin("ETHUSDT"))
+```
+
+Put right:
+
+```js
+line(coin("ETH"))
+```
+
+### coin-field
+
+The second value in coin(...) must be one of: open, high, low, close. Met while the script is read, before it runs: nothing is drawn.
+
+Meets it:
+
+```js
+line(coin("ETH", "volume"))
+```
+
+Put right:
+
+```js
+line(coin("ETH", "high"))
+```
+
+### too-many-daily
+
+Too many daily histories: at most 48. Met while the script is read, before it runs: nothing is drawn. Each name of macro(...) and each price of each coin is one history, however often it is read.
+
+Meets it:
+
+```js
+// 49 different histories:
+line(coin("BTC", "open"))
+line(coin("BTC", "high"))
+// ... and so on, to
+line(coin("UNI", "open"))
+```
+
+Put right:
+
+```js
+// at most 48 histories
+line(coin("BTC", "open"))
+```
+
 ### unknown-name
 
 X is not defined. Met while the script runs, at the candle where it happens.
@@ -613,6 +763,10 @@ A warning does not stop the script.
 - `unsupported-member`: X is not available here: it reads nothing.
 - `no-plots`: The script draws nothing: add a plot such as line(...) or histogram(...).
 - `no-markets`: No market on the page matches X: it reads 0.
+- `macro-btc`: Only Bitcoin has X. On other coins, it has no data.
+- `macro-coin`: Macro has no daily history for this coin. X has no data here.
+- `macro-flow`: Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here.
+- `log-scale`: “X” cannot be drawn with scale="log": it has values at or below zero, or is drawn from a base. It is drawn in equal steps instead.
 - `unset-option`: Option X is not set: give it a value below.
 - `unread-source`: A source(...) names its markets with something only the run can work out: it reads 0. Name them with a word, an option or options.name.
 - `liquidations-cut`: Some days held more liquidations than the source answers: the smallest are missing from lbuy and lsell.
@@ -624,10 +778,10 @@ A warning does not stop the script.
 ## A complete script
 
 ```js
-// The cumulative delta of the spot markets, with its 20-candle average.
+// The cumulative delta of the spot markets and its average.
 len = option(type=number, default=20, min=2, label="Average (candles)")
 var delta = source(vbuy, type=spot) - source(vsell, type=spot)
 total = total + nz(delta)
-line(total, title="Spot CVD", color="rgb(46,155,255)")
-line(sma(total, len), title="Average", color="rgba(128,128,128,0.8)")
+line(total, title="Spot CVD", color="#2e9bff")
+line(sma(total, len), title="Average", color="#888")
 ```

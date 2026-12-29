@@ -205,6 +205,32 @@ function extreme(inst: Instance, x: Value, n: Value, high: boolean): number {
 type StochWin = { h: number; e: number; hi: Deque; lo: Deque };
 const stochOf = (inst: Instance): StochWin => (inst.state.k ??= { h: 0, e: 0, hi: { p: [], q: [], d: 0 }, lo: { p: [], q: [], d: 0 } }) as StochWin;
 
+/**
+ * The values `percentrank` has seen, oldest first (`v[o..]`), and the same ones in order, in blocks short enough that one is put in or taken out
+ * at little cost (`b`): a script that ranks among all values so far keeps as many as there are candles.
+ */
+type Ranked = { v: number[]; o: number; b: number[][] };
+const BLOCK = 512;
+const rankedOf = (inst: Instance): Ranked => (inst.state.r ??= { v: [], o: 0, b: [] }) as Ranked;
+/** The first place in a block of a value not under `x` (`after`: over it). */
+function placeIn(a: readonly number[], x: number, after: boolean): number { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (after ? a[m]! <= x : a[m]! < x) lo = m + 1; else hi = m; } return lo; }
+/** The block that holds the first value not under `x`, or the last one. */
+function blockOf(b: readonly number[][], x: number): number { let lo = 0, hi = b.length - 1; while (lo < hi) { const m = (lo + hi) >>> 1; if (b[m]![b[m]!.length - 1]! < x) lo = m + 1; else hi = m; } return lo; }
+function rank(r: Ranked, x: number): void {
+  if (!r.b.length) { r.b.push([x]); return; }
+  const k = blockOf(r.b, x), a = r.b[k]!; a.splice(placeIn(a, x, false), 0, x);
+  if (a.length > BLOCK) r.b.splice(k + 1, 0, a.splice(BLOCK >> 1));
+}
+function unrank(r: Ranked, x: number): void { const k = blockOf(r.b, x), a = r.b[k]!; a.splice(placeIn(a, x, false), 1); if (!a.length) r.b.splice(k, 1); }
+/** How many of them are under `x`, and how many equal it. */
+function countOf(r: Ranked, x: number): [number, number] {
+  let under = 0, same = 0;
+  for (const a of r.b) { if (a[a.length - 1]! < x) { under += a.length; continue; } if (a[0]! > x) break; const lo = placeIn(a, x, false); under += lo; same += placeIn(a, x, true) - lo; }
+  return [under, same];
+}
+/** So many values before `percentrank` answers: a place among fewer says little. */
+export const RANK_LEAST = 100;
+
 const ohlcOf = (o: number, h: number, l: number, c: number): Value => { const r = plain(); r.open = o; r.high = h; r.low = l; r.close = c; return r; };
 /** The candle a function of a bar reads: the object given when it holds prices, else the chart's candle. */
 function candleArg(arg: Value, candle: Candle): Candle {
@@ -276,6 +302,19 @@ export const BUILTINS: Readonly<Record<string, Builtin>> = {
     const w = winOf(inst), m = Math.min(kept(w), k - 1);
     inst.pending = () => commit(inst, v, k);
     return m > 0 ? w.v[w.v.length - m]! : v;
+  },
+  /**
+   * Where the value stands among the last `length` (all so far without one), 0 the lowest, 100 the highest: the share of them below it, itself
+   * and its equals counted half. NaN until there are `RANK_LEAST` of them, or as many as the window holds.
+   */
+  percentrank(inst, [x, n]) {
+    const v = num(x), k = n === undefined ? Infinity : len(n); if (!finite(v)) return NaN;
+    const r = rankedOf(inst);
+    // A window made shorter lets its oldest values go before it answers.
+    const letGo = (keep: number): void => { while (r.v.length - r.o > keep) unrank(r, r.v[r.o++]!); if (r.o >= COMPACT_AT && r.o >= r.v.length - r.o) { r.v.copyWithin(0, r.o); r.v.length -= r.o; r.o = 0; } };
+    letGo(k - 1); const seen = r.v.length - r.o + 1, [under, same] = countOf(r, v);
+    inst.pending = () => { const now = rankedOf(inst); now.v.push(v); rank(now, v); };
+    return seen < Math.min(k, RANK_LEAST) ? NaN : 100 * (under + (same + 1) / 2) / seen;
   },
   /** The stochastic: where the close stands between the lowest low and the highest high of the last `length` candles, 0 to 100. */
   stoch(inst, [close, high, low, n]) {

@@ -51,6 +51,8 @@ export interface BarHost {
   valueFold(): boolean;
   foldMenu(at: HTMLElement): void; costMenu(at: HTMLElement): void; marksMenu(at: HTMLElement): void; magnetMenu(at: HTMLElement): void;
   toggleDraw(): void; drawing(): boolean;
+  /** The person's own scripts: open their panel, and whether one runs on this chart. */
+  scripts(at: HTMLElement): void; scripted(): boolean;
   myData(at: HTMLElement): void; guide(): void; course(): void;
   /** Open the page's screenshot tool, and the page's Plus key as this bar has it: the same one each time, null where Plus is not offered. */
   shoot(): void; plus(): HTMLElement | null;
@@ -145,7 +147,7 @@ export class MacroBar {
   /** The keys that open the window of coins: on a phone the coin's own; on a computer one beside the first coins for all the others, and one that says what the price is divided by. They outlast the bar's being built again, since that window hangs from them. */
   readonly #face = this.#opener(t('Choose a coin, or divide one by another')); readonly #more = this.#opener(t('More coins with a long history')); readonly #by = this.#opener(t('Divide the price by another coin, as in ETH/BTC'));
   #grains = new Map<string, HTMLButtonElement>(); #spans = new Map<SpanChoice, HTMLButtonElement>();
-  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #pen?: HTMLButtonElement; #guide?: HTMLButtonElement;
+  #log?: HTMLButtonElement; #fold?: HTMLButtonElement; #replay?: HTMLButtonElement; #cost?: HTMLButtonElement; #draw?: HTMLButtonElement; #magnet?: HTMLButtonElement; #scripts?: HTMLButtonElement; #pen?: HTMLButtonElement; #guide?: HTMLButtonElement;
   readonly #lamps: LampPanel;
   /** The instrument under the pointer: what its card says follows the day. */
   #under = '';
@@ -185,6 +187,7 @@ export class MacroBar {
     this.#fold = this.#key(t('Fold'), t('Lay the cycles over one another to compare them at the same age'), () => h.set({ fold: h.state().fold ? '' : 'halving' }), 'led-btn');
     this.#replay = this.#key(t('Replay'), t('Go back to any day and see only what was known then: the chart, the coins’ cost and every gauge'), () => h.toggleReplay(), 'led-btn');
     this.#cost = this.#key(t('Coins’ cost'), t('Where every existing coin last moved, by price, behind the candles and in the column at the right'), () => h.set({ holders: h.state().holders === 'off' ? 'all' : 'off' }), 'led-btn');
+    this.#scripts = this.#key(t('Scripts'), t('Your own indicators: write them, or start from an example'), b => h.scripts(b), 'led-btn');
     this.#draw = this.#key(t('Draw'), t('The drawing tools on the left side'), () => h.toggleDraw(), 'led-btn');
     this.#magnet = this.#key(t('Magnet'), t('A point you draw snaps to a nearby high, low or line, to the exact day, even on monthly candles'), () => { const d = h.state().draw; h.set({ draw: { ...d, magnet: d.magnet === 'off' ? 'weak' : 'off' } }); }, 'led-btn');
   }
@@ -201,7 +204,7 @@ export class MacroBar {
       viewDeck(h.knob()),
       deck('market', t('Market'), [el('div', { class: 'seg' }, ...coins.slice(0, COIN_KEYS / 2)), this.#more], [el('div', { class: 'seg' }, ...coins.slice(COIN_KEYS / 2)), this.#by]),
       deck('time', t('Time'), [el('div', { class: 'seg' }, grain('auto', t('Auto'), t('Candle length adjusts to the zoom: months, weeks, then days')), grain('day', t('D'), t('A candle a day')), grain('week', t('W'), t('A candle a week, starting Monday')), grain('month', t('M'), t('A candle a month')))], [this.#spanKeys()]),
-      deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('Great highs and lows by name, halvings, and days when old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : [])]),
+      deck('chart', t('Chart'), [this.#log!, this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at)), this.#key(t('Marks'), t('Great highs and lows by name, halvings, and days when old coins moved'), b => h.marksMenu(b))], [this.#replay!, ...(chain ? [this.#split(this.#cost!, t('Coins’ cost'), at => h.costMenu(at))] : []), this.#scripts!]),
       deck('draw', t('Drawing'), [this.#draw!], [this.#split(this.#magnet!, t('Magnet'), at => h.magnetMenu(at))]),
     ];
     for (const g of GROUPS) {
@@ -245,7 +248,7 @@ export class MacroBar {
         heading(t('Candles')), segmented([['auto', t('Auto')], ['day', t('Day')], ['week', t('Week')], ['month', t('Month')]], s.grain, v => { h.set({ grain: v as Grain | 'auto' }); at.click(); }),
         heading(t('Fold')), segmented([['', t('Off')], ...(chain ? [['halving', t('Halvings')] as [string, string]] : []), ['top', t('Highs')], ['low', t('Lows')], ...(h.valueFold() ? [['value', tc('Value', 'a zone of the Compass')] as [string, string]] : [])], s.fold, v => { h.set({ fold: v as '' | FoldBy }); at.click(); }),
         heading(t('Drawing')), row(this.#draw!, this.#split(this.#magnet!, t('Magnet'), a => h.magnetMenu(a))),
-        heading(tc('Yours', 'what you make here')), row(this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Screenshot'), '', () => { closePanel(); requestAnimationFrame(() => requestAnimationFrame(() => h.shoot())); }), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
+        heading(tc('Yours', 'what you make here')), row(this.#scripts!, this.#key(t('My data'), '', b => h.myData(b)), this.#key(t('Screenshot'), '', () => { closePanel(); requestAnimationFrame(() => requestAnimationFrame(() => h.shoot())); }), this.#key(t('Guide'), '', () => h.guide()), this.#key(t('Course'), '', () => { closePanel(); h.course(); }, 'tour-btn'), this.#key(t('Appearance'), '', () => { closePanel(); h.appearance(); })));
     });
   }
 
@@ -257,7 +260,7 @@ export class MacroBar {
     const [shown, by] = partsOf(coin), say = (b: HTMLButtonElement, text: string, on: boolean): void => { if (b.textContent !== text) b.textContent = text; b.classList.toggle('on', on); };
     const own = this.#coins.has(shown as Coin); for (const [c, b] of this.#coins) b.classList.toggle('on', c === shown); say(this.#more, own ? t('More') : shown, !own); const full = nameOf(coin).replace(' / ', '/'), name = full.length > 13 ? full.replaceAll(' cap', '\u00a0cap').replace('/', ' / ') : full, cap = full.includes(' cap'); say(this.#by, `${cap ? 'cap ' : ''}/ ${by ?? (isShare(shown) ? '–' : 'USD')}`, by !== null || cap); say(this.#face, name, false); for (const [cls, over] of [['mc-two', 5], ['mc-long', 9], ['mc-longest', 13]] as const) this.#face.classList.toggle(cls, name.length > over);
     for (const [g, b] of this.#grains) b.classList.toggle('on', g === s.grain);
-    lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#pen, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off');
+    lamp(this.#log, s.scale === 'log'); lamp(this.#fold, s.fold !== ''); lamp(this.#replay, h.replaying()); lamp(this.#cost, s.holders !== 'off'); lamp(this.#draw, h.drawing()); lamp(this.#pen, h.drawing()); lamp(this.#magnet, s.draw.magnet !== 'off'); lamp(this.#scripts, h.scripted());
     for (const [id, { button }] of this.#inst) { const on = s.on.includes(id); lamp(button, on); button.setAttribute('aria-pressed', String(on)); }
     this.spans(); this.needles();
   }

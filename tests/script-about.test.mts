@@ -91,6 +91,7 @@ class Fake {
   append(...nodes: (Fake | string)[]): void { for (const n of nodes) { if (typeof n === 'string') { const text = new Fake('#text'); text.textContent = n; this.children.push(text); } else this.children.push(n); } }
   replaceChildren(): void { this.children = []; }
   setAttribute(name: string, value: string): void { this.attrs.set(name, value); }
+  getAttribute(name: string): string | null { return this.attrs.get(name) ?? null; }
   all(): Fake[] { return [this, ...this.children.flatMap(c => c.all())]; }
 }
 
@@ -102,7 +103,7 @@ test('the Scripts panel gives the page\'s scripts a "?" in the list and every ex
   g.Option = class extends Fake { value: string; constructor(text: string, value: string) { super('option'); this.textContent = text; this.value = value; } };
   try {
     const records = [record(STARTER_ID, 'line(1)', 'My VWAP'), record(newId('Bar patterns', () => 0.1), 'line(2)', 'Bar patterns')];
-    const host: ScriptsHost = { records, running: true, setRecords: () => true, resultOf: () => null, warningsOf: () => [], analysisOf: () => ({ code: 'empty', line: 0, col: 0 }), showScripts: () => {}, ranOn: () => null, bars: 10_000, setBars: () => {}, setTableSpot: () => {}, barsState: () => ({ state: 'ready', have: 10_000, want: 10_000, market: 'Binance BTCUSDT' }) };
+    const host: ScriptsHost = { records, running: true, scriptOf: id => records.find(r => r.id === id) ?? null, writeNote: () => 'refused', setRecords: () => true, resultOf: () => null, warningsOf: () => [], analysisOf: () => ({ code: 'empty', line: 0, col: 0 }), showScripts: () => {}, ranOn: () => null, bars: 10_000, setBars: () => {}, setTableSpot: () => {}, barsState: () => ({ state: 'ready', have: 10_000, want: 10_000, market: 'Binance BTCUSDT' }) };
     const ui: ScriptsPanelState = { editing: null, draft: null, message: null, armed: null };
     const body = new Fake('div');
     const redraw = (): void => { body.replaceChildren(); buildScriptsPanel(host, body as unknown as HTMLElement, redraw, ui); };
@@ -110,8 +111,10 @@ test('the Scripts panel gives the page\'s scripts a "?" in the list and every ex
     const asks = (): Fake[] => body.all().filter(n => n.tagName === 'button' && n.classList.contains('help'));
     const rows = (cls: string): Fake[] => body.children.filter(n => n.classList.contains(cls));
     assert.equal(rows('script-row')[0]!.children.filter(n => n.classList.contains('help')).length, 1, 'the edited, renamed starter has its "?"');
-    assert.equal(rows('script-row')[1]!.children.filter(n => n.classList.contains('help')).length, 0, 'a script of one\'s own named like an example has none');
-    assert.equal(asks().length, 1 + examples().length, 'and every example has one');
+    const mine = rows('script-row')[1]!.children.filter(n => n.classList.contains('help'));
+    assert.equal(mine.length, 1, 'a script of one\'s own has one too'); assert.ok(mine[0]!.classList.contains('empty'), 'which stands back while nothing is written');
+    assert.ok(!rows('script-row')[0]!.children.find(n => n.classList.contains('help'))!.classList.contains('empty'));
+    assert.equal(asks().length, 2 + examples().filter(e => !e.daily).length, 'and every example for the live chart has one');
     assert.equal(body.all().filter(n => n.classList.contains('script-about')).length, 0, 'every description starts closed');
 
     // The Bar patterns example's "?": its description opens right under its row, the lead first, and stays open as the panel is drawn again.

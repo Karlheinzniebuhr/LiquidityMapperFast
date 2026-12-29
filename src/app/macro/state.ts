@@ -1,5 +1,6 @@
 import { DRAW_DEFAULTS, readDrawSettings, type DrawSettings } from '../draw/settings.ts';
 import type { Grain } from './candles.ts';
+import { MACRO_COINS } from './coins.ts';
 import { AXIS_SAYS, SCALES, type AxisSays, type Scale } from './scale.ts';
 import { FOLDS, type FoldBy } from './fold.ts';
 import type { Holders } from './data.ts';
@@ -13,12 +14,8 @@ import { GAUGE_LOOK, readGaugeLook, type GaugeLook } from './meter.ts';
  */
 export const MACRO_KEY = 'hlm-macro-v1';
 
-/**
- * The coins with a history file. The first ten have a key of their own in a computer's bar; the others, by the dollars traded in them, are those on Binance
- * for dollars with at least five years of days there, which every signal made from the price needs, and five million dollars traded on the usual day of the
- * last year (December 2026).
- */
-export const MACRO_COINS = ['BTC', 'ETH', 'XRP', 'SOL', 'BNB', 'DOGE', 'ADA', 'TRX', 'LINK', 'ZEC', 'NEAR', 'AVAX', 'UNI', 'LTC', 'AAVE', 'FET', 'XLM', 'BCH', 'HBAR', 'FIL', 'DOT', 'DASH', 'INJ', 'ICP'] as const;
+export { MACRO_COINS };
+/** So many of the coins have a key of their own in a computer's bar. */
 export const COIN_KEYS = 10;
 export type Coin = (typeof MACRO_COINS)[number];
 /**
@@ -166,6 +163,8 @@ export const phoneOrder = (pins: readonly string[]): string[] => [...PHONE_FIRST
 /** The most indicators drawn at once and pinned to the bar: more is a chart nobody reads. */
 export const MOST_ON = 12, MOST_PINS = 24;
 const ID = /^[a-z][a-z0-9-]{1,23}$/;
+/** What stands in a strip under the price: an indicator, or one of the person's scripts (scripts.ts `stripId`). */
+const STRIP = /^(?:[a-z][a-z0-9-]{1,23}|script-[a-z0-9][a-z0-9-]{0,63})$/;
 const ids = (v: unknown, most: number): string[] | null => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && ID.test(x)))].slice(0, most) : null;
 const flag = (v: unknown, fallback: boolean): boolean => typeof v === 'boolean' ? v : fallback;
 const oneOf = <T extends string>(v: unknown, all: readonly T[], fallback: T): T => all.includes(v as T) ? v as T : fallback;
@@ -176,7 +175,7 @@ export function readMacroSettings(saved: unknown): MacroSettings {
   const by: Record<string, number> = {}, tools: Record<string, string> = {}, tall: Record<string, number> = {}, c = (s.catches && typeof s.catches === 'object' ? s.catches : {}) as Record<string, unknown>, q = (s.compass && typeof s.compass === 'object' ? s.compass : {}) as Record<string, unknown>, h = (s.horizon && typeof s.horizon === 'object' ? s.horizon : {}) as Record<string, unknown>, m = (s.market && typeof s.market === 'object' ? s.market : {}) as Record<string, unknown>, f = (s.followed && typeof s.followed === 'object' ? s.followed : {}) as Record<string, unknown>;
   if (s.by && typeof s.by === 'object') for (const [id, k] of Object.entries(s.by)) if (ID.test(id) && typeof k === 'number' && k >= 0.01 && k <= 10_000) by[id] = k;
   if (s.tools && typeof s.tools === 'object') for (const [family, id] of Object.entries(s.tools)) if (ID.test(family) && typeof id === 'string' && ID.test(id)) tools[family] = id;
-  if (s.tall && typeof s.tall === 'object') for (const [id, k] of Object.entries(s.tall)) if (ID.test(id) && typeof k === 'number' && k >= 0.03 && k <= 0.9) tall[id] = k;
+  if (s.tall && typeof s.tall === 'object') for (const [id, k] of Object.entries(s.tall)) if (STRIP.test(id) && typeof k === 'number' && k >= 0.03 && k <= 0.9) tall[id] = k;
   return {
     grain: oneOf(s.grain, ['auto', 'day', 'week', 'month'] as const, d.grain), scale: oneOf(s.scale, SCALES, d.scale), axis: oneOf(s.axis, AXIS_SAYS, d.axis),
     on: ids(s.on, MOST_ON) ?? [...d.on], pins: ids(s.pins, MOST_PINS) ?? [...d.pins], by,

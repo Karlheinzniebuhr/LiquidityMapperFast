@@ -4,6 +4,7 @@ import { declaredNames } from './walk.ts';
 import { fromData, own, plain, type Value } from './values.ts';
 import { rgb } from './colors.ts';
 import type { OptionDecl, PlotKind, Warning } from '../protocol.ts';
+import { coinRef, macroRef, type DailyRef } from '../daily.ts';
 import { filterKey, type SourceFilter } from '../inputs.ts';
 import type { OptionValue } from '../types.ts';
 
@@ -13,7 +14,7 @@ import type { OptionValue } from '../types.ts';
  * `engine.ts`, in the worker.
  */
 
-export const API_VERSION = 5;
+export const API_VERSION = 6;
 
 /** The plot functions and the kind each draws. */
 export const PLOTS: Readonly<Record<string, PlotKind>> = {
@@ -25,6 +26,8 @@ export const PLOTS: Readonly<Record<string, PlotKind>> = {
 
 /** The most plots a script may make, and the most named sets of markets it may read. */
 export const MAX_PLOTS = 64, MAX_SOURCES = 24;
+/** The most daily histories a script may read (`macro(...)`, `coin(...)`). */
+export const MAX_DAILY = 48;
 /**
  * The steps a run may take per candle (on average), and its time: `RUN_MS` for a run of the newest candles alone (a live update, which takes
  * the closed candles over from the run before), `FULL_RUN_MS` for a run from the first candle (a chart opened, a script or its options
@@ -46,6 +49,8 @@ export interface Analysis {
   declared: OptionDecl[];
   /** `options.name` it reads. */
   read: string[];
+  /** The `macro(...)` and `coin(...)` calls (version 6), for the daily histories they name (`dailyWith`). */
+  dailyCalls: Extract<Expr, { k: 'call' }>[];
   /** Whether it writes a table (`table`, version 4): the page then gives it a line and a button in the map's legend. */
   table: boolean;
   /** Whether it draws anything beside a table (a plot call, the candles' colours): one that does not takes no row in the Scripts pane. */
@@ -57,7 +62,9 @@ export interface Analysis {
 export const DEPTH_FUNCTIONS = new Set(['askdepth', 'biddepth', 'depthabove', 'depthbelow', 'depthbooks', 'depthatclose']);
 
 /** What `renderer` answers when a script runs (the engine's `rendererObject`); any other member reads nothing and is warned of. */
-export const RENDERER_MEMBERS = new Set(['length', 'timestamp', 'localTimestamp', 'timeframe', 'type', 'lastTradeTimestamp', 'forming', 'last']);
+export const RENDERER_MEMBERS = new Set(['length', 'timestamp', 'localTimestamp', 'timeframe', 'type', 'lastTradeTimestamp', 'forming', 'last', 'view', 'coin']);
+/** The functions that read daily histories (version 6); like `table`, a script's own name of one stays its own. */
+export const DAILY_FUNCTIONS = new Set(['macro', 'coin']);
 /** What `theme` answers (the engine's `themeObject`). */
 export const THEME_MEMBERS = new Set(['dark', 'background', 'text', 'up', 'down']);
 /** What `table` answers (the engine's `tableObject`); like `theme`, a script's own name of `table` stays its own. */
@@ -138,6 +145,25 @@ export function sourcesWith(a: Pick<Analysis, 'sourceCalls' | 'declared'>, optio
 }
 
 /**
+ * What an argument that names a history says, read without running the script: a text, an option's value, or undefined for anything only the run
+ * can work out. A choice between two (`x ? "mvrv" : "nupl"`) or a name put together is one of those: the page loads the histories before the run.
+ */
+function namedText(e: Expr | undefined, opt: Readonly<Record<string, Value>>): string | undefined {
+  if (!e) return undefined;
+  const v = e.k === 'str' ? e.v : e.k === 'member' && e.obj.k === 'id' && e.obj.name === 'options' ? opt[e.name] : e.k === 'id' && Object.prototype.hasOwnProperty.call(opt, e.name) ? opt[e.name] : undefined;
+  return typeof v === 'string' ? v : undefined;
+}
+/** The daily histories a script reads with these option values, by key; an option that names none is left out (it reads NaN, and is said). */
+export function dailyWith(a: Pick<Analysis, 'dailyCalls' | 'declared'>, optionValues: Readonly<Record<string, OptionValue>>): Map<string, DailyRef> {
+  const opt = optionTable(a.declared, optionValues), out = new Map<string, DailyRef>();
+  for (const c of a.dailyCalls) {
+    const name = namedText(c.args[0], opt), ref = name === undefined ? null : c.callee.k === 'id' && c.callee.name === 'macro' ? macroRef(name) : coinRef(name, c.args[1] ? namedText(c.args[1], opt) ?? '' : 'close');
+    if (ref) out.set(ref.key, ref);
+  }
+  return out;
+}
+
+/**
  * The names a script keeps from candle to candle: those it assigns (`x = ...`) where no declaration reaches, neither one of the function the
  * assignment is in (its parameters, its `var`, `let`, `const` and functions) nor one outside every function.
  */
@@ -187,7 +213,8 @@ function analyzeOnce(text: string): Analysis {
   const declared = declaredNames(program);
   const persistent = persistentNames(program), options: OptionDecl[] = [], read = new Set<string>(), warnings: Warning[] = [];
   const sourceCalls: Extract<Expr, { k: 'call' }>[] = [], inputs = new Set<string>();
-  const optionNames = new Set<string>();
+  const optionNames = new Set<string>(), dailyCalls: Extract<Expr, { k: 'call' }>[] = [];
+  const ownDaily = new Set([...DAILY_FUNCTIONS].filter(name => declared.has(name) || [...persistent].some(p => p.toLowerCase() === name)));
   const ownTable = [...persistent].some(name => name.toLowerCase() === 'table') || declared.has('table');
   const persistentStanding = [...persistent].some(name => name.toLowerCase() === 'standing');
   let table = false, draws = false;
@@ -219,6 +246,7 @@ function analyzeOnce(text: string): Analysis {
       }
       if (n.k === 'member' && n.obj.k === 'id' && n.obj.name === 'options') read.add(n.name);
       if (n.k === 'call' && n.callee.k === 'id' && n.callee.name === 'source') sourceCalls.push(n);
+      if (n.k === 'call' && n.callee.k === 'id' && DAILY_FUNCTIONS.has(n.callee.name) && !ownDaily.has(n.callee.name)) dailyCalls.push(n);
       if (n.k === 'id' && (n.name === 'vbuy' || n.name === 'vsell' || n.name === 'lbuy' || n.name === 'lsell' || n.name === 'cbuy' || n.name === 'csell')) inputs.add(n.name);
       if (n.k === 'id' && n.name === 'oichg' && !persistent.has('oichg') && !declared.has('oichg')) inputs.add('oichg');
       // The order book (version 3 names), called or only named (kept under another name, handed to a function): the page then loads it. A
@@ -273,9 +301,18 @@ function analyzeOnce(text: string): Analysis {
     for (const v of Object.values(x)) if (v && typeof v === 'object') refuse(v);
   };
   refuse(program);
-  const a = { program, persistent, sourceCalls, inputs, declared: options, read: [...read].filter(n => !optionNames.has(n)), table, draws, warnings: dedupe(warnings), sources: new Map<string, SourceFilter>() };
+  const a = { program, persistent, sourceCalls, inputs, declared: options, read: [...read].filter(n => !optionNames.has(n)), dailyCalls, table, draws, warnings: dedupe(warnings), sources: new Map<string, SourceFilter>() };
   a.sources = sourcesWith(a, {});
   if (a.sources.size > MAX_SOURCES) { const c = sourceCalls[sourceCalls.length - 1]!; throw new ScriptSyntaxError({ code: 'too-many-sources', line: c.p.line, col: c.p.col }); }
+  // A history is named where the script calls for it: a name nothing has, or one only the run could work out, is said at its place.
+  for (const c of dailyCalls) {
+    const macro = c.callee.k === 'id' && c.callee.name === 'macro', what = macro ? 'macro' : 'coin', at = (e: Expr | undefined): { line: number; col: number } => { const p = (e ?? c).p; return { line: p.line, col: p.col }; };
+    const named = (e: Expr | undefined): boolean => !!e && (e.k === 'str' || (e.k === 'member' && e.obj.k === 'id' && e.obj.name === 'options') || (e.k === 'id' && optionNames.has(e.name)));
+    const [first, second] = c.args; if (!named(first)) throw new ScriptSyntaxError({ code: `${what}-name`, ...at(first), detail: '' });
+    if (first!.k === 'str' && !(macro ? macroRef(first!.v) : coinRef(first!.v))) throw new ScriptSyntaxError({ code: `${what}-name`, ...at(first), detail: first!.v.slice(0, 40) });
+    if (!macro && second && (!named(second) || second.k === 'str' && !coinRef('BTC', second.v))) throw new ScriptSyntaxError({ code: 'coin-field', ...at(second), detail: second.k === 'str' ? second.v.slice(0, 40) : '' });
+  }
+  const daily = dailyWith(a, {}); if (daily.size > MAX_DAILY) { const c = dailyCalls[dailyCalls.length - 1]!; throw new ScriptSyntaxError({ code: 'too-many-daily', line: c.p.line, col: c.p.col }); }
   return a;
 }
 

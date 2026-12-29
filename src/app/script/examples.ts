@@ -1,12 +1,13 @@
 import { t } from '../i18n.ts';
 import type { ScriptRecord } from './records.ts';
 import { CVD_ID, CVD_SOURCE, HEATMAP_ID, HEATMAP_SOURCE, LIQ_PROFILE_ID, LIQ_PROFILE_SOURCE, STARTER_ID, SWING_ID, SWING_SOURCE, VWAP_SOURCE } from './starter.ts';
+import { CHECK_SOURCE, COST_SOURCE, CROSS_SOURCE, PLAN_SOURCE, STRENGTH_SOURCE } from './daily-examples.ts';
 
 /** Each example's key, the same in every language: the starters' ids, and the start of the id of a script added from an example (about.ts). */
-export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | typeof LIQ_PROFILE_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share';
+export type ExampleKey = typeof STARTER_ID | typeof HEATMAP_ID | typeof CVD_ID | typeof SWING_ID | typeof LIQ_PROFILE_ID | 'recent-moves' | 'depth-bands' | 'bar-patterns' | 'buyer-and-seller-vwaps' | 'liquidations' | 'volume-anomalies' | 'cumulative-delta' | 'delta-histogram' | 'buy-share' | 'golden-and-death-cross' | 'cost-bands' | 'checklist' | 'strength-against-a-basket' | 'buying-plan';
 
-/** Scripts to start from, written for this page: the five a page starts with first, then the others. */
-export function examples(): { key: ExampleKey; name: string; source: string; place?: ScriptRecord['place'] }[] {
+/** Scripts to start from, written for this page: the five a page starts with first, then the others. `daily`: made for days, and offered in the Macro view alone. */
+export function examples(): { key: ExampleKey; name: string; source: string; place?: ScriptRecord['place']; daily?: true }[] {
   return [
     { key: STARTER_ID, name: t('VWAP with bands'), source: VWAP_SOURCE, place: 'map' },
     { key: HEATMAP_ID, name: t('Stochastic heat map'), source: HEATMAP_SOURCE },
@@ -369,6 +370,11 @@ if (colorCandles && unusual) $price.color = bought ? upBright : downBright
     { key: 'cumulative-delta', name: t('Cumulative delta'), source: '// What was bought at market less what was sold, added up candle after candle.\nline(cum(vbuy - vsell), title=CVD)\n' },
     { key: 'delta-histogram', name: t('Delta histogram'), source: '// Each candle\'s delta, in green where buyers led and red where sellers did.\nup = option(type=color, default=rgb(38,166,154), label=Buys)\ndown = option(type=color, default=rgb(239,83,80), label=Sells)\nvar delta = vbuy - vsell\nhistogram({ time: time, value: delta, color: delta > 0 ? up : down }, title=Delta)\n' },
     { key: 'buy-share', name: t('Buy share'), source: '// The share of the volume bought at market over the last candles, in percent.\nlength = option(default=20, min=1, label=Candles)\nline(100 * sum(vbuy, length) / sum(vbuy + vsell, length), title="Buy share %")\nline(50, color=rgba(128,128,128,0.6), title=Even)\n' },
+    { key: 'golden-and-death-cross', name: t('Golden and death cross'), source: CROSS_SOURCE, place: 'map', daily: true },
+    { key: 'cost-bands', name: t('Cost bands'), source: COST_SOURCE, place: 'map', daily: true },
+    { key: 'checklist', name: t('Checklist'), source: CHECK_SOURCE, daily: true },
+    { key: 'strength-against-a-basket', name: t('Strength against a basket'), source: STRENGTH_SOURCE, daily: true },
+    { key: 'buying-plan', name: t('Buying plan'), source: PLAN_SOURCE, place: 'map', daily: true },
   ];
 }
 

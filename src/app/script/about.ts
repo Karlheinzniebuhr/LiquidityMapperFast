@@ -1,11 +1,13 @@
 import { t } from '../i18n.ts';
 import { examples, type ExampleKey } from './examples.ts';
 import type { ScriptRecord } from './records.ts';
+import { noteOf } from './note.ts';
+import { PREVIOUS_CVD_SOURCES, PREVIOUS_HEATMAP_SOURCES, PREVIOUS_VWAP_SOURCES } from './starter-previous.ts';
 
 /**
  * What each script that comes with the page is, said for a person new to it, behind its "?" (a row of the Scripts pane, a line of the map's
  * legend, the Scripts panel's list and its examples): a sentence on what it shows, then short paragraphs on how to read it, what it is good
- * for, what is particular about it and where it stops. A person's own script has none. Each paragraph is a text of its own in the packs,
+ * for, what is particular about it and where it stops. A person's own script is explained at the top of its text (note.ts). Each paragraph is a text of its own in the packs,
  * read in the page's language when it is asked for.
  */
 const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly string[] }>> => ({
@@ -94,6 +96,36 @@ const about = (): Readonly<Record<ExampleKey, { tip: string; body: readonly stri
       t('It is a steady gauge of which side has been the more aggressive; the number of candles is a setting, and a longer window moves more slowly.'),
       t('It counts dollars, not orders, and leaves out how much traded: 55% over a thin hour counts as much as over a frantic one. It needs the trades the page has recorded.')],
   },
+  'golden-and-death-cross': {
+    tip: t('Marks the days when the 50-day average price crosses the 200-day average, and shows how far the price had moved by then.'),
+    body: [t('When the faster average crosses above the slower one, many call it a golden cross. When it crosses below, they call it a death cross. Point at a mark to see how far the price was already above its lowest close, or below its highest, over the slow average\'s period.'),
+      t('That figure puts the mark in context. An average looks back, so the cross comes weeks after the turn it follows, and some of the best-known death crosses appeared near the low. The marks describe the past. They are not a signal to act on.'),
+      t('Both lengths are settings. It is also a short example of a script that remembers which side it was on the day before.')],
+  },
+  'cost-bands': {
+    tip: t('A band between what recent Bitcoin buyers paid on average and what long-term holders paid, with the average cost of all coins inside or near it.'),
+    body: [t('The band is green when recent buyers paid more than long-term holders, which is true most of the time. It turns red when they paid less: by then, the price has been low for so long that coins bought recently cost less than older ones.'),
+      t('The table shows how far each group is in profit or at a loss at today\'s price. In the past, falls in a rising market have often slowed near the cost of recent buyers, and the deepest lows were below the cost of all coins.'),
+      t('It reads blockchain data using macro(...), so it works for Bitcoin only. On other coins, the chart stays empty.')],
+  },
+  checklist: {
+    tip: t('Counts how many of six indicators are unusually high or low compared with their own history so far, and lists each one\'s rank today.'),
+    body: [t('Bars pointing up count the indicators in the top 10 % of their history. Bars pointing down count those in the bottom 10 %. Nothing is weighted or fitted: one indicator, one step. Days when most of them agree are rare, and that is what the bars show.'),
+      t('Each day is compared only with the days before it, never with later ones, so an old bar shows only what was known at the time. What counts as unusual is a setting.'),
+      t('Swap in your own six: every name that macro(...) can read is listed in the script reference. Three of these use Bitcoin blockchain data, so only three are counted on other coins.')],
+  },
+  'strength-against-a-basket': {
+    tip: t('How the coin on the chart has performed against six others held in equal parts: above 100, it has beaten them since the line began.'),
+    body: [t('Each day, the script takes how much the coin moved, subtracts the average move of the other coins, and adds it up. A rising line means the coin is doing better than the basket, whether the market goes up or down. A falling line means the others are doing better.'),
+      t('Equal steps up the strip mean equal percentage moves, so a doubling looks the same at any level. The dotted line at 100 is where the coin and the basket have done equally well.'),
+      t('A coin joins the basket on its first day of trading, and the chart\'s own coin is left out. The basket uses six coins that are still around today, so it leaves out coins that failed. Change the names in the script to make your own.')],
+  },
+  'buying-plan': {
+    tip: t('Compares buying for a fixed sum on Mondays when an indicator was low with buying for the same sum every Monday.'),
+    body: [t('The solid line is the average price the plan paid. The dotted line is the average from buying every week without a rule. The table shows both side by side: what went in, what it is worth now and the change. The every-week column is the one to beat. Without it, a good result means little.'),
+      t('The sum, the indicator, its limit and the first year are settings. In a replay, the table shows the result up to the replay day, so you can see how the plan looked in the middle of a fall.'),
+      t('It tests one stretch of history, without fees or taxes. A limit picked after seeing the chart always looks good. Changing the year and coin shows how much depends on them.')],
+  },
 });
 
 /** A script's description: its title (the example's own name, whatever the person renamed it to), its lead sentence and its paragraphs. */
@@ -126,6 +158,17 @@ export function builtinOf(r: Pick<ScriptRecord, 'id' | 'source'>): ExampleKey | 
   known ??= { keys: examples().map(e => e.key), bySource: new Map(examples().map(e => [e.source, e.key])) };
   for (const key of known.keys) if (r.id === key || r.id.startsWith(`${key}--`)) return key;
   return known.bySource.get(r.source) ?? null;
+}
+
+/** What is known of a script: the words its owner wrote at the top of its text, the page's own where it began as an example, and what both are headed with. */
+export interface ScriptWords { readonly title: string; readonly own: string | null; readonly page: ScriptAbout | null }
+let given: ReadonlySet<string> | null = null;
+/** Two texts are the same words where they differ in how their lines are broken alone. */
+const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+export function wordsOf(r: Pick<ScriptRecord, 'id' | 'name' | 'source'>): ScriptWords {
+  const page = aboutScript(r), said = noteOf(r.source)?.text ?? null; given ??= new Set([...examples().map(e => e.source), ...PREVIOUS_VWAP_SOURCES, ...PREVIOUS_HEATMAP_SOURCES, ...PREVIOUS_CVD_SOURCES].map(s => plain(noteOf(s)?.text ?? '')));
+  // The comment an example comes with is the page's, and the page says it better, in the reader's language.
+  const own = said && !(page && given.has(plain(said))) ? said : null; return { title: own || !page ? r.name : page.title, own, page };
 }
 
 /** The description of a kept script, or null for one of a person's own. */

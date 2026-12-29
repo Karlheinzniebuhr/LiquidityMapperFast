@@ -44,7 +44,14 @@ export interface ScriptsHost {
   /** Keep where a script's table stands and how large it is (null: as the script has it); the script is not run again for it. */
   setTableSpot(id: string, spot: TableSpot | null): void;
   barsState(): ScriptBarsState;
+  /** In the Macro view, which draws scripts on days: what is said of where they draw and what they read is its own. */
+  readonly inView?: 'macro';
+  scriptOf(id: string): ScriptRecord | null;
+  /** Write a script's explanation at the top of its text (about-box.ts). */
+  writeNote(id: string, words: string): 'kept' | 'long' | 'refused';
 }
+/** Where a script draws, in the words of the view it is listed in. */
+export const placeWords = (host: Pick<ScriptsHost, 'inView'>, pane: boolean): string => host.inView ? pane ? t('In a strip of its own') : t('Over the price') : pane ? t('In its own row') : t('On the map');
 
 /**
  * What the panel keeps while it is open: the script being written (a new one has the id `new`), its text so far, a message, which Delete waits
@@ -64,7 +71,7 @@ export interface ScriptsPanelState {
 export function statusOf(host: ScriptsHost, r: ScriptRecord): { text: string; error: boolean } {
   const res = host.resultOf(r.id), read = host.analysisOf(r), notes = host.warningsOf(r.id).length + (res?.ok ? res.warnings.length : 0);
   const status = !r.on ? t('off') : !res ? (host.running ? t('running…') : t('not run yet')) : !res.ok ? t('error') : notes ? tn(notes, '{n} warning', '{n} warnings') : [res.plots.length || !res.table ? tn(res.plots.length, '{n} plot', '{n} plots') : '', res.table ? t('Table') : ''].filter(Boolean).join(' · ');
-  return { text: `${!inPane(r.place, read && 'program' in read ? read : null) ? t('On the map') : t('In its own row')}${r.on && r.hidden ? ` · ${t('hidden')}` : ''} · ${status}`, error: r.on && !!res && !res.ok };
+  return { text: `${placeWords(host, inPane(r.place, read && 'program' in read ? read : null))}${r.on && r.hidden ? ` · ${t('hidden')}` : ''} · ${status}`, error: r.on && !!res && !res.ok };
 }
 
 /** What `editing` holds for a script not kept yet: no script's id can be it (ids are lowercase letters, digits and dashes). */

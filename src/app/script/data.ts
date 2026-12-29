@@ -15,6 +15,9 @@ import { candleArrays, filterKey, marketInfo, marketsMatching, sourceInputs, typ
 import { TakerRows } from '../measures/taker-rows.ts';
 import { candleSides, candleUsd } from '../measures/volume-strip.ts';
 import { DepthFeed } from './depth-feed.ts';
+import type { DailyRef } from './daily.ts';
+import type { LiveDaily } from '../macro/script-live.ts';
+import { lazy } from '../lazy.ts';
 import { currentCoin } from '../coin.ts';
 import { historyTarget, type HistoryTarget, type KeyLevelHistory } from '../keylevels/history.ts';
 import type { Coin } from '../../shared/coins.ts';
@@ -111,6 +114,15 @@ export class ScriptData {
   #standingSent = new WeakMap<ScriptHost, { gen: number; binsKey: string }>();
 
   constructor(private hub: Hub, private changed: () => void) { this.depth = new DepthFeed(hub, () => { this.version++; this.changed(); }); }
+
+  /** The Macro view's daily histories (`macro(...)`, `coin(...)`): their code and files come with the first script that reads one. */
+  #daily: LiveDaily | null = null; #dailyAsked = false;
+  /** Lay the histories named on these inputs. The keys of those still on their way: what a script says of them is not its last word. */
+  daily(refs: ReadonlyMap<string, DailyRef>, inputs: BarInputs): ReadonlySet<string> {
+    if (!refs.size) return new Set(); const told = (): void => { this.version++; this.changed(); };
+    if (!this.#dailyAsked) { this.#dailyAsked = true; void lazy(() => import('../macro/script-live.ts')).then(m => { if (m) { this.#daily = new m.LiveDaily(told); told(); } }); }
+    if (!this.#daily) return new Set(refs.keys()); const { daily, coming } = this.#daily.read(refs, currentCoin().coin, inputs.time, inputs.tf, replaying() ? pageNow() : Infinity); inputs.daily = daily; return coming;
+  }
 
   /** The cohorts authorized for `standing` under current Plus and comparison-lock rules (matches the chart's single-cohort permission). */
   authorizedStandingGroups(state: AppState): StandingGroup[] {

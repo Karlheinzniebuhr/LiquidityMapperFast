@@ -69,11 +69,13 @@ export function readScript(raw: unknown): ScriptRecord | null {
   const api = typeof r.api === 'number' && Number.isInteger(r.api) && r.api >= 1 ? Math.min(r.api, 999) : SCRIPT_API;
   const height = typeof r.height === 'number' && Number.isFinite(r.height) ? Math.max(ROW_MIN, Math.min(ROW_MAX, Math.round(r.height))) : ROW_DEFAULT;
   const spot = readSpot(r.spot);
-  return { id, name, source: r.source.replace(/\r\n?/g, '\n'), options: readOptions(r.options), on: r.on !== false, ...(r.hidden === true ? { hidden: true } : {}), ...(r.folded === true ? { folded: true } : {}), ...(spot ? { spot } : {}), api, height, place: r.place === 'map' ? 'map' : 'pane' };
+  return { id, name, source: r.source.replace(/\r\n?/g, '\n'), options: readOptions(r.options), on: r.on !== false, ...(r.hidden === true ? { hidden: true } : {}), ...(r.folded === true ? { folded: true } : {}), ...(spot ? { spot } : {}), api, height, place: r.place === 'map' ? 'map' : 'pane', ...(r.macro === true ? { macro: true } : {}) };
 }
 
-/** At most `MAX_RUNNING` scripts on: the first ones stay on, the rest are kept, off. */
-export function withinRunning(list: readonly ScriptRecord[]): ScriptRecord[] { let n = 0; return list.map(s => s.on && ++n > MAX_RUNNING ? { ...s, on: false } : s); }
+/** At most `MAX_RUNNING` scripts on in each view: the first ones stay on, the rest are kept, off. */
+export function withinRunning(list: readonly ScriptRecord[]): ScriptRecord[] {
+  let n = 0, m = 0; return list.map(s => s.on && ++n > MAX_RUNNING ? { ...s, on: false } : s).map(s => { if (!s.macro || ++m <= MAX_RUNNING) return s; const { macro: _off, ...rest } = s; return rest; });
+}
 
 /** Scripts from storage or a file: the valid ones, at most `MAX_SCRIPTS`, one per id (the later one wins), no more on than may be. */
 export function readScripts(raw: unknown): ScriptRecord[] {

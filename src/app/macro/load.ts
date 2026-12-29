@@ -65,7 +65,7 @@ async function newerMade(coin: MacroCoin, days: Days): Promise<Days> {
   const last = days.n - 1; return !made || made.n < days.n || made.n === days.n && (['h', 'l', 'c'] as const).every(k => made[k][last] === days[k][last]) ? days : made;
 }
 /** Null where the exchange does not answer. */
-async function daysSince(coin: Coin, days: Days): Promise<Days | null> {
+export async function daysSince(coin: Coin, days: Days): Promise<Days | null> {
   if (!days.n) return days;
   try {
     const since = days.from + (days.n - 1) * DAY, rows: number[][] = [];

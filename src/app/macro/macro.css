@@ -218,6 +218,14 @@ html[data-bar="compact"] .mc-bar .mc-swipe > .mc-lamps { height: 38px; padding: 
 .mc-lines[hidden] { display: none; }
 :is(.mc-line, .mc-hz) { display: inline-flex; align-items: center; gap: 6px; padding: 1px 4px 1px 2px; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--bg) 72%, transparent); }
 .mc-line.early { opacity: .62; }
+/* The person's own scripts: a row for each that draws over the price, its sentence where it could not run, and the tables they fill under all the rows. */
+.mc-own-line { max-width: 100%; } .mc-own-line .mc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-own-line .mc-value { display: inline; font-weight: 600; } .mc-own-line .mc-value.runs { font-weight: 400; color: var(--muted); }
+.mc-own-line .mc-value.error { font-weight: 400; color: var(--ask); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-tables { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: flex-start; } .mc-tables[hidden] { display: none; }
+.mc-table { padding: 6px 9px 7px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 86%, transparent); }
+.mc-table > b { display: block; margin-bottom: 3px; font-size: 12px; font-weight: 600; } .mc-table .script-table { width: auto; font-size: 12px; } .mc-table .script-table :is(th, td) { padding-block: 2px; }
+.mc-legend.folded .mc-tables { display: none; }
 .mc-key { display: inline-block; width: 12px; height: 0; border-top: 3px solid var(--key); }
 .mc-key.dashed { border-top-style: dashed; }
 .mc-by { min-height: 0; height: 17px; padding: 0 4px; font-size: 11px; font-weight: 600; }

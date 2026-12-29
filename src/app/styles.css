@@ -1135,7 +1135,6 @@ table.keys td:first-child { width: 34%; white-space: nowrap; }
    desktop: it has no ground of its own, and a halo in the map's colour keeps its words and marks readable over the brightest of the heat. */
 .pane.heat .liq-kind.liq-phone, :root[data-frame="bevel"] .pane.heat .liq-kind.liq-phone { left: 8px; max-width: calc(100% - var(--gutter, 0px) - 84px); height: 34px; padding: 0 28px 0 11px; font-size: 13px; line-height: 32px;
   text-shadow: 0 0 2px var(--panel), 0 0 3px var(--panel), 0 0 5px var(--panel), 0 0 8px var(--panel); }
-.pane.heat .liq-kind.liq-phone::before, .pane.heat .liq-kind.liq-phone::after { filter: drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 1px var(--panel)) drop-shadow(0 0 2px var(--panel)); }
 .pane.heat .liq-kind.liq-phone.locked { padding-left: 28px; }
 .pane.heat .liq-kind.liq-phone::after { right: 11px; }
 .pane.heat .liq-kind.locked::before, .plus-tag.locked::before, .menu-item .tag.locked::before { content: ""; background: currentColor; }
@@ -1355,6 +1354,15 @@ ol.steps { margin: 6px 0 10px; padding-left: 20px; display: grid; gap: 8px; line
 .help-inline .more { margin-top: 6px; align-self: flex-start; }
 .panel-body > .help-inline[data-topic] { margin: -2px calc(-1 * var(--pad-end)) 8px -14px; }
 /* Where an explanation has a list (a mark's parts and what each means), sections of its own and a picture. */
+/* A script's explanation in its owner's words: their lines as written, and the box they are written in, as tall as they are and then scrolling. */
+.script-said { white-space: pre-line; overflow-wrap: anywhere; }
+.script-origin { margin-top: 10px; font-size: 12px; } .script-origin > summary { color: var(--muted); cursor: pointer; } .script-origin[open] > summary { margin-bottom: 6px; }
+.script-note { box-sizing: border-box; display: block; width: 100%; min-height: 84px; max-height: min(46vh, 340px); padding: 7px 9px; resize: vertical; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; }
+.script-note:focus-visible { outline: none; border-color: var(--ui); } .script-note ~ .panel-note { margin-top: 6px; } .script-note ~ .layout-tools { margin-top: 8px; }
+/* A phone zooms into a field whose letters are smaller than this. */
+html:is([data-layout^="phone"], [data-bar="compact"]) .script-note { font-size: 16px; }
+/* Nothing written yet: the sign stands back, in its place. */
+button.help.empty:not(.open, :hover, :focus-visible), .script-row-about.empty:not(.open, :hover, :focus-visible) { opacity: .5; }
 .help-rows { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; line-height: 1.4; }
 .help-rows dt { font-weight: 600; color: var(--text); }
 .help-rows dd { margin: 0; color: var(--muted); }
@@ -1999,6 +2007,12 @@ html[data-frame="textmode"] .toolbar.cockpit .notify-key { width: 14px; }
 .script-row > .script-on { display: inline-flex; flex: none; }
 .script-row > button:nth-child(2) { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .script-row .layout-date.error { color: var(--ask); }
+/* One that reads what this view has not: it cannot be switched on here, only opened, explained, kept or deleted. */
+.script-row.idle > :is(.script-on, button:nth-child(2)) { opacity: 0.5; }
+/* On a phone the name has the first line to itself, with its switch and its "?"; how it stands and the other keys go under it. */
+html:is([data-layout^="phone"], [data-bar="compact"]) .script-row { flex-wrap: wrap; row-gap: 6px; }
+html:is([data-layout^="phone"], [data-bar="compact"]) .script-row > button:nth-child(2) { flex: 1 1 calc(100% - 108px); }
+html:is([data-layout^="phone"], [data-bar="compact"]) .script-row > .layout-date { flex: 1 1 30%; min-width: 0; white-space: normal; }
 .script-example > .script-example-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A script's "?" in the list and among the examples, right after its name as a pane's is after its title, and its description in a box
    under the row (script/panel.ts aboutToggle). */

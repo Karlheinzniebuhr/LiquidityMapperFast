@@ -6,6 +6,7 @@ import { price } from '../format.ts';
 import { SCRIPT_BARS } from './bars.ts';
 import { toast } from '../toast.ts';
 import { explain, questionButton } from '../help.ts';
+import { dressAbout, fillAbout } from './about-box.ts';
 import type { Analysis } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
 import { TABLE_PLACES, TABLE_SIZES, type ScriptResult, type TablePlace, type TableSize, type Warning } from './protocol.ts';
@@ -17,13 +18,16 @@ import { saveFile } from '../save-file.ts';
 import { openMenu } from '../menu.ts';
 import { errorText, warningText } from './messages.ts';
 import { exampleHeight, examples } from './examples.ts';
-import { NEW_SCRIPT, choiceIndex, choiceLabel, sameOptions, statusOf, type ScriptsHost, type ScriptsPanelState } from './panel-state.ts';
+import { NEW_SCRIPT, choiceIndex, choiceLabel, placeWords, sameOptions, statusOf, type ScriptsHost, type ScriptsPanelState } from './panel-state.ts';
 import { aiBundle, type BundleInput } from './lang/reference.ts';
 import { newestOf } from './protocol.ts';
-import { aboutExample, aboutScript, exampleId, type ScriptAbout } from './about.ts';
+import { aboutExample, exampleId } from './about.ts';
+import { readsLive } from './daily.ts';
 
 export { panelClosed, type ScriptsHost, type ScriptsPanelState } from './panel-state.ts';
 
+/** A script read from a file, off in both views. */
+const switchedOff = ({ macro: _was, ...s }: ScriptRecord): ScriptRecord => ({ ...s, on: false });
 const isError = (a: Analysis | ScriptError): a is ScriptError => !('program' in a);
 
 /** The file the page publishes the whole language in (public/script-reference.md), and the name a download of it is saved under. */
@@ -44,12 +48,12 @@ export function refreshStatuses(host: ScriptsHost, body: HTMLElement): void {
 }
 
 /**
- * The "?" of a script of the page's own (`about.ts`) and, while it is open, its description in a box under the row, where the eye already is:
+ * The "?" of a script (about-box.ts) or of an example (`about.ts`) and, while it is open, what it says in a box under the row, where the eye already is:
  * at the top of the panel, as a pane's "?" opens there, the examples' would open out of sight. `ui.about` holds the one open (`key`), so the
  * panel drawn again keeps it; opening another closes it.
  */
-function aboutToggle(ui: ScriptsPanelState, redraw: () => void, key: string, about: ScriptAbout): { button: HTMLButtonElement; box: HTMLElement | null } {
-  const open = ui.about === key, ask = questionButton(about.title);
+function aboutToggle(ui: ScriptsPanelState, redraw: () => void, key: string, title: string, fill: (box: HTMLElement) => void): { button: HTMLButtonElement; box: HTMLElement | null } {
+  const open = ui.about === key, ask = questionButton(title);
   ask.classList.toggle('open', open);
   ask.setAttribute('aria-expanded', String(open));
   ask.dataset.focus = `about-${key}`;
@@ -57,7 +61,7 @@ function aboutToggle(ui: ScriptsPanelState, redraw: () => void, key: string, abo
   ask.onclick = () => { ui.about = open ? null : key; redraw(); if (!open) document.querySelector('.panel .script-about')?.scrollIntoView({ block: 'nearest' }); };
   if (!open) return { button: ask, box: null };
   const box = el('div', { class: 'help-inline script-about' });
-  explain(box, about);
+  fill(box);
   return { button: ask, box };
 }
 
@@ -84,13 +88,13 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
   const keep = (list: ScriptRecord[], done: string): void => { if (host.setRecords(list)) say(done); else say(t('This browser did not let the page keep it.'), true); };
   if (ui.editing) { buildEditor(host, body, redraw, ui, keep, say); return; }
 
-  body.append(note(t('Scripts draw your own indicators from the candles and the taker flow and liquidations of the exchanges on the page. Each runs on its own, apart from the page, and can read nothing else. Their language is the indicator-script language other charting pages use: JavaScript with plots and functions such as sma and ema.')));
+  const macro = host.inView === 'macro';
+  body.append(note(macro ? t('Scripts draw your own indicators over the price or in strips under it. Here they run on daily candles, as far back as the history goes, and can read this view’s own lines and other coins. The list is the same as in Live. The switches here are for Macro only.') : t('Scripts draw your own indicators from the candles and the taker flow and liquidations of the exchanges on the page. Each runs on its own, apart from the page, and can read nothing else. Their language is the indicator-script language other charting pages use: JavaScript with plots and functions such as sma and ema.')));
   if (ui.message) body.append(el('p', { class: ui.message.error ? 'panel-note layout-message error' : 'panel-note layout-message', textContent: ui.message.text }));
   // How many of the chart's candles every script reads (Karl, 2026-11-10), and how reading them stands, said again as they come in.
-  body.append(selectRow(t('Candles per script'), t("How many past candles each script can use, read from the exchange. More candles take longer to load and to run."),
+  if (!macro) body.append(selectRow(t('Candles per script'), t("How many past candles each script can use, read from the exchange. More candles take longer to load and to run."),
     SCRIPT_BARS.map(n => [String(n), price(n, 1)] as [string, string]), String(host.bars), v => { host.setBars(Number(v)); redraw(); }));
-  const bars = note(barsText(host)); bars.dataset.scriptBars = '';
-  body.append(bars);
+  if (!macro) { const bars = note(barsText(host)); bars.dataset.scriptBars = ''; body.append(bars); }
   body.append(heading(t('Your scripts')));
   const list = host.records, running = list.filter(r => r.on).length;
   if (!list.length) body.append(note(t('No scripts yet.')));
@@ -118,31 +122,35 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
     up.disabled = list.indexOf(r) === 0;
     const status = el('span', { class: `layout-date${st.error ? ' error' : ''}`, textContent: st.text });
     status.dataset.scriptStatus = r.id;
-    // One of the page's own scripts says what it is beside its name; a person's own has nothing to say there.
-    const about = aboutScript(r), ask = about ? aboutToggle(ui, redraw, `list:${r.id}`, about) : null;
+    const ask = aboutToggle(ui, redraw, `list:${r.id}`, r.name, inside => fillAbout(inside, r.id, host, redraw, () => { ui.about = null; redraw(); })); dressAbout(ask.button, r);
+    // What a script reads of the exchanges as they trade, days do not have.
+    const read = host.analysisOf(r), idle = macro && !isError(read) && readsLive(read);
     const row = el('div', { class: 'layout-row script-row' },
       el('label', { class: 'script-on' }, box),
       button(r.name, () => { ui.editing = r.id; ui.draft = { name: r.name, source: r.source, options: { ...r.options }, place: r.place }; ui.message = null; redraw(); }, t('Open this script to change it')),
-      ...(ask ? [ask.button] : []), status, exportButton([r], scriptFileName(r), t('Export this script as a file or as text'), say), up, remove);
+      ask.button, status, exportButton([r], scriptFileName(r), t('Export this script as a file or as text'), say), up, remove);
     // Pointed at (or one of its buttons given the keyboard), the row shows its script on the map behind the panel (ScriptPane `preview`).
     row.dataset.preview = `rec:${r.id}`;
     body.append(row);
-    if (ask?.box) body.append(ask.box);
+    if (idle) { row.classList.add('idle'); row.title = ''; box.disabled = !r.on; status.textContent = t('Live only: days have no trade data'); status.title = t('Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here.'); delete status.dataset.scriptStatus; }
+    if (ask.box) body.append(ask.box);
   }
 
   // The examples, each a row with its own Add (no menu to pick from first) and its "?" (the name's tooltip is its first sentence), and a
   // script of one's own. A script added from an example carries the example's key in its id, so it keeps its description however it is changed.
   body.append(heading(t('Add')));
   const full = list.length >= MAX_SCRIPTS;
-  for (const ex of examples()) {
+  // In Macro those made for days come first, and of the others those that can be worked out from days.
+  const offered = examples(), shown = !macro ? offered.filter(e => !e.daily) : [...offered.filter(e => e.daily), ...offered.filter(e => { if (e.daily) return false; const a = host.analysisOf({ id: NEW_SCRIPT, name: e.name, source: e.source, options: {}, on: true, api: SCRIPT_API, height: ROW_DEFAULT, place: 'pane' }); return !isError(a) && !readsLive(a); })];
+  for (const ex of shown) {
     const place = ex.place ?? 'pane';
     const add = button(t('Add'), () => {
       host.showScripts();
       keep([...list, { id: exampleId(ex.key), name: ex.name, source: ex.source, options: {}, on: running < MAX_RUNNING, api: SCRIPT_API, height: exampleHeight(ex.source) ?? ROW_DEFAULT, place }], t('Added “{name}”.', { name: ex.name }));
     }, t('Add a ready-made script to start from'));
     add.disabled = full;
-    const about = aboutExample(ex.key), ask = aboutToggle(ui, redraw, `add:${ex.key}`, about);
-    const row = el('div', { class: 'layout-row script-example' }, el('span', { class: 'script-example-name', textContent: ex.name, tip: about.tip }), ask.button, el('span', { class: 'layout-date', textContent: place === 'map' ? t('On the map') : t('In its own row') }), add);
+    const about = aboutExample(ex.key), ask = aboutToggle(ui, redraw, `add:${ex.key}`, about.title, inside => explain(inside, about));
+    const row = el('div', { class: 'layout-row script-example' }, el('span', { class: 'script-example-name', textContent: ex.name, tip: about.tip }), ask.button, el('span', { class: 'layout-date', textContent: placeWords(host, place !== 'map') }), add);
     row.dataset.preview = `ex:${ex.key}`;
     body.append(row);
     if (ask.box) body.append(ask.box);
@@ -159,7 +167,7 @@ export function buildScriptsPanel(host: ScriptsHost, body: HTMLElement, redraw: 
       const read = importText(text, cleanName(chosen.name.replace(/\.[a-z0-9]+$/i, '')) ?? t('Imported script'));
       if ('error' in read) { say(read.error === 'too-large' ? t('The file is too large to be scripts.') : read.error === 'newer' ? t('The file was written by a newer version of the page: update this page to read it.') : t('The file holds no script this page can read.'), true); return; }
       // An imported script is off until it is switched on: one from elsewhere should be read before it runs.
-      const merged = addScripts(list, read.scripts.map(s => ({ ...s, on: false })), besides), n = merged.added;
+      const merged = addScripts(list, read.scripts.map(switchedOff), besides), n = merged.added;
       const done = [...(n || !merged.same ? [tn(n, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.')] : []), ...(merged.same ? [tn(merged.same, '{n} is already here.', '{n} are already here.')] : []), ...(merged.skipped ? [t('{n} did not fit: at most {max}.', { n: merged.skipped, max: MAX_SCRIPTS })] : [])].join(' ');
       if (n) keep(merged.list, done); else say(done, true);
     }, () => say(t('The file holds no script this page can read.'), true));
@@ -191,6 +199,7 @@ function reference(): string[] {
     t('source(vbuy, type=spot, exchange=BINANCE, quote=USDT) reads over those markets only (the flow column\'s markets are the rest). Options: name = option(default=14, type=number|color|checkbox|text, label=...).'),
     t('Functions: sma, ema, rma, sum, cum, cma, highest, lowest, last, linreg, stoch, pivot_high, pivot_low, avg, avg_ohlc, heikinashi, ohlc, cum_ohlc, interpolate; Math and Number as in JavaScript.'),
     t('Plots: line, histogram, area, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level, each with title=, color=, lineWidth=, priceScaleId=, scaleMargins=. A point can be an object: {time: time, value: x, color: c}.'),
+    t('Daily figures: macro("mvrvz") reads an indicator from Macro, and coin("ETH", "close") reads another coin\'s daily data. On candles shorter than a day, both read the last whole day. percentrank(x, length) shows where x ranks among its own values, from 0 to 100.'),
     t('Not here: trade counts (cbuy, csell read NaN), single markets by name (EXCHANGE:pair), the chart library\'s series objects, try, switch. A candle that was not recorded reads NaN and draws nothing; the functions skip it.'),
   ];
 }
@@ -242,11 +251,11 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     source.setRangeText('  ', s, end, 'end'); draft.source = source.value;
   };
   const place = el('select', { ariaLabel: t('Where') });
-  place.append(new Option(t('In its own row'), 'pane'), new Option(t('On the map'), 'map'));
+  place.append(new Option(placeWords(host, true), 'pane'), new Option(placeWords(host, false), 'map'));
   place.value = draft.place;
   place.onchange = () => { draft.place = place.value === 'map' ? 'map' : 'pane'; };
-  const where = el('label', { class: 'row script-option', tip: t('A row of its own in this pane, or on the map: the plots on the price scale (the default) at their prices, the others each on a scale of their own.') }, el('span', { textContent: t('Draw') }), place);
-  body.append(el('div', { class: 'layout-save' }, name), where, ...(existing ? tableRows(host, existing) : []), source);
+  const where = el('label', { class: 'row script-option', tip: host.inView ? t('Over the price: price plots use the price scale, and others use a scale of their own. Or in a strip under the chart, as tall as you drag it.') : t('A row of its own in this pane, or on the map: the plots on the price scale (the default) at their prices, the others each on a scale of their own.') }, el('span', { textContent: t('Draw') }), place);
+  body.append(el('div', { class: 'layout-save' }, name), where, ...(existing && !host.inView ? tableRows(host, existing) : []), source);
   const messageClass = (error: boolean): string => error ? 'panel-note layout-message error' : 'panel-note layout-message';
   let message = ui.message ? el('p', { class: messageClass(ui.message.error), textContent: ui.message.text }) : null;
   if (message) body.append(message);
@@ -310,7 +319,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     if (text.trim().startsWith('{')) {
       const read = importText(text, cleanName(draft.name) ?? t('Pasted script'));
       if ('scripts' in read && read.scripts.length && read.scripts[0]!.source !== text.replace(/\r\n?/g, '\n')) {
-        const list = host.records.filter(r => r.id !== existing?.id), merged = addScripts(list, read.scripts.map(s => ({ ...s, on: false })), besides);
+        const list = host.records.filter(r => r.id !== existing?.id), merged = addScripts(list, read.scripts.map(switchedOff), besides);
         ui.editing = null; ui.draft = null;
         keep(merged.list, tn(merged.added, 'Read {n} script: switch it on to run it.', 'Read {n} scripts: switch them on to run them.'));
         return;
@@ -324,7 +333,7 @@ function buildEditor(host: ScriptsHost, body: HTMLElement, redraw: () => void, u
     for (const o of optionRows(a, options)) if (!(o.name in options) && o.value !== '') options[o.name] = o.value;
     // What the script is now (it may have been switched off from its row or the map's legend while its editor was open), not when it opened.
     const now = existing ? host.records.find(r => r.id === existing.id) ?? existing : null;
-    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? host.records.filter(r => r.on).length < MAX_RUNNING, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}), ...(now?.spot ? { spot: now.spot } : {}) };
+    const record: ScriptRecord = { id: now?.id ?? newId(n), name: n, source: text.replace(/\r\n?/g, '\n'), options, on: now?.on ?? host.records.filter(r => r.on).length < MAX_RUNNING, api: now?.api ?? SCRIPT_API, height: now?.height ?? ROW_DEFAULT, place: draft.place, ...(now?.folded ? { folded: true } : {}), ...(now?.spot ? { spot: now.spot } : {}), ...(now?.macro ? { macro: true } : {}) };
     const list = existing ? host.records.map(r => r.id === existing.id ? record : r) : [...host.records, record];
     if (!existing && host.records.length >= MAX_SCRIPTS) { say(t('At most {n} scripts: delete one first.', { n: MAX_SCRIPTS }), true); return; }
     ui.editing = record.id; ui.draft = { name: record.name, source: record.source, options: { ...record.options }, place: record.place };

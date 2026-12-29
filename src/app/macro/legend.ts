@@ -5,6 +5,9 @@ import type { ChartLine, MacroChart } from './chart.ts';
 import { barWords, changeText, dayWords, lengthWords, macroPrice, multipleText } from './dates.ts';
 import { knownDay } from './math.ts';
 import { DAY, type Grain } from './candles.ts';
+import { scriptOf } from './script-days.ts';
+import { ScriptRows, scriptKeys, type ScriptKeys } from './script-rows.ts';
+import type { ScriptRow } from './scripts.ts';
 
 /**
  * What is written over the chart's top left corner: the candle pointed at, and a line for each curve over the price with what it stands at that
@@ -27,6 +30,8 @@ export interface LegendHost {
   asOf(): string | null;
   /** Whether Horizon has a row under the lines; and told when the names are folded away or brought back. */
   horizon(): boolean; folds(): void;
+  /** What the keys of a person's own script do. */
+  readonly scripts: ScriptKeys;
 }
 export interface SideLine { readonly name: string; readonly value: string; readonly change: number }
 export interface LegendLine { readonly id: string; readonly name: string; readonly short: string; readonly by: number; /** Off its own place. */ readonly moved: boolean; readonly lines: readonly ChartLine[]; readonly early: boolean }
@@ -47,6 +52,8 @@ export class Legend {
   #under = el('div', { class: 'mc-under', hidden: true }, this.#fold, this.#off);
   #open = readOpen(); #calm = 0;
   #rows = el('div', { class: 'mc-lines' });
+  /** The person's own scripts, under the curves, and under everything the tables they fill. */
+  readonly scripts: ScriptRows;
   /** Horizon's row, under the curves' (horizon-view.ts writes it). */
   readonly horizon = el('div', { class: 'mc-hz', hidden: true });
   /** The row of what followed the earlier times, while that is up (followed-view.ts writes it). */
@@ -58,7 +65,7 @@ export class Legend {
   #built = ''; #values = new Map<string, { value: HTMLElement; by: HTMLButtonElement; home: HTMLButtonElement; row: HTMLElement; measure: HTMLButtonElement; data?: Float64Array }>();
   /** The row of an indicator, for what opens beside it; folded away, the key they lie behind. */
   at(id: string): HTMLElement | null { const row = this.#values.get(id)?.row; return !row ? null : this.folded ? this.#fold : row; }
-  constructor(private chart: MacroChart, private host: LegendHost) { this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#sides, this.#rows, this.horizon, this.followed, this.guest, this.#note, this.#reset); }
+  constructor(private chart: MacroChart, private host: LegendHost) { this.scripts = new ScriptRows(host.scripts); this.#reset.onclick = () => this.host.reset(); this.#fold.onclick = () => this.#turn(); this.root.append(el('div', { class: 'mc-lead' }, this.#candle, this.#under, this.#whole), this.#sides, this.#rows, this.scripts.root, this.horizon, this.followed, this.guest, this.#note, this.#reset, this.scripts.tables); }
   /** The words that say where the figures are from. */
   get note(): HTMLElement { return this.#from; }
   /** Whether the names lie behind their key. */
@@ -71,15 +78,15 @@ export class Legend {
   fit(room: number): void { const to = room ? `${room}px` : ''; if (this.root.style.maxWidth !== to) this.root.style.maxWidth = to; }
   /** How far down the chart leaves room for it. The key at its foot comes and goes, as the prices of a candle under a finger do, and the candles do not make way for them. */
   get height(): number { const h = this.#end; if (this.#whole.hidden || !this.#calm) this.#calm = h; return Math.min(h, this.#calm); }
-  get #end(): number { const last = [this.#note, this.guest, this.followed, this.horizon, this.#rows, this.#sides, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
+  get #end(): number { const last = [this.#note, this.guest, this.followed, this.horizon, this.scripts.root, this.#rows, this.#sides, this.#whole, this.#under, this.#candle].find(e => e.offsetHeight > 0); return last ? last.offsetTop + last.offsetHeight : 0; }
   /** Where it ends with the button under it, while that is there: the candles do not make room for it, words over the plot do. */
   get foot(): number { return this.#reset.hidden ? this.#end : this.#reset.offsetTop + this.#reset.offsetHeight; }
 
   /** The figures of the candle and the curves on the day pointed at. */
-  say(lines: readonly LegendLine[], day: number, moved: boolean): void {
+  say(lines: readonly LegendLine[], day: number, moved: boolean, scripts: readonly ScriptRow[] = []): void {
     const { chart, host } = this, days = chart.days; setHidden(this.#reset, !moved || !days.n); setHidden(this.#rows, !days.n); setHidden(this.#note, !days.n);
     // While another coin is on its way nothing of the one before it is said.
-    if (!days.n) { this.#candle.textContent = ''; setHidden(this.#sides, true); setHidden(this.#under, true); setHidden(this.#whole, true); return; }
+    if (!days.n) { this.#candle.textContent = ''; setHidden(this.#sides, true); setHidden(this.#under, true); setHidden(this.#whole, true); this.scripts.say([], false); return; }
     const q = chart.pointer, under = q && q.region !== 'ladder' && q.region !== 'axis' ? chart.barUnder(q.x) : null, bars = under?.bars ?? chart.bars(), i = under?.i ?? bars.n - 1;
     const o = bars.o[i]!, h = bars.h[i]!, l = bars.l[i]!, c = bars.c[i]!, flat = chart.flat === 1, say = (v: number): string => flat ? multipleText(v / chart.unit) : macroPrice(v), up = c >= o;
     const part = (label: string, text: string, cls = ''): HTMLElement => el('span', { class: `mc-part ${cls}` }, el('i', { textContent: label }), el('b', { textContent: text }));
@@ -93,8 +100,8 @@ export class Legend {
       const off = sides.length ? sides : this.#fromHigh(day); this.#off.replaceChildren(...off); setHidden(this.#off, !off.length); this.#whole.replaceChildren(...(under ? [bare(t('O'), o), bare(t('H'), h), bare(t('L'), l), bare(t('C'), c)] : [])); setHidden(this.#whole, !under);
     } else this.#candle.replaceChildren(el('strong', { textContent: host.coin() }), el('span', { class: 'mc-grain', textContent: `${grainName(bars.grain)} · ${barWords(bars.t[i]!, bars.grain)}` }),
       part(t('O'), say(o)), part(t('H'), say(h)), part(t('L'), say(l)), part(t('C'), say(c)), part('', changeText(c / o - 1), up ? 'up' : 'down'), ...this.#fromHigh(day));
-    const far = host.horizon(), key = `${slim}|${far}|${lines.map(x => `${x.id}:${x.name}`).join('|')}`;
-    if (key !== this.#built) { this.#built = key; this.#build(lines, slim, far); }
+    const far = host.horizon(), own = scripts.filter(x => !x.strip), key = `${slim}|${far}|${lines.map(x => `${x.id}:${x.name}`).join('|')}|${own.map(x => x.colors[0] ?? '-').join()}`; this.scripts.say(scripts, slim);
+    if (key !== this.#built) { this.#built = key; this.#build(lines, slim, far, own); }
     const folded = this.folded; this.root.classList.toggle('folded', folded); this.#fold.setAttribute('aria-expanded', String(!folded));
     for (const x of lines) {
       const at = this.#values.get(x.id); if (!at) continue;
@@ -113,9 +120,9 @@ export class Legend {
     if (!top || at === day) return [];
     return [el('span', { class: 'mc-part mc-off', tip: t('How far below the highest price up to that day, and how long after') }, el('i', { textContent: t('from the high') }), el('b', { textContent: changeText(days.c[day]! / top - 1) }), el('i', { textContent: lengthWords(day - at) }))];
   }
-  #build(lines: readonly LegendLine[], slim: boolean, far: boolean): void {
-    this.#values.clear(); const mark = (l: ChartLine): HTMLElement => { const k = el('span', { class: `mc-key${l.dashed ? ' dashed' : ''}` }); k.style.setProperty('--key', l.color); return k; };
-    this.#fold.replaceChildren(...lines.map(x => mark(x.lines[0]!)), ...(far ? [el('span', { class: 'mc-hz-key' })] : [])); this.#fold.classList.toggle('many', lines.length > 6); setHidden(this.#fold, !slim || !lines.length && !far);
+  #build(lines: readonly LegendLine[], slim: boolean, far: boolean, own: readonly ScriptRow[]): void {
+    this.#values.clear(); const mark = (l: Pick<ChartLine, 'color' | 'dashed'>): HTMLElement => { const k = el('span', { class: `mc-key${l.dashed ? ' dashed' : ''}` }); k.style.setProperty('--key', l.color); return k; };
+    this.#fold.replaceChildren(...lines.map(x => mark(x.lines[0]!)), ...own.map(x => mark({ color: x.colors[0] ?? 'var(--muted)', dashed: false })), ...(far ? [el('span', { class: 'mc-hz-key' })] : [])); this.#fold.classList.toggle('many', lines.length + own.length > 6); setHidden(this.#fold, !slim || !lines.length && !own.length && !far);
     this.#rows.replaceChildren(...lines.map(x => {
       const value = el('span', { class: 'mc-value' }), by = el('button', { type: 'button', class: 'mc-by', tip: t('The multiple it is drawn at. Drag the line, or its tag on the price axis, to change it') }), home = el('button', { type: 'button', class: 'mc-home', hidden: true, ariaLabel: `${t('Put the line back in its place')}: ${x.name}`, tip: t('Put the line back in its place. Double-clicking the line does the same.') });
       const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${x.name}`, tip: t('What this shows') }), measure = el('button', { type: 'button', class: 'mc-measure lone', ariaLabel: `${x.name}: ${t('Measure the price against this line: it lies flat, and the axis shows multiples of it')}`, tip: t('Measure the price against this line: it lies flat, and the axis shows multiples of it') }), off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: `${t('Remove')}: ${x.name}`, tip: t('Remove') });
@@ -134,19 +141,19 @@ export class Legend {
 export class StripTools {
   readonly root = el('div', { class: 'mc-striptools' });
   #built = '';
-  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'> & { /** Make a strip tall, or let it stand as it would again. */ tall(id: string): void; isTall(id: string): boolean; /** Whether the price can be drawn in a strip's colours, whether it is, and to change it. */ dyes(id: string): boolean; dyed(): boolean; dye(): void }) {}
+  constructor(private chart: MacroChart, private host: Pick<LegendHost, 'about' | 'remove'> & { /** Make a strip tall, or let it stand as it would again. */ tall(id: string): void; isTall(id: string): boolean; /** Whether the price can be drawn in a strip's colours, whether it is, and to change it. */ dyes(id: string): boolean; dyed(): boolean; dye(): void; /** What the keys of a script's strip do. */ readonly scripts: ScriptKeys }) {}
   /** The key that opens a strip's card. */
   at(id: string): HTMLElement | null { const i = this.chart.strips.findIndex(s => s.id === id); return this.root.children[i]?.querySelector<HTMLElement>('.script-row-about') ?? null; }
   place(): void {
-    const c = this.chart, key = c.strips.map(s => s.id).join();
+    const c = this.chart, key = c.strips.map(s => { const id = scriptOf(s.id); return id ? `${s.id} ${s.name} ${this.host.scripts.hasTable(id)}` : s.id; }).join();
     if (key !== this.#built) {
       this.#built = key;
-      this.root.replaceChildren(...c.strips.map(s => { const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back to normal. Drag its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id);
-        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('Show the price in these colours'), tip: t('Show the price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye(); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), tall, help, off); }));
+      this.root.replaceChildren(...c.strips.map(s => { const script = scriptOf(s.id); const help = el('button', { type: 'button', class: 'script-row-about', ariaLabel: `${t('What this shows')}: ${s.name}`, tip: t('What this shows') }), off = el('button', { type: 'button', class: 'script-row-off', ariaLabel: `${t('Remove')}: ${s.name}`, tip: t('Remove') }); help.onclick = () => this.host.about(help, s.id); off.onclick = () => this.host.remove(s.id); const tall = el('button', { type: 'button', class: 'mc-tall', ariaLabel: `${t('Taller')}: ${s.name}`, tip: t('Taller, or back to normal. Drag its top edge for any height.') }); tall.onclick = () => this.host.tall(s.id);
+        const dye = this.host.dyes(s.id) ? el('button', { type: 'button', class: 'mc-dye', ariaLabel: t('Show the price in these colours'), tip: t('Show the price in these colours, as one line instead of candles') }) : null; if (dye) dye.onclick = () => this.host.dye(); return el('span', { class: 'script-row-tool mc-tools' }, ...(dye ? [dye] : []), tall, ...(script ? scriptKeys(script, s.name, this.host.scripts, this.host.scripts.hasTable(script)) : [help, off])); }));
     }
     // How much of each strip's right end they cover, for what the chart writes there: a phone's are made for a finger.
     const each = document.documentElement.dataset.layout?.startsWith('phone') ? 28 : 20; c.keysWide = [...this.root.children].map(n => n.childElementCount * each + 10);
-    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
+    [...this.root.children].forEach((n, i) => { const top = `${c.stripTop(i) + 4}px`, right = `${c.width - c.plotW + 6}px`, s = (n as HTMLElement).style, press = (cls: string, on: boolean): void => { const b = n.querySelector<HTMLElement>(cls); if (b && b.ariaPressed !== String(on)) b.ariaPressed = String(on); }; press('.mc-tall', this.host.isTall(c.strips[i]!.id)); press('.mc-dye', this.host.dyed()); const own = scriptOf(c.strips[i]!.id); if (own) for (const b of n.querySelectorAll<HTMLButtonElement>('.script-row-about, .script-row-table')) this.host.scripts.dress(b, own); if (s.top !== top) s.top = top; if (s.right !== right) s.right = right; });
   }
 }
 

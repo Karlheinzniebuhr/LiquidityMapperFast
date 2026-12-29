@@ -1,4 +1,4 @@
-import { levelEnd, levelsAt, type PlotOut } from './protocol.ts';
+import { aboveZero, asksLog, levelEnd, levelsAt, type PlotOut } from './protocol.ts';
 import type { OptionValue } from './records.ts';
 import { parseColor, safeColor, withAlpha } from './lang/colors.ts';
 
@@ -9,7 +9,11 @@ import { parseColor, safeColor, withAlpha } from './lang/colors.ts';
  */
 
 export interface Margins { top: number; bottom: number }
-export interface Scale { min: number; max: number; margins: Margins }
+/**
+ * A vertical scale: from `min` to `max` inside its margins, in equal steps, or with `log` in steps of equal growth. `at` is a scale of the page's own
+ * instead (Macro's price axis): the height of a value, px from the row's top.
+ */
+export interface Scale { min: number; max: number; margins: Margins; log?: boolean; at?(v: number): number }
 
 /** The default room above and below a scale (fractions of the row). */
 export const DEFAULT_MARGINS: Margins = { top: 0.12, bottom: 0.08 };
@@ -68,14 +72,17 @@ export function scalesOf(plots: readonly PlotOut[], scriptOptions: Readonly<Reco
     if (have) { have.min = Math.min(have.min, ext[0]); have.max = Math.max(have.max, ext[1]); }
     else out.set(id, { min: ext[0], max: ext[1], margins: marginsOf(p, scriptOptions) });
   }
+  // In steps of equal growth where one of its plots asks for them and none of them has a value at or under zero.
+  for (const [id, s] of out) { const of = plots.filter(p => p.style.visible !== false && scaleIdOf(p, scriptOptions) === id); if (s.min > 0 && of.some(asksLog) && of.every(p => aboveZero(p) && p.kind !== 'histogram' && p.kind !== 'baseline')) s.log = true; }
   for (const s of out.values()) if (s.max === s.min) { const pad = Math.abs(s.max) * 0.01 || 1; s.min -= pad; s.max += pad; }
   return out;
 }
 
 /** The y of `v` in a row from `top`, `height` px tall. */
 export function yOf(v: number, s: Scale, top: number, height: number): number {
+  if (s.at) return top + s.at(v);
   const inner = height * (1 - s.margins.top - s.margins.bottom), y0 = top + height * s.margins.top;
-  return y0 + (s.max - v) / (s.max - s.min) * inner;
+  return y0 + (s.log ? Math.log(s.max / v) / Math.log(s.max / s.min) : (s.max - v) / (s.max - s.min)) * inner;
 }
 
 /** A number for an axis tag or a readout: short (12.3K, 4.56M), with as many decimals as small values need. */

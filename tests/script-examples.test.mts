@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, createRunner, runScript } from '../src/app/script/lang/engine.ts';
+import { dailyWith } from '../src/app/script/lang/analysis.ts';
 import { STEPS_PER_CANDLE } from '../src/app/script/lang/analysis.ts';
 import { examples, exampleHeight } from '../src/app/script/examples.ts';
 import { CVD_SOURCE, HEATMAP_SOURCE } from '../src/app/script/starter.ts';
@@ -46,7 +47,9 @@ test('every example reads, declares the options it reads, runs without a warning
   for (const ex of examples()) {
     const a = analyze(ex.source);
     assert.deepEqual([...a.read], [], `${ex.name}: every option it reads is declared`);
-    const r = runScript('x', ex.source, {}, inputs());
+    // Those made for days read histories a candle has none of its own for: made-up ones here.
+    const daily = Object.fromEntries([...dailyWith(a, {}).keys()].map((key, k) => [key, Float64Array.from({ length: N }, (_, i) => 60_000 * (1 + 0.3 * Math.sin(i / (9 + k))))]));
+    const r = runScript('x', ex.source, {}, { ...inputs(), ...(ex.daily ? { view: 'macro' as const, coin: 'BTC', daily } : {}) });
     assert.ok(r.ok, `${ex.name}: ${r.ok ? '' : JSON.stringify(r.error)}`);
     assert.deepEqual(r.warnings, [], ex.name);
     assert.ok(r.table?.rows.length || r.plots.some(p => Object.values(p.fields).some(f => f.some(Number.isFinite))), `${ex.name} draws`);

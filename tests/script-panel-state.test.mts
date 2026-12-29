@@ -11,6 +11,7 @@ function host(records: ScriptRecord[], results: Record<string, ScriptResult> = {
     records, running,
     setRecords: () => true, resultOf: id => results[id] ?? null, warningsOf: () => [], analysisOf: () => ({ code: 'empty', line: 0, col: 0 }), showScripts: () => {}, ranOn: () => null,
     bars: 10_000, setBars: () => {}, setTableSpot: () => {}, barsState: () => ({ state: 'ready', have: 10_000, want: 10_000, market: 'Binance BTCUSDT' }),
+    scriptOf: id => records.find(r => r.id === id) ?? null, writeNote: () => 'refused',
   };
 }
 const editing = (id: string, draft: Partial<NonNullable<ScriptsPanelState['draft']>> = {}): ScriptsPanelState =>

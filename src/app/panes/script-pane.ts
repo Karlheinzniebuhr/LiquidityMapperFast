@@ -3,7 +3,7 @@ import { TIMEFRAMES } from '../hub.ts';
 import { pageNow, replaying } from '../replay/clock.ts';
 import type { AppState, CandleRow, Store } from '../store.ts';
 import type { View } from '../view.ts';
-import { helpButton, toggleExplanation } from '../help.ts';
+import { helpButton } from '../help.ts';
 import { setTip } from '../tip.ts';
 import { t, tn } from '../i18n.ts';
 import { clock, price as fmtPrice } from '../format.ts';
@@ -19,9 +19,10 @@ import { PREVIEW_LINE, leftGutter, type ScriptLegendLine } from './heat-pane.ts'
 import { el } from '../dom.ts';
 import { ScriptHost, type WorkerLike } from '../script/host.ts';
 import { ScriptData } from '../script/data.ts';
-import { UNREAD_VENUE, analyze, sourcesWith, type Analysis } from '../script/lang/analysis.ts';
+import { UNREAD_VENUE, analyze, dailyWith, sourcesWith, type Analysis } from '../script/lang/analysis.ts';
+import { btcOnly, DAILY_COINS, type DailyRef } from '../script/daily.ts';
 import { ScriptSyntaxError, type ScriptError } from '../script/lang/lexer.ts';
-import { ROW_DEFAULT, SCRIPT_API, loadScripts, storeScripts, type OptionValue, type ScriptRecord } from '../script/records.ts';
+import { MAX_SOURCE_CHARS, ROW_DEFAULT, SCRIPT_API, loadScripts, storeScripts, type OptionValue, type ScriptRecord } from '../script/records.ts';
 import { starterScripts, updateStarters } from '../script/starter.ts';
 import { exampleHeight, examples } from '../script/examples.ts';
 import { valuesAt, type PlotOut, type ScriptResult, type ScriptTable, type Warning } from '../script/protocol.ts';
@@ -37,7 +38,8 @@ import { buildScriptsPanel, panelClosed, refreshStatuses } from '../script/panel
 import { scriptHeldKey, scriptPaneHeld, type ScriptPaneHeld, type ScriptRowInput } from '../range/script-lines.ts';
 import type { ScriptBarsState } from '../script/bars.ts';
 import type { TableSpot } from '../script/types.ts';
-import { aboutScript, builtinOf } from '../script/about.ts';
+import { dressAbout, toggleAbout } from '../script/about-box.ts';
+import { sameCode, withNote } from '../script/note.ts';
 import { inPane, tableButtonWords, tableElement, tablePanelWidth } from '../script/table.ts';
 import { plus } from '../plus/pass.ts';
 
@@ -133,6 +135,8 @@ const PREVIEW_GAP_MS = 140;
  * landed since (liquidations, the order book, the exchange's candles): the newest candles, and the depth bands filling in back in time.
  */
 const PREVIEW_DATA_MS = 1_000;
+/** How long a trial waits for the daily histories its script reads (ms). */
+const TRIAL_WAIT_MS = 6_000;
 
 /**
  * The Scripts pane: a row for each of the person's scripts that is switched on, each with its own scales, drawn over the map's time axis.
@@ -425,21 +429,36 @@ export class ScriptPane extends TimePane {
     this.onLegendFold();
   }
 
+  // ---- what a script is, said by its "?" (script/about-box.ts), and the scripts as the other view has them (macro/scripts.ts) ----
+
+  scriptOf(id: string): ScriptRecord | null { return this.#records.find(r => r.id === id) ?? null; }
+  /** Every Scripts panel of the page, in either view: a script open in the editor of one has a text of its own there. */
+  readonly editors: ScriptsPanelState[] = [this.#ui];
+  /** Write a script's explanation at the top of its text, and of the text in an editor it is open in, whose Save would put the old words back. */
+  writeNote(id: string, words: string): 'kept' | 'long' | 'refused' {
+    const r = this.scriptOf(id); if (!r) return 'refused'; const source = withNote(r.source, words), open = this.editors.flatMap(ui => ui.editing === id && ui.draft ? [ui.draft] : []), drafts = open.map(d => withNote(d.source, words));
+    if ([source, ...drafts].some(s => s.length > MAX_SOURCE_CHARS)) return 'long'; open.forEach((d, i) => { d.source = drafts[i]!; });
+    return this.setRecords(this.#records.map(x => x.id === id ? { ...x, source } : x)) ? 'kept' : 'refused';
+  }
+  /** Told when the scripts were changed. */
+  tell(f: () => void): void { this.#told.push(f); }
+  readonly #told: (() => void)[] = [];
+
   #hiddenOf(id: string): boolean { return this.#records.find(r => r.id === id)?.hidden === true; }
   #foldedOf(id: string): boolean { return this.#records.find(r => r.id === id)?.folded === true; }
   /** Whether a script stopped on an error: it has no table to fold then (its line says why). */
   #failedOf(id: string): boolean { return this.resultOf(id)?.ok === false; }
   /**
-   * How many buttons a script has beside its name: a "?" first for one of the page's own (`builtinOf`), then the three every script has, and in
+   * How many buttons a script has beside its name: the four every script has (its "?" first), and in
    * the map's legend (`legend`) a table's. Told from the script's text, never from an answer, so no button moves when one comes.
    */
-  #toolsOf(id: string, legend = false): number { const r = this.#records.find(x => x.id === id); return 3 + (r && builtinOf(r) ? 1 : 0) + (legend && r && this.#hasTable(r) ? 1 : 0); }
+  #toolsOf(id: string, legend = false): number { const r = this.#records.find(x => x.id === id); return 4 + (legend && r && this.#hasTable(r) ? 1 : 0); }
 
   /**
-   * Each script's buttons, what it is (one of the page's own scripts only), hide or show, open and switch off, at its place (offset by `dx`, `dy`)
+   * Each script's buttons, what it is, hide or show, open and switch off, at its place (offset by `dx`, `dy`)
    * in `layer`: a script's buttons are made once and moved after, so a panel opened from one keeps its anchor and a focused one keeps the
-   * focus; a script no longer listed loses its buttons. The eye says whether the script is hidden. The "?" opens the script's description in a
-   * panel of its own, as every "?" outside a panel does; it is added or taken away only when a script's text makes it the page's or not.
+   * focus; a script no longer listed loses its buttons. The eye says whether the script is hidden. The "?" opens what the script
+   * is in a panel of its own, as every "?" outside a panel does, or the place to write it while nothing is written (about-box.ts).
    */
   #syncTools(layer: HTMLElement, made: Map<string, HTMLElement>, places: readonly ToolPlace[], dx: number, dy: number, legend = false): void {
     const wanted = new Set(places.map(p => p.id));
@@ -456,13 +475,9 @@ export class ScriptPane extends TimePane {
         box = el('span', { class: 'script-row-tool' }, hide, open, off);
         made.set(place.id, box); layer.append(box);
       }
-      const record = this.#records.find(r => r.id === place.id), about = record ? aboutScript(record) : null;
-      const asked = box.querySelector<HTMLButtonElement>('.script-row-about');
-      if (about && !asked) {
-        const ask = el('button', { type: 'button', class: 'script-row-about', ariaLabel: t('Explain: {topic}', { topic: about.title }), tip: t('What is this? {topic}', { topic: about.title }) });
-        ask.onclick = () => { const r = this.#records.find(x => x.id === place.id), now = r ? aboutScript(r) : null; if (now) toggleExplanation(ask, now); };
-        box.prepend(ask);
-      } else if (!about && asked) asked.remove();
+      const record = this.#records.find(r => r.id === place.id); let ask = box.querySelector<HTMLButtonElement>('.script-row-about');
+      if (!ask) { const made = el('button', { type: 'button', class: 'script-row-about' }); made.onclick = () => toggleAbout(made, place.id, this); box.prepend(made); ask = made; }
+      if (record) dressAbout(ask, record);
       // A table's button, before the eye: folds it away or shows it, or opens it where the map has no room for one.
       let grid = box.querySelector<HTMLButtonElement>('.script-row-table');
       if (legend && record && this.#hasTable(record)) {
@@ -560,7 +575,7 @@ export class ScriptPane extends TimePane {
     const hadRows = this.hasRows;
     // A script whose text, options or version changed has no answer until it runs again: the old one is not drawn meanwhile.
     const was = new Map(this.#records.map(r => [r.id, r]));
-    const stale = list.filter(r => { const o = was.get(r.id); return !o || o.source !== r.source || o.api !== r.api || JSON.stringify(o.options) !== JSON.stringify(r.options) || !r.on; });
+    const stale = list.filter(r => { const o = was.get(r.id); return !o || !sameCode(o.source, r.source) || o.api !== r.api || JSON.stringify(o.options) !== JSON.stringify(r.options) || !r.on; });
     if (stale.some(r => this.#held.has(r.id))) { this.#held = new Map(this.#held); for (const r of stale) this.#held.delete(r.id); this.#heldGen++; this.onMapChanged(); }
     this.#records = list;
     // A table open in its panel goes with its script.
@@ -577,6 +592,7 @@ export class ScriptPane extends TimePane {
     this.rangeStale();
     this.#reportStatus();
     if (this.hasRows !== hadRows) this.onRowsChanged();
+    for (const f of this.#told) f();
     return kept;
   }
 
@@ -688,6 +704,7 @@ export class ScriptPane extends TimePane {
       if (f.venues?.includes(UNREAD_VENUE)) w.push({ code: 'unread-source' });
       else if (k && !markets.get(k)?.length) w.push({ code: 'no-markets', detail: k.replace(/;/g, ', ') });
     }
+    for (const ref of dailyWith(a, options).values()) if (ref.of === 'macro' && currentCoin().coin !== 'BTC') { if (btcOnly(ref.name)) w.push({ code: 'macro-btc', detail: ref.name }); else if (!DAILY_COINS.includes(currentCoin().coin)) w.push({ code: 'macro-coin', detail: ref.name }); }
     if (this.#data.liquidationsCut && (a.inputs.has('lbuy') || a.inputs.has('lsell'))) w.push({ code: 'liquidations-cut' });
     return w;
   }
@@ -715,6 +732,9 @@ export class ScriptPane extends TimePane {
     try {
       const inputs = this.#withTheme(this.#data.inputs(state, filters, a.inputs.has('oichg'), readsFlow(a), this.candlesOf(state), readsLiquidations(a), wantsStanding));
       if (!inputs) return null;
+      // Tried once, so with the daily histories it reads, where they come within a few seconds.
+      const refs = dailyWith(a, options); for (const until = Date.now() + TRIAL_WAIT_MS; this.#data.daily(refs, inputs).size && Date.now() < until;) await new Promise(done => setTimeout(done, 150));
+      signal?.throwIfAborted();
       const warnings = this.#pageWarnings(a, options, this.#data.markets(state, filters));
       // Counted now: the run hands the inputs' arrays over to the worker, which leaves them empty here.
       const candles = shownCount(inputs.time, inputs.tf);
@@ -776,6 +796,8 @@ export class ScriptPane extends TimePane {
     const access = standingIds.size ? this.#data.standingAccessKey(state) : undefined;
     const inputs = this.#withTheme(this.#data.inputs(state, filters, read.some(a => a.inputs.has('oichg')), read.some(readsFlow), this.candlesOf(state), read.some(readsLiquidations), standingIds.size > 0));
     if (!inputs) { this.#host.dropUnsent(); return; }
+    // The Macro view's daily histories, for the scripts that read some. Until all of its own are here a script draws without them and rings nothing.
+    const days = runnable.map((r, k) => dailyWith(read[k]!, r.options)), coming = this.#data.daily(new Map(days.flatMap(m => [...m])), inputs), waiting = new Set(runnable.filter((_, k) => [...days[k]!.keys()].some(key => coming.has(key))).map(r => r.id));
     // The order book, for a run in which a script reads it: kept up to date, and what the worker lacks of it posted before the run.
     const depth = read.some(a => a.inputs.has('depth')) ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
     if (depth) this.#data.depth.deliver(this.#host);
@@ -807,7 +829,7 @@ export class ScriptPane extends TimePane {
       const cur = this.store.state, accessOk = access === undefined || this.#data.standingAccessKey(cur) === access;
       const live = at === Infinity && !replaying() && cur.show.script && cur.seriesInstrument === inst && (TIMEFRAMES[cur.timeframe] ?? 3_600_000) === tf;
       if (live) for (const res of results) {
-        if (standingIds.has(res.id) && !accessOk) continue;
+        if ((standingIds.has(res.id) && !accessOk) || waiting.has(res.id)) continue;
         const r = runnable.find(x => x.id === res.id);
         if (r && res.ok) this.#takeAlerts(r, res, inst, tf, since);
       }
@@ -1101,7 +1123,7 @@ export class ScriptPane extends TimePane {
   }
 
   /** The list's rows as previews: the person's scripts, then the examples. */
-  #pvTargets(): PreviewTarget[] { return [...this.#records.map(r => this.#recordTarget(r)), ...examples().map(ex => this.#exampleTarget(ex))]; }
+  #pvTargets(): PreviewTarget[] { return [...this.#records.map(r => this.#recordTarget(r)), ...examples().filter(ex => !ex.daily).map(ex => this.#exampleTarget(ex))]; }
   #pvTargetOf(key: string): PreviewTarget | null {
     if (key.startsWith('rec:')) { const r = this.#records.find(x => x.id === key.slice(4)); return r ? this.#recordTarget(r) : null; }
     if (key.startsWith('ex:')) { const ex = examples().find(x => x.key === key.slice(3)); return ex ? this.#exampleTarget(ex) : null; }
@@ -1222,6 +1244,7 @@ export class ScriptPane extends TimePane {
     const access = wantsStanding ? this.#data.standingAccessKey(state) : undefined;
     const inputs = this.#withTheme(this.#data.inputs(state, filters, jobs.some(j => j.a.inputs.has('oichg')), jobs.some(j => readsFlow(j.a)), this.candlesOf(state), jobs.some(j => readsLiquidations(j.a)), wantsStanding));
     if (!inputs) return 'no-candles';
+    this.#data.daily(new Map(jobs.flatMap(j => [...dailyWith(j.a, j.target.options)])), inputs);
     const host = this.#pvHost ??= new ScriptHost({ spawn: spawnScriptWorker });
     const depth = jobs.some(j => j.a.inputs.has('depth')) ? this.#data.depth.sync(state, inputs.time, inputs.tf) : null;
     if (depth) this.#data.depth.deliver(host);

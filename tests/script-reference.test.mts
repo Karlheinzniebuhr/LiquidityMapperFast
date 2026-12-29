@@ -36,10 +36,10 @@ test("each error's example meets that error, and its fix runs cleanly", () => {
     assert.ok(right.ok, `${e.code} put right: ${right.ok ? '' : JSON.stringify(right.error)}`);
   }
   // Every code the panel has words for is in the reference.
-  const said = ['unexpected-end', 'expected', 'expected-end', 'expected-name', 'unterminated-string', 'unterminated-comment', 'unexpected-char', 'bad-number', 'unexpected', 'bad-assignment', 'unsupported', 'too-deep', 'too-many-sources', 'too-many-plots', 'unknown-name', 'not-callable', 'no-member', 'read-only', 'const', 'redeclared', 'bad-jump', 'budget', 'too-slow', 'too-large', 'timeout', 'worker-failed', 'internal', 'no-answer', 'newer-api'];
+  const said = ['unexpected-end', 'expected', 'expected-end', 'expected-name', 'unterminated-string', 'unterminated-comment', 'unexpected-char', 'bad-number', 'unexpected', 'bad-assignment', 'unsupported', 'too-deep', 'too-many-sources', 'too-many-plots', 'macro-name', 'coin-name', 'coin-field', 'too-many-daily', 'unknown-name', 'not-callable', 'no-member', 'read-only', 'const', 'redeclared', 'bad-jump', 'budget', 'too-slow', 'too-large', 'timeout', 'worker-failed', 'internal', 'no-answer', 'newer-api'];
   assert.deepEqual(ERRORS.map(e => e.code).sort(), said.sort());
   assert.ok(ERRORS.every(e => errorSentence(e.code) !== e.code), 'each has its sentence');
-  assert.ok(WARNINGS.length === 12);
+  assert.ok(WARNINGS.length === 16);
   // A window the chart's candles cannot fill says where, how long and how many candles there are, against how many the scripts read (the
   // Scripts panel's Candles scripts read; the reference shows X for each).
   assert.equal(warningSentence('long-window', '3|720|501', 10_000), 'Line 3: this needs 720 candles, but this chart gives scripts only 501 candles of the 10,000 candles they read.');
@@ -102,7 +102,7 @@ test('Copy for AI: English whatever the page speaks, the script numbered and set
     assert.match(text, /len = 20/);
     assert.match(text, /script-reference\.md/);
     assert.ok(!/erwartet|Zeile/.test(text), 'nothing in German');
-    assert.ok(text.length < 22_000, `small enough to paste: ${text.length} characters`);
+    assert.ok(text.length < 24_500, `small enough to paste: ${text.length} characters`);
   } finally { setLanguage('en'); }
 });
 
@@ -138,7 +138,7 @@ test('Copy for AI stays a size to paste, whatever the script', () => {
   assert.match(aiBundle({ ...base, source: 'x = 1\n'.repeat(MAX_SOURCE_CHARS / 6) }), /lines \d+ to 10001 are left out/);
   const many = Object.fromEntries(Array.from({ length: 500 }, (_, k) => [`o${k}`, 'v'.repeat(5_000)]));
   assert.ok(size('line(1)', many) < empty + BUNDLE.options * (BUNDLE.optionChars + 20) + 100, 'options are bounded');
-  assert.ok(empty + BUNDLE.scriptChars + BUNDLE.options * (BUNDLE.optionChars + 20) < 60_000);
+  assert.ok(empty + BUNDLE.scriptChars + BUNDLE.options * (BUNDLE.optionChars + 20) < 63_500);
 });
 
 test('Copy for AI says each warning once', () => {

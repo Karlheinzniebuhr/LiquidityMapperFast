@@ -89,6 +89,11 @@ export interface BarInputs {
    * absent in replay or when unavailable (`standing.*` reads NaN).
    */
   standing?: StandingSnapshot;
+  /** Which view runs it and what its chart shows (`renderer.view`, `renderer.coin`); absent: the live view, and no name. */
+  view?: 'live' | 'macro';
+  coin?: string;
+  /** The daily histories the scripts read (`macro(...)`, `coin(...)`, script/daily.ts), one value a candle, by `DailyRef.key`; a missing one reads NaN. */
+  daily?: Record<string, Float64Array>;
 }
 
 /**
@@ -166,5 +171,6 @@ export function transferables(inputs: BarInputs): ArrayBuffer[] {
   for (const a of [inputs.time, inputs.open, inputs.high, inputs.low, inputs.close, inputs.volume]) out.add(a.buffer as ArrayBuffer);
   for (const s of Object.values(inputs.sources)) for (const a of [s.vbuy, s.vsell, s.lbuy, s.lsell, s.recorded]) if (a) out.add(a.buffer as ArrayBuffer);
   if (inputs.oichg) out.add(inputs.oichg.buffer as ArrayBuffer);
+  for (const a of Object.values(inputs.daily ?? {})) out.add(a.buffer as ArrayBuffer);
   return [...out];
 }

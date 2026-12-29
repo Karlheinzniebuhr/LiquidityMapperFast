@@ -2,12 +2,13 @@ import type { Expr, Stmt } from './parser.ts';
 import { ScriptSyntaxError, type ScriptError } from './lexer.ts';
 import { Interpreter, charge, type Budget, type Host } from './interpreter.ts';
 import { declaredNames, numberSites } from './walk.ts';
-import { DEPTH_FUNCTIONS, FULL_RUN_MS, MAX_PLOTS, PLOTS, RUN_MS, STEPS_PER_CANDLE, analyze, literal, optionTable, sourceFilter, type Analysis } from './analysis.ts';
+import { DAILY_FUNCTIONS, DEPTH_FUNCTIONS, FULL_RUN_MS, MAX_PLOTS, PLOTS, RUN_MS, STEPS_PER_CANDLE, analyze, literal, optionTable, sourceFilter, type Analysis } from './analysis.ts';
 import { DateValue, HostObject, NativeFunction, ScriptRuntimeError, isCallable, isPlain, num, own, plain, text, toData, truthy, type Value } from './values.ts';
 import { BUILTINS, MAX_WINDOW, makeInstance, type Candle, type Instance } from './builtins.ts';
 import { COLOR_NAMES, interpolateColors, rgb, safeColor } from './colors.ts';
-import { ALERT_SOUNDS, ALERT_TEXT, MARK_TEXT, MARK_TIP, MAX_ALERTS, MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, tablePlaceOf, tableSizeOf, type AlertOut, type AlertSound, type PlotKind, type PlotOut, type ScriptCell, type ScriptResult, type TableBand, type TablePlace, type TableSize } from '../protocol.ts';
+import { aboveZero, asksLog, ALERT_SOUNDS, ALERT_TEXT, MARK_TEXT, MARK_TIP, MAX_ALERTS, MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, tablePlaceOf, tableSizeOf, type AlertOut, type AlertSound, type PlotKind, type PlotOut, type ScriptCell, type ScriptResult, type TableBand, type TablePlace, type TableSize } from '../protocol.ts';
 import { hasStandingCoins, standingGroupOf, standingInBand, standingUnitOf, type StandingKind } from '../standing.ts';
+import { coinRef, macroRef } from '../daily.ts';
 import { DEFAULT_SCRIPT_THEME, filterKey, type BarInputs, type SourceFilter, type SourceInputs } from '../inputs.ts';
 import type { OptionValue } from '../types.ts';
 
@@ -27,6 +28,7 @@ import type { OptionValue } from '../types.ts';
  * - the functions of `builtins.ts` (`sma`, `ema`, `cum`, ...), each call keeping its own state, and the plots (`line`, `histogram`, `mark`, ...);
  * - `alert(text, sound=..., when=bar|close)`: an alert at the candle under way or the last one closed (older candles are history).
  * - `table.row(name, value, ...)`, `table.columns(title, ...)` and `table.place(where, size=...)`: a table on the map, as the newest candle writes it (version 4).
+ * - `macro("mvrvz")` and `coin("ETH", "high")`: an indicator of the Macro view and another coin, day by day (version 6, `daily.ts`).
  * A candle that was not recorded reads NaN, and a function given NaN answers NaN and keeps its state, so a line starts where the data does.
  */
 
@@ -56,7 +58,7 @@ const MAX_TITLE = 120, MAX_STYLE_TEXT = 200;
  * candles it was given is warned of (`long-window`), since such a window never fills and holds only the candles there are, and so is one
  * that asked a window longer than any can be (`MAX_WINDOW`, the length it then has).
  */
-const WINDOW_ARG: Readonly<Record<string, number>> = Object.assign(Object.create(null) as Record<string, number>, { sum: 1, sma: 1, cma: 1, highest: 1, lowest: 1, linreg: 1, last: 1, stoch: 3 });
+const WINDOW_ARG: Readonly<Record<string, number>> = Object.assign(Object.create(null) as Record<string, number>, { sum: 1, sma: 1, cma: 1, highest: 1, lowest: 1, linreg: 1, last: 1, percentrank: 1, stoch: 3 });
 /** A plot's style value held to short texts (a title or a colour, never a long text the page would have to carry). */
 function styleData(v: OptionValue | undefined): OptionValue | undefined {
   if (typeof v === 'string') return v.length <= MAX_STYLE_TEXT ? v : undefined;
@@ -90,11 +92,14 @@ export function sameCandles(a: BarInputs, b: BarInputs, m: number): boolean {
   if (a.tf !== b.tf || m > a.time.length || m > b.time.length) return false;
   const ta = a.theme ?? DEFAULT_SCRIPT_THEME, tb = b.theme ?? DEFAULT_SCRIPT_THEME;
   if (ta.dark !== tb.dark || ta.background !== tb.background || ta.text !== tb.text || ta.up !== tb.up || ta.down !== tb.down) return false;
-  const ka = Object.keys(a.sources), kb = Object.keys(b.sources);
+  if (a.view !== b.view || a.coin !== b.coin) return false;
+  const ka = Object.keys(a.sources), kb = Object.keys(b.sources), da = a.daily ?? {}, db = b.daily ?? {}, named = Object.keys(da);
+  if (named.length !== Object.keys(db).length || named.some(k => !(k in db))) return false;
   if (ka.length !== kb.length || ka.some(k => !(k in b.sources))) return false;
   const eq = (x: Float64Array, y: Float64Array): boolean => { for (let k = 0; k < m; k++) { const u = x[k]!, v = y[k]!; if (u !== v && !(u !== u && v !== v)) return false; } return true; };
   if (!eq(a.time, b.time) || !eq(a.open, b.open) || !eq(a.high, b.high) || !eq(a.low, b.low) || !eq(a.close, b.close) || !eq(a.volume, b.volume)) return false;
   if (!a.oichg !== !b.oichg || (a.oichg && b.oichg && !eq(a.oichg, b.oichg))) return false;
+  for (const k of named) if (!eq(da[k]!, db[k]!)) return false;
   for (const k of ka) {
     const x = a.sources[k]!, y = b.sources[k]!;
     if (!eq(x.vbuy, y.vbuy) || !eq(x.vsell, y.vsell) || !eq(x.lbuy, y.lbuy) || !eq(x.lsell, y.lsell)) return false;
@@ -216,6 +221,8 @@ export function createRunner(id: string, source: string, optionValues: Record<st
       case 'forming': return i === n - 1 && inputs.forming;
       // The newest candle the script reads, under way or closed (a replay, a market quiet since its last candle): where a label of the newest value goes.
       case 'last': return i === n - 1;
+      case 'view': return inputs.view ?? 'live';
+      case 'coin': return inputs.coin ?? '';
       default: return undefined;
     }
   });
@@ -252,6 +259,14 @@ export function createRunner(id: string, source: string, optionValues: Record<st
   });
   // The order book's functions work however they are reached (kept under another name, in an array or an object: `depthAt`).
   for (const name of DEPTH_FUNCTIONS) globals[name] = new NativeFunction(name, args => depthAt(name, args));
+  // The daily histories the page answered (`dailyWith`), however the function is reached: one it was not told of reads NaN, and is said once.
+  const dailyAt = (name: string, args: Value[]): Value => {
+    charge(budget, 2);
+    const said = args[0] === undefined || args[0] === null ? '' : text(args[0]), ref = name === 'macro' ? macroRef(said) : coinRef(said, args[1] === undefined ? 'close' : text(args[1]));
+    const a = ref ? inputs.daily?.[ref.key] : undefined; if (!ref) unnamed.add(`${name}("${said.slice(0, 40)}")`); return a ? a[i]! : NaN;
+  };
+  const unnamed = new Set<string>();
+  for (const name of DAILY_FUNCTIONS) globals[name] = new NativeFunction(name, args => dailyAt(name, args));
   for (const name of Object.keys(BUILTINS)) globals[name] = new NativeFunction(name, () => undefined);
   for (const name of Object.keys(PLOTS)) if (!Object.prototype.hasOwnProperty.call(globals, name)) globals[name] = new NativeFunction(name, () => undefined);
 
@@ -296,6 +311,7 @@ export function createRunner(id: string, source: string, optionValues: Record<st
       if (name === 'source') return args[0];
       if (name === 'alert') { alertAt(site, args, named); return undefined; }
       if (DEPTH_FUNCTIONS.has(name)) return depthAt(name, args);
+      if (DAILY_FUNCTIONS.has(name)) return dailyAt(name, args);
       const plotKind = own(PLOTS, name);
       if (plotKind) { plot(site, plotKind, args, named); return undefined; }
       const builtin = own(BUILTINS, name);
@@ -708,7 +724,7 @@ export function createRunner(id: string, source: string, optionValues: Record<st
         if (oldEnds) { p.ends = new Float64Array(n).fill(NaN); p.ends.set(oldEnds.subarray(0, start)); } else p.ends = null;
       }
       rows = []; rowBands = []; hasBand = false; titles = []; tableCut = false; where = null; sized = null; misplaced = '';
-      alerts = []; alertsFrom = Math.max(0, inputs.forming ? n - 2 : n - 1);
+      unnamed.clear(); alerts = []; alertsFrom = Math.max(0, inputs.forming ? n - 2 : n - 1);
       candleColors = from ? from.candleColors.slice(0, start) : [];
       colored = candleColors.some(c => c);
       try {
@@ -737,7 +753,9 @@ export function createRunner(id: string, source: string, optionValues: Record<st
       dropZeros();
       const out: PlotOut[] = plotOrder.map(site => { const p = plots.get(site)!; return { kind: p.kind, title: p.title, style: p.style, fields: p.fields, colors: p.colors, ...(p.kind === 'mark' ? { texts: p.texts, tips: p.tips } : {}), ...(p.kind === 'level' ? { texts: p.texts, ends: p.ends } : {}) }; });
       if (tableCut) warnings.push({ code: 'table-cut' });
+      for (const what of [...unnamed].slice(0, 4)) warnings.push({ code: 'unknown-reference', detail: what });
       if (misplaced) warnings.push({ code: 'table-place', detail: misplaced });
+      for (const p of out) if (asksLog(p) && (p.kind === 'histogram' || p.kind === 'baseline' || !aboveZero(p))) { warnings.push({ code: 'log-scale', detail: p.title }); break; }
       if (!out.length && !colored && !alertSites && !a.table) warnings.push({ code: 'no-plots' });
       return { id, ok: true, plots: out, warnings, steps: budget.steps, ms: now() - started, ...(colored ? { candleColors: Array.from({ length: n }, (_, k) => candleColors[k] ?? '') } : {}), ...(alerts.length ? { alerts } : {}), ...(rows.length ? { table: { columns: titles, rows, ...(hasBand ? { bands: rowBands } : {}), ...(where ? { place: where } : {}), ...(sized ? { size: sized } : {}) } } : {}) };
     },

@@ -6,11 +6,12 @@
  * generation, when a function or a plot of the interpreter is not described here, or when an error's example does not give its code.
  */
 import { inEnglish } from '../../i18n.ts';
+import { COIN_FIELDS, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES } from '../daily.ts';
 import { errorText, warningText } from '../messages.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, PLOT_FIELDS, TABLE_TEXT, type PlotKind, type ScriptTable, type Warning } from '../protocol.ts';
 import { MAX_RUNNING, MAX_SCRIPTS, MAX_SOURCE_CHARS, SCRIPT_API } from '../records.ts';
-import { EXCHANGES, FULL_RUN_MS, MAX_PLOTS, MAX_SOURCES, PLOTS, RUN_MS, STEPS_PER_CANDLE } from './analysis.ts';
-import { BUILTINS } from './builtins.ts';
+import { EXCHANGES, FULL_RUN_MS, MAX_DAILY, MAX_PLOTS, MAX_SOURCES, PLOTS, RUN_MS, STEPS_PER_CANDLE } from './analysis.ts';
+import { BUILTINS, RANK_LEAST } from './builtins.ts';
 import type { ScriptError } from './lexer.ts';
 import { MAX_ARRAY, MAX_TEXT } from './values.ts';
 
@@ -45,6 +46,8 @@ export const GLOBALS: readonly { name: string; is: string }[] = [
   { name: 'depthabove(usd) / depthbelow(usd)', is: "As askdepth and biddepth, over every dollar recorded at each price, bids and asks alike: the price at which usd dollars of the book are passed going up (down) from the close. At a candle's close nearly the same as askdepth (biddepth): they differ in the bin that holds the close, and where the price moved within the last minute, whose prices held some of the other side's orders too. Where the books are averages over the candle (a server from before), the band that reads the book's usual depth instead of a side the averaging thinned." },
   { name: 'depthatclose()', is: "Whether the books read at this candle are their books at its close (true), as the page and an up-to-date server record them, or averages over the candle (false: a server from before); NaN where no book of the set has depth for the candle. It says how the book was sampled, not how fresh it is: where a candle's last minute was not recorded, its latest recorded minute stands in. The Depth bands example reads askdepth and biddepth where it is true, depthabove and depthbelow where not." },
   { name: 'depthbooks()', is: 'How many order books of the set read (see askdepth) have their depth recorded for the candle: 0 where none was.' },
+  { name: 'macro(name)', is: 'An indicator of the Macro view at this candle, as the view shows it: macro("mvrvz"), or in dollars for one it draws over the price: macro("realized"). See Daily histories for the names. The name is written in quotes, or is an option that holds one, since the page loads the history before the run. Each day has one value; a day whose figure is not out yet reads the last one known. On candles shorter than a day it reads the last day that had ended when the candle began.' },
+  { name: 'coin(name, field)', is: `Another coin's price in dollars, day by day, whatever the chart shows: coin("ETH") is its close, coin("ETH", "high") another price of the day (${COIN_FIELDS.join(', ')}). NaN before the coin's first day. It reads the same day as macro does.` },
   { name: 'alert(text, sound=, when=)', is: 'An alert: the page lists text and makes a sound, through its Sounds switch (off: nothing happens) and the cap on how many alerts come at once. Only the candle under way and the last closed one alert; each call alerts once a candle, never for what was already there when the script started, and one call at most every 20 s. sound is chime (the default), rise, fall, tick or none (listed, silent). when=bar (the default) alerts as soon as the call runs in the candle; when=close once the candle has closed with the call made. A replay never alerts.' },
   { name: 'table.row(name, value, ..., band=)', is: `One row of the map table: a name and up to ${MAX_TABLE_VALUES} values (text, number or {value: x, color: c}; NaN/null show a dash; a name alone is a heading). Optional band=[lo, hi] (or [lo, hi, color]) lights that price zone on hover. Written on the newest candle only. At most ${MAX_TABLE_ROWS} rows, ${TABLE_TEXT} chars a cell.` },
   { name: 'table.columns(title, ...)', is: 'Titles for the values of the table\'s rows, not for the names: table.columns("Long", "Short") over table.row("Won", 4, 2). Leave it out where each row has one value.' },
@@ -70,6 +73,7 @@ export const FUNCTIONS: readonly { name: string; call: string; is: string }[] = 
   { name: 'lowest', call: 'lowest(x, length)', is: 'The lowest of the last length values of x, this candle included.' },
   { name: 'linreg', call: 'linreg(x, length)', is: 'The least-squares line over the last length values of x, at this candle.' },
   { name: 'last', call: 'last(x, length)', is: 'The oldest of the last length values: x as it was length - 1 candles ago once there are that many (last(x, 2) is the candle before).' },
+  { name: 'percentrank', call: 'percentrank(x, length)', is: `Where x stands among its last length values, or among all of them so far without a length: 0 the lowest, 100 the highest. percentrank(macro("mvrvz")) is what the Macro view says as "higher than 93 % of the days before". NaN until there are ${RANK_LEAST} values, or length of them where that is less.` },
   { name: 'stoch', call: 'stoch(close, high, low, length)', is: 'Where close stands between the lowest low and the highest high of the last length candles, 0 to 100.' },
   { name: 'pivot_high', call: 'pivot_high(x, left, right)', is: 'A swing high: the value right candles ago when it is higher than the left before it and the right after it, else NaN.' },
   { name: 'pivot_low', call: 'pivot_low(x, left, right)', is: 'A swing low, likewise.' },
@@ -99,7 +103,7 @@ export const PLOT_KINDS: readonly { kind: PlotKind; is: string; style: string }[
 ];
 
 /** What every kind of plot also takes, whatever it draws. */
-export const PLOT_COMMON = 'title, priceScaleId, scaleMargins, visible';
+export const PLOT_COMMON = 'title, priceScaleId, scaleMargins, scale, visible';
 
 /** What is not in the language, said so that someone who knows another language does not reach for it. */
 export const NOT_SUPPORTED: readonly string[] = [
@@ -121,17 +125,19 @@ export const RULES: readonly string[] = [
   'A name assigned without var, let or const anywhere in the script (x = ...) keeps its value from candle to candle and starts at 0; x[1] is its value one candle back (x[n], n candles back; the first candle reads itself). Such names are one name whatever their case. A var, let or const starts again each candle.',
   'Plot calls, option(...), source(...), alert(...), table.row(...), table.place(...) and standing.* take named arguments: line(x, title="CVD", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function goes by position and ignores a named one: write sma(x, 20), not sma(x, length=20).',
   "A plot's named arguments are its style, read once, at its first call: what changes from candle to candle goes in its values, by position or in a point object (a mark's text, tip and colour: mark(v, text, tip, colour) or mark({value: v, text: t, color: c}); a line's colour: line({value: x, color: c})). A level is the one plot that can be drawn from an earlier candle: level(price, from, to, text) starts it at the candle from names.",
-  "Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1} and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.",
+  "Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1}, scale=\"log\" (equal steps are equal growth: for values that are all above zero, in a row of their own) and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.",
   'A table on the chart: table.row("Won", won), table.columns("Long", "Short"), optional band=[lo, hi] on table.row to highlight a price zone on hover, and table.place(...) for corner/size. Cell colour: {value: x, color: theme.up}.',
   "A script draws in a row of its own under the map, or on the map, where plots on the default price scale (priceScaleId right) stand at their prices and the others on scales of their own; the Draw setting in its panel chooses. $price.color colours the map's candles.",
   'A candle whose flow is known neither from the recording nor from Binance\'s own candles, or whose liquidations were not recorded (no candle reports them), reads NaN: the functions skip it (they do not take it as 0) and a plot draws nothing there. Use nz(x) where 0 is meant.',
   'Each call of a function with a history (sma, ema, cum, ...) keeps its own: call them at fixed places, not in a loop over windows (a loop would share one).',
+  'The Macro view runs scripts too, on the daily candles of the whole history of a coin (Bitcoin from 2010). A script is switched on for each view by itself. renderer.view is "macro" there and "live" on the live chart, renderer.coin is what the chart shows (BTC, ETH/BTC). In Macro there is no taker flow, open interest, order book and no standing level (they read NaN), a script placed on the map draws over the price and any other in a strip under it, table.place(...) does nothing (a table stands under the names of the lines) and alert(...) does not ring.',
+  "Begin a script with a comment that says in one sentence what it shows and in the next lines how to read it. The page shows that comment behind the script's ? button. Keep it, and bring it up to date, when you change the script.",
   'Lengths may be any expression (sma(x, options.length)); a window shorter than its length uses the values there are.',
 ];
 
 /** What a script may take. */
 export const LIMITS: Readonly<Record<string, number>> = {
-  scripts: MAX_SCRIPTS, characters: MAX_SOURCE_CHARS, plots: MAX_PLOTS, marketSets: MAX_SOURCES,
+  scripts: MAX_SCRIPTS, characters: MAX_SOURCE_CHARS, plots: MAX_PLOTS, marketSets: MAX_SOURCES, dailyHistories: MAX_DAILY,
   stepsPerCandle: STEPS_PER_CANDLE, runMilliseconds: RUN_MS, fullRunMilliseconds: FULL_RUN_MS, arrayElements: MAX_ARRAY, textCharacters: MAX_TEXT,
 };
 
@@ -139,6 +145,9 @@ export const LIMITS: Readonly<Record<string, number>> = {
 const listOf = (n: number, make: (k: number) => string): string => Array.from({ length: n }, (_, k) => make(k + 1)).join('\n');
 /** Market filters, each a set of its own: a venue's exchange name with each quote currency. */
 const SETS = ['BINANCE', 'BYBIT', 'OKX', 'COINBASE', 'KRAKEN'].flatMap(x => ['USDT', 'USDC', 'USD', 'EUR', 'BTC'].map(q => `exchange=${x}, quote=${q}`));
+
+/** Daily histories, each another one. */
+const DAILY_READS = DAILY_COINS.flatMap(c => COIN_FIELDS.map(f => `coin("${c}", "${f}")`));
 
 /**
  * The errors a script can meet, each with a script that meets it and the same script put right (none for those the page itself causes).
@@ -171,6 +180,14 @@ export const ERRORS: readonly { code: string; wrong?: string; right?: string; sh
     wrong: listOf(MAX_PLOTS + 1, k => `line(${k})`), right: listOf(MAX_PLOTS, k => `line(${k})`),
     shown: { wrong: `// ${MAX_PLOTS + 1} plot calls:\nline(1)\nline(2)\n// ... and so on, to\nline(${MAX_PLOTS + 1})`, right: `// at most ${MAX_PLOTS} plot calls\nline(1)` },
   },
+  { code: 'macro-name', when: 'reading', wrong: 'line(macro("mvrv-z"))', right: 'line(macro("mvrvz"))' },
+  { code: 'coin-name', when: 'reading', wrong: 'line(coin("ETHUSDT"))', right: 'line(coin("ETH"))' },
+  { code: 'coin-field', when: 'reading', wrong: 'line(coin("ETH", "volume"))', right: 'line(coin("ETH", "high"))' },
+  {
+    code: 'too-many-daily', when: 'reading', note: 'Each name of macro(...) and each price of each coin is one history, however often it is read.',
+    wrong: listOf(MAX_DAILY + 1, k => `line(${DAILY_READS[k - 1]})`), right: listOf(MAX_DAILY, k => `line(${DAILY_READS[k - 1]})`),
+    shown: { wrong: `// ${MAX_DAILY + 1} different histories:\nline(${DAILY_READS[0]})\nline(${DAILY_READS[1]})\n// ... and so on, to\nline(${DAILY_READS[MAX_DAILY]})`, right: `// at most ${MAX_DAILY} histories\nline(${DAILY_READS[0]})` },
+  },
   { code: 'unknown-name', when: 'running', wrong: 'line(sma(close, 20))', right: 'line(sma($price.close, 20))' },
   { code: 'not-callable', when: 'running', wrong: 'var n = 3\nline(n())', right: 'var n = 3\nline(n)' },
   { code: 'no-member', when: 'running', wrong: 'var p = null\nline(p.close)', right: 'var p = $price\nline(p.close)' },
@@ -192,7 +209,7 @@ export const ERRORS: readonly { code: string; wrong?: string; right?: string; sh
 ];
 
 /** The warnings, which do not stop a script. */
-export const WARNINGS: readonly string[] = ['no-counts', 'unknown-reference', 'unsupported-member', 'no-plots', 'no-markets', 'unset-option', 'unread-source', 'liquidations-cut', 'long-window', 'table-argument', 'table-place', 'table-cut'];
+export const WARNINGS: readonly string[] = ['no-counts', 'unknown-reference', 'unsupported-member', 'no-plots', 'no-markets', 'macro-btc', 'macro-coin', 'macro-flow', 'log-scale', 'unset-option', 'unread-source', 'liquidations-cut', 'long-window', 'table-argument', 'table-place', 'table-cut'];
 
 /** What an error or a warning says, in English, as the panel says it (X standing for the name or the text it is about). */
 export const errorSentence = (code: string, detail = 'X'): string => inEnglish(() => errorText({ code, line: 0, col: 0, detail } as ScriptError));
@@ -222,8 +239,9 @@ export function referenceMarkdown(): string {
   for (const p of PLOT_KINDS) out.push(`| ${p.kind} | ${callsOf(p.kind).map(c => `\`${c}\``).join(', ')} | ${PLOT_FIELDS[p.kind].join(', ')} | ${p.style} | ${cell(p.is)} |`);
   out.push('', '## A table on the chart', '', 'A script that writes figures rather than drawing them:', '', '```js', TABLE_EXAMPLE, '```');
   out.push('', '## Markets', '', `source(x, exchange=...) takes these exchange names: ${Object.keys(EXCHANGES).join(', ')}. type= is spot or perp; quote= is the quote currency (USDT, USDC, USD, ...). A filter can also be an option: exchange=options.venue.`, '');
+  out.push('## Daily histories', '', 'What macro(...) and coin(...) read, on both charts. A line over the price is in dollars, a share a number from 0 to 1. Those marked BTC exist only for Bitcoin and read NaN on other coins.', '', '| Name | What it is | |', '|---|---|---|', ...dailyNames().map(d => `| \`${d.name}\` | ${cell(d.is)} | ${[d.btc ? 'BTC' : '', d.line ? 'dollars' : ''].filter(Boolean).join(', ')} |`), '', `coin(...) knows: ${DAILY_COINS.join(', ')}.`, '');
   out.push('## Not supported', '', ...NOT_SUPPORTED.map(n => `- ${n}`), '');
-  out.push('## Limits', '', `At most ${MAX_RUNNING} scripts on at once (${MAX_SCRIPTS} kept) of ${MAX_SOURCE_CHARS.toLocaleString('en')} characters, ${MAX_PLOTS} plots and ${MAX_SOURCES} different sets of markets a script (the unfiltered one counted); about ${STEPS_PER_CANDLE.toLocaleString('en')} steps a candle; ${FULL_RUN_MS / 1000} s a run from the first candle and ${RUN_MS / 1000} s a live update of the newest candles; arrays of ${MAX_ARRAY.toLocaleString('en')} elements and texts of ${MAX_TEXT.toLocaleString('en')} characters. A run that passes them stops with its line and column.`, '');
+  out.push('## Limits', '', `At most ${MAX_RUNNING} scripts on at once (${MAX_SCRIPTS} kept) of ${MAX_SOURCE_CHARS.toLocaleString('en')} characters, ${MAX_PLOTS} plots and ${MAX_SOURCES} different sets of markets a script (the unfiltered one counted), ${MAX_DAILY} daily histories; about ${STEPS_PER_CANDLE.toLocaleString('en')} steps a candle; ${FULL_RUN_MS / 1000} s a run from the first candle and ${RUN_MS / 1000} s a live update of the newest candles; arrays of ${MAX_ARRAY.toLocaleString('en')} elements and texts of ${MAX_TEXT.toLocaleString('en')} characters. A run that passes them stops with its line and column.`, '');
   out.push('## Errors', '', 'An error stops the script and says its line and column. Each code below is what Copy for AI and the panel report; X stands for the name or the text the error is about.', '');
   for (const e of ERRORS) {
     out.push(`### ${e.code}`, '', `${errorSentence(e.code)} ${ERROR_WHEN[e.when]}${e.note ? ` ${e.note}` : ''}`, '');
@@ -235,13 +253,16 @@ export function referenceMarkdown(): string {
   return out.join('\n');
 }
 
+/** The names of `macro(...)`, the indicators and then the plain figures. */
+const dailyNames = (): { name: string; is: string; btc: boolean; line: boolean }[] => [...Object.entries(MACRO_NAMES).map(([name, m]) => ({ name, is: m.is, btc: !!m.btc, line: !!m.line })), ...Object.entries(MACRO_FIGURES).map(([name, m]) => ({ name, is: m.is, btc: true, line: false }))];
+
 /** A short, complete script: an option, a kept name, a function with a history and two plots. */
-export const EXAMPLE = `// The cumulative delta of the spot markets, with its 20-candle average.
+export const EXAMPLE = `// The cumulative delta of the spot markets and its average.
 len = option(type=number, default=20, min=2, label="Average (candles)")
 var delta = source(vbuy, type=spot) - source(vsell, type=spot)
 total = total + nz(delta)
-line(total, title="Spot CVD", color="rgb(46,155,255)")
-line(sma(total, len), title="Average", color="rgba(128,128,128,0.8)")`;
+line(total, title="Spot CVD", color="#2e9bff")
+line(sma(total, len), title="Average", color="#888")`;
 
 const callsOf = (kind: PlotKind): string[] => Object.entries(PLOTS).filter(([, k]) => k === kind).map(([name]) => `${name}(...)`);
 
@@ -261,7 +282,7 @@ export function referenceData(): Record<string, unknown> {
     rules: RULES, inputs: INPUTS, globals: GLOBALS, functions: FUNCTIONS,
     // Style keys one by one, an alias ("color (or lineColor)") as a key of its own.
     plots: PLOT_KINDS.map(p => ({ kind: p.kind, calls: callsOf(p.kind), fields: PLOT_FIELDS[p.kind], style: [...styleKeys(p.style), ...PLOT_COMMON.split(', ')], is: p.is })),
-    exchanges: Object.keys(EXCHANGES), notSupported: NOT_SUPPORTED, limits: LIMITS,
+    exchanges: Object.keys(EXCHANGES), daily: { macro: dailyNames(), coins: DAILY_COINS, prices: COIN_FIELDS }, notSupported: NOT_SUPPORTED, limits: LIMITS,
     errors: ERRORS.map(e => ({ code: e.code, message: errorSentence(e.code), when: e.when, ...(e.note ? { note: e.note } : {}), ...(e.shown ?? (e.wrong ? { wrong: e.wrong, right: e.right } : {})) })),
     warnings: WARNINGS.map(code => ({ code, message: warningSentence(code) })),
     example: EXAMPLE, tableExample: TABLE_EXAMPLE,
@@ -385,6 +406,7 @@ export function aiBundle(b: BundleInput): string {
   out.push('## Inputs', '', ...INPUTS.map(i => `- ${i.name}: ${i.is}`), '');
   out.push('## Other names', '', ...GLOBALS.map(g => `- ${g.name}: ${g.is}`), '');
   out.push('## Functions with a history', '', ...FUNCTIONS.map(f => `- ${f.call}: ${f.is}`), '');
+  out.push('## Daily histories', '', `- macro(name): ${dailyNames().map(d => d.name).join(', ')}`, `- coin(name, field): ${DAILY_COINS.join(', ')}; ${COIN_FIELDS.join(', ')}`, '');
   out.push('## Plots', '', `Every kind takes ${PLOT_COMMON}, and of the style only what its kind reads:`, '', ...PLOT_KINDS.map(p => `- ${callsOf(p.kind).join(' / ')}: ${p.is} Fields: ${PLOT_FIELDS[p.kind].join(', ')}. Style: ${p.style}.`), '');
   out.push('## Not supported', '', ...NOT_SUPPORTED.map(n => `- ${n}`), '');
   out.push(`## The script: ${quoted(b.name || 'New script')} (drawn ${b.place === 'map' ? 'on the map' : 'in a row of its own under the map'})`, '');

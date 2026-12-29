@@ -1,8 +1,13 @@
 import { t, tn } from '../i18n.ts';
 import { price } from '../format.ts';
 import { MOST_SCRIPT_BARS } from './bars.ts';
+import { COIN_FIELDS, DAILY_COINS, MACRO_FIGURES, MACRO_NAMES, nearest } from './daily.ts';
+import { MAX_DAILY } from './lang/analysis.ts';
 import type { ScriptError } from './lang/lexer.ts';
 import { MAX_TABLE_ROWS, MAX_TABLE_VALUES, type Warning } from './protocol.ts';
+
+/** What a name of `macro(...)` stands for, in a few words of English, as the reference has it. */
+const nameSaid = (name: string): string => (MACRO_NAMES[name] ?? MACRO_FIGURES[name])!.is.split(':')[0]!;
 
 /** What an error or a warning of a script says, in the page's language, with where it is. */
 export function errorText(e: ScriptError): string {
@@ -22,6 +27,10 @@ export function errorText(e: ScriptError): string {
     case 'unsupported': text = t('{what} is not part of the script language.', { what }); break;
     case 'too-deep': text = t('Nested too deeply.'); break;
     case 'too-many-sources': text = t('Too many different sets of markets: at most 24.'); break;
+    case 'macro-name': { const near = nearest(what); text = !what ? t('macro(...) needs an indicator name in quotes, or an option that holds one. The page loads its history before the script runs.') : near.length ? t('No Macro indicator is called “{what}”. Nearest: {names}.', { what, names: near.map(n => `${n} (${nameSaid(n)})`).join(', ') }) : t('No Macro indicator is called “{what}”. The language reference lists them all.', { what }); break; }
+    case 'coin-name': text = what ? t('There is no daily history for “{what}”. Coins: {coins}.', { what, coins: DAILY_COINS.join(', ') }) : t('coin(...) needs a coin in quotes, or an option that holds one. The page loads its history before the script runs.'); break;
+    case 'coin-field': text = t('The second value in coin(...) must be one of: {fields}.', { fields: COIN_FIELDS.join(', ') }); break;
+    case 'too-many-daily': text = t('Too many daily histories: at most {n}.', { n: MAX_DAILY }); break;
     case 'too-many-plots': text = t('Too many plots: at most 64.'); break;
     case 'unknown-name': text = t('{what} is not defined.', { what }); break;
     case 'not-callable': text = what ? t('{what} is not a function.', { what }) : t('This is not a function.'); break;
@@ -54,6 +63,10 @@ export function warningText(w: Warning, reads?: number): string {
     case 'no-plots': return t('The script draws nothing: add a plot such as line(...) or histogram(...).');
     case 'no-markets': return t('No market on the page matches {what}: it reads 0.', { what });
     case 'unset-option': return t('Option {what} is not set: give it a value below.', { what });
+    case 'log-scale': return t('“{what}” cannot be drawn with scale="log": it has values at or below zero, or is drawn from a base. It is drawn in equal steps instead.', { what });
+    case 'macro-btc': return t('Only Bitcoin has {what}. On other coins, it has no data.', { what });
+    case 'macro-coin': return t('Macro has no daily history for this coin. {what} has no data here.', { what });
+    case 'macro-flow': return t('Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here.');
     case 'unread-source': return t('A source(...) names its markets with something only the run can work out: it reads 0. Name them with a word, an option or options.name.');
     case 'liquidations-cut': return t('Some days held more liquidations than the source answers: the smallest are missing from lbuy and lsell.');
     case 'long-window': {

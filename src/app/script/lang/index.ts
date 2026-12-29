@@ -9,7 +9,7 @@ export {
 export {
   API_VERSION, DEPTH_FUNCTIONS, EXCHANGES, FULL_RUN_MS, MAX_PLOTS, MAX_SOURCES,
   PLOTS, RUN_MS, STEPS_PER_CANDLE,
-  analyze, exchangeOf, optionTable, persistentNames, sourceFilter, sourcesWith,
+  analyze, dailyWith, exchangeOf, optionTable, persistentNames, sourceFilter, sourcesWith,
   type Analysis,
 } from './analysis.ts';
 export { ScriptSyntaxError, tokenize, type Token, type TokenKind } from './lexer.ts';

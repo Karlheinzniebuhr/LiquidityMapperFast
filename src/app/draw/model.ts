@@ -185,7 +185,7 @@ function readAnchor(raw: unknown, reading = false): Anchor | null {
   return { t: a.t, p: a.p };
 }
 
-const TOOL = /^[a-z][a-z0-9-]{0,23}$/, OPT = /^[a-z][a-zA-Z0-9]{0,23}$/, PANE = /^[a-z][a-zA-Z0-9-]{0,31}$/;
+const TOOL = /^[a-z][a-z0-9-]{0,23}$/, OPT = /^[a-z][a-zA-Z0-9]{0,23}$/, PANE = /^[a-z][a-zA-Z0-9-]{0,71}$/;
 /** What was set for a tool, checked: at most 24 of them, each a word of its own form with a text, a number or a switch. */
 function readOpts(raw: unknown): DrawOpts {
   const out: Record<string, string | number | boolean> = {};

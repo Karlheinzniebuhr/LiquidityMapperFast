@@ -1,6 +1,6 @@
 {
  "name": "LiquidityMapperFast scripts",
- "version": 5,
+ "version": 6,
  "language": "JavaScript-shaped indicator scripts, run once per candle",
  "reference": "https://liquiditymapper.com/script-reference.md",
  "rules": [
@@ -9,11 +9,13 @@
   "A name assigned without var, let or const anywhere in the script (x = ...) keeps its value from candle to candle and starts at 0; x[1] is its value one candle back (x[n], n candles back; the first candle reads itself). Such names are one name whatever their case. A var, let or const starts again each candle.",
   "Plot calls, option(...), source(...), alert(...), table.row(...), table.place(...) and standing.* take named arguments: line(x, title=\"CVD\", color=red, lineWidth=2); a bare word as a named value is a text (title=CVD). Every other function goes by position and ignores a named one: write sma(x, 20), not sma(x, length=20).",
   "A plot's named arguments are its style, read once, at its first call: what changes from candle to candle goes in its values, by position or in a point object (a mark's text, tip and colour: mark(v, text, tip, colour) or mark({value: v, text: t, color: c}); a line's colour: line({value: x, color: c})). A level is the one plot that can be drawn from an earlier candle: level(price, from, to, text) starts it at the candle from names.",
-  "Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1} and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.",
+  "Plots are line, area, histogram, baseline, candlestick, plotbar, cloudarea, brokenarea, mark, level (each also as plotline, plothistogram, ...). Each takes title=, priceScaleId=, scaleMargins={top: 0.1, bottom: 0.1}, scale=\"log\" (equal steps are equal growth: for values that are all above zero, in a row of their own) and visible=, and the style its kind reads (see Plots: a candlestick has upColor and downColor, not color); a kind ignores the style it does not read. lineWidth is 1 to 6; lineStyle is 0 solid, 1 dotted, 2 dashed, 3 long dashes, 4 sparse dots. A point can be an object: line({time: time, value: x, color: c}) colours that candle's point.",
   "A table on the chart: table.row(\"Won\", won), table.columns(\"Long\", \"Short\"), optional band=[lo, hi] on table.row to highlight a price zone on hover, and table.place(...) for corner/size. Cell colour: {value: x, color: theme.up}.",
   "A script draws in a row of its own under the map, or on the map, where plots on the default price scale (priceScaleId right) stand at their prices and the others on scales of their own; the Draw setting in its panel chooses. $price.color colours the map's candles.",
   "A candle whose flow is known neither from the recording nor from Binance's own candles, or whose liquidations were not recorded (no candle reports them), reads NaN: the functions skip it (they do not take it as 0) and a plot draws nothing there. Use nz(x) where 0 is meant.",
   "Each call of a function with a history (sma, ema, cum, ...) keeps its own: call them at fixed places, not in a loop over windows (a loop would share one).",
+  "The Macro view runs scripts too, on the daily candles of the whole history of a coin (Bitcoin from 2010). A script is switched on for each view by itself. renderer.view is \"macro\" there and \"live\" on the live chart, renderer.coin is what the chart shows (BTC, ETH/BTC). In Macro there is no taker flow, open interest, order book and no standing level (they read NaN), a script placed on the map draws over the price and any other in a strip under it, table.place(...) does nothing (a table stands under the names of the lines) and alert(...) does not ring.",
+  "Begin a script with a comment that says in one sentence what it shows and in the next lines how to read it. The page shows that comment behind the script's ? button. Keep it, and bring it up to date, when you change the script.",
   "Lengths may be any expression (sma(x, options.length)); a window shorter than its length uses the values there are."
  ],
  "inputs": [
@@ -102,6 +104,14 @@
   {
    "name": "depthbooks()",
    "is": "How many order books of the set read (see askdepth) have their depth recorded for the candle: 0 where none was."
+  },
+  {
+   "name": "macro(name)",
+   "is": "An indicator of the Macro view at this candle, as the view shows it: macro(\"mvrvz\"), or in dollars for one it draws over the price: macro(\"realized\"). See Daily histories for the names. The name is written in quotes, or is an option that holds one, since the page loads the history before the run. Each day has one value; a day whose figure is not out yet reads the last one known. On candles shorter than a day it reads the last day that had ended when the candle began."
+  },
+  {
+   "name": "coin(name, field)",
+   "is": "Another coin's price in dollars, day by day, whatever the chart shows: coin(\"ETH\") is its close, coin(\"ETH\", \"high\") another price of the day (open, high, low, close). NaN before the coin's first day. It reads the same day as macro does."
   },
   {
    "name": "alert(text, sound=, when=)",
@@ -200,6 +210,11 @@
    "is": "The oldest of the last length values: x as it was length - 1 candles ago once there are that many (last(x, 2) is the candle before)."
   },
   {
+   "name": "percentrank",
+   "call": "percentrank(x, length)",
+   "is": "Where x stands among its last length values, or among all of them so far without a length: 0 the lowest, 100 the highest. percentrank(macro(\"mvrvz\")) is what the Macro view says as \"higher than 93 % of the days before\". NaN until there are 100 values, or length of them where that is less."
+  },
+  {
    "name": "stoch",
    "call": "stoch(close, high, low, length)",
    "is": "Where close stands between the lowest low and the highest high of the last length candles, 0 to 100."
@@ -279,6 +294,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A line through one value a candle; with lineType=1 each value is a level across its own candle, joined straight to the next (a value on one candle alone draws its level)."
@@ -302,6 +318,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A line with the area under it filled."
@@ -321,6 +338,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A bar a candle, from base (default 0) to the value."
@@ -346,6 +364,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A line coloured above and below baseValue, with the areas filled."
@@ -368,6 +387,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "Candles from {open, high, low, close} (avg_ohlc, ohlc, cum_ohlc, heikinashi)."
@@ -390,6 +410,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "Bars (a tick left for the open, right for the close) from {open, high, low, close}."
@@ -418,6 +439,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "The area between two values, cloudarea(lower, higher), filled and edged."
@@ -437,6 +459,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A band from lowerValue to higherValue a candle, without joining candles (a row of colour per candle: heat maps)."
@@ -460,6 +483,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A mark at a value, on the candles where the call gives one: mark(value, text, tip, colour), or mark({value: v, text: t, tip: s, color: c}). text (up to 24 characters) is shown on the chart; tip (up to 600, a new line with \\n) is what the pointer on the mark reads, with the script's name. A value that is not a number draws no mark there. Where marks would cover one another, a label is drawn as a dot and a text alone is left out, so they read when zoomed in. shape=tag names a line's newest value as a chart's price axis does: the plot's newest mark in view becomes a plate of its colour at the right edge, at the height of its value (its text, or the value where it has none), and the tags of a row (or of the map) are moved apart where they would cover each other, in the order of their values, with a short leader to a value a tag had to move from; give it on renderer.last for one tag at the newest value (position, offset and size do not apply to a tag)."
@@ -482,6 +506,7 @@
     "title",
     "priceScaleId",
     "scaleMargins",
+    "scale",
     "visible"
    ],
    "is": "A price held from one candle to a later one, or on to the right edge, named at its right end: level(value, from, to, text, colour), or level({value: v, from: t0, to: t1, text: s, color: c}). from and to are candles' starts in seconds, as time reads them (keep them in a name: start = time, then start[n] is the start of the candle n back); the level is drawn from the middle of the candle from names (this one where it names none) to the middle of the one to names, or on to the right edge where to is left out. Each level is kept at its from candle, so one call can draw many (one per candle), and a later call naming the same from replaces it: ends it, moves it, renames or recolours it; a value that is not a number takes it away. A from or to after this candle names this one. text (up to 24 characters) is shown on a plate at its right end, of the level's colour or of textColor; where names would cover one another, those running on to the edge and the newer go first and the others are left out. endShape draws a cross or a dot at the end of each level that ended."
@@ -516,6 +541,444 @@
   "WHITEBIT",
   "ASTER"
  ],
+ "daily": {
+  "macro": [
+   {
+    "name": "sma200w",
+    "is": "200-week average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "sma200d",
+    "is": "200-day average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "mayer",
+    "is": "Mayer Multiple",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "bmsb",
+    "is": "Bull-market support band: the 20-week average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "bmsb2",
+    "is": "Bull-market support band: the 21-week exponential average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "golden",
+    "is": "Golden Ratio Multiplier: the 350-day average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "ma2y",
+    "is": "Two-year multiplier: the two-year average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "picycle",
+    "is": "Pi Cycle Top: the 111-day average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "picycle2",
+    "is": "Pi Cycle Top: twice the 350-day average",
+    "btc": false,
+    "line": true
+   },
+   {
+    "name": "rsiw",
+    "is": "Weekly RSI, 0 to 100",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "rsim",
+    "is": "Monthly RSI, 0 to 100",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "fall",
+    "is": "Fall from the high: -0.5 is half of it",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "swing",
+    "is": "Yearly volatility: 0.6 is 60 % a year",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "pace",
+    "is": "Four-year growth: 0.3 is 30 % a year",
+    "btc": false,
+    "line": false
+   },
+   {
+    "name": "realized",
+    "is": "Realized price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "median",
+    "is": "Median cost",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "sthcost",
+    "is": "Cost of recent buyers",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "lthcost",
+    "is": "Cost of long-term holders",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "tmm",
+    "is": "True market mean",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "active",
+    "is": "Active price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "vaulted",
+    "is": "Vaulted price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "cointime",
+    "is": "Cointime price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "balanced",
+    "is": "Balanced price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "delta",
+    "is": "Delta price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "cvdd",
+    "is": "Value of days destroyed",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "terminal",
+    "is": "Terminal price",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "mvrv",
+    "is": "Market value to realized value",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "mvrvz",
+    "is": "MVRV Z-score",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "nupl",
+    "is": "Net unrealized profit and loss: 0.5 is half of the market value",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "lossshare",
+    "is": "Coins at a loss: 0.4 is 40 % of all coins",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "sth",
+    "is": "Recent buyers’ profit: the price over their cost",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "lthmvrv",
+    "is": "Long-term holders’ profit: the price over their cost",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "aviv",
+    "is": "Active value to investor value",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "woke",
+    "is": "Old coins moving: coins untouched for five years or more that moved in 30 days",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "lth",
+    "is": "Coins held long-term: 0.7 is 70 % of all coins",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "sopr",
+    "is": "Profit on coins that move",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "sthsopr",
+    "is": "Profit on coins recent buyers move",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "lthsopr",
+    "is": "Profit on coins long-term holders move",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "taken",
+    "is": "Gains against losses taken over 30 days: 0.8 is 80 % gains",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "liveliness",
+    "is": "Liveliness",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "cdd",
+    "is": "Holding time ended: days per existing coin over 30 days",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "reserve",
+    "is": "Reserve Risk",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "rhodl",
+    "is": "RHODL Ratio",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "exhaust",
+    "is": "Seller exhaustion",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "whales",
+    "is": "Coins at the largest addresses, as a share",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "small",
+    "is": "Coins at small addresses, as a share",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "nvt",
+    "is": "NVT Signal",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "exposed",
+    "is": "Coins with a known key, as a share",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "thermo",
+    "is": "Thermocap",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "puell",
+    "is": "Puell Multiple",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "hash",
+    "is": "Hash Ribbons: the 30-day over the 60-day average",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "hashrate",
+    "is": "Computing power, hashes per second over 14 days",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "hashprice",
+    "is": "Pay for computing power: dollars a day per petahash per second",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "fees",
+    "is": "Fees in miners’ pay over 30 days, as a share",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "power",
+    "is": "Power law",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "power2",
+    "is": "Power law: its floor",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "floors",
+    "is": "Power-law floors: the one by Mooij",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "floors2",
+    "is": "Power-law floors: the one by Sminston",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "rainbow",
+    "is": "Rainbow: its lowest band",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "s2f",
+    "is": "Stock-to-flow",
+    "btc": true,
+    "line": true
+   },
+   {
+    "name": "ahr999",
+    "is": "AHR999 index",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "supply",
+    "is": "Coins in circulation",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "profits",
+    "is": "Gains taken that day, in dollars, by coins that moved above their cost",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "losses",
+    "is": "Losses taken that day, in dollars, by coins that moved below their cost",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "coindays",
+    "is": "Holding time ended that day, in coin days",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "minerpay",
+    "is": "What miners were paid that day, in dollars: new coins and fees",
+    "btc": true,
+    "line": false
+   },
+   {
+    "name": "feespaid",
+    "is": "Fees paid that day, in dollars",
+    "btc": true,
+    "line": false
+   }
+  ],
+  "coins": [
+   "BTC",
+   "ETH",
+   "XRP",
+   "SOL",
+   "BNB",
+   "DOGE",
+   "ADA",
+   "TRX",
+   "LINK",
+   "ZEC",
+   "NEAR",
+   "AVAX",
+   "UNI",
+   "LTC",
+   "AAVE",
+   "FET",
+   "XLM",
+   "BCH",
+   "HBAR",
+   "FIL",
+   "DOT",
+   "DASH",
+   "INJ",
+   "ICP"
+  ],
+  "prices": [
+   "open",
+   "high",
+   "low",
+   "close"
+  ]
+ },
  "notSupported": [
   "try, catch, throw, switch, class, this, import, export, async, await, yield, delete, with",
   "for ... of and for ... in (use for (var i = 0; i < a.length; i++))",
@@ -532,6 +995,7 @@
   "characters": 60000,
   "plots": 64,
   "marketSets": 24,
+  "dailyHistories": 48,
   "stepsPerCandle": 40000,
   "runMilliseconds": 2500,
   "fullRunMilliseconds": 10000,
@@ -639,6 +1103,35 @@
    "note": "Met as the run starts, before the first candle, so nothing is drawn; Check does not count plots. Each plot call written in the text is one plot (a call in a loop is still one).",
    "wrong": "// 65 plot calls:\nline(1)\nline(2)\n// ... and so on, to\nline(65)",
    "right": "// at most 64 plot calls\nline(1)"
+  },
+  {
+   "code": "macro-name",
+   "message": "No Macro indicator is called “X”. Nearest: exhaust (Seller exhaustion), ahr999 (AHR999 index).",
+   "when": "reading",
+   "wrong": "line(macro(\"mvrv-z\"))",
+   "right": "line(macro(\"mvrvz\"))"
+  },
+  {
+   "code": "coin-name",
+   "message": "There is no daily history for “X”. Coins: BTC, ETH, XRP, SOL, BNB, DOGE, ADA, TRX, LINK, ZEC, NEAR, AVAX, UNI, LTC, AAVE, FET, XLM, BCH, HBAR, FIL, DOT, DASH, INJ, ICP.",
+   "when": "reading",
+   "wrong": "line(coin(\"ETHUSDT\"))",
+   "right": "line(coin(\"ETH\"))"
+  },
+  {
+   "code": "coin-field",
+   "message": "The second value in coin(...) must be one of: open, high, low, close.",
+   "when": "reading",
+   "wrong": "line(coin(\"ETH\", \"volume\"))",
+   "right": "line(coin(\"ETH\", \"high\"))"
+  },
+  {
+   "code": "too-many-daily",
+   "message": "Too many daily histories: at most 48.",
+   "when": "reading",
+   "note": "Each name of macro(...) and each price of each coin is one history, however often it is read.",
+   "wrong": "// 49 different histories:\nline(coin(\"BTC\", \"open\"))\nline(coin(\"BTC\", \"high\"))\n// ... and so on, to\nline(coin(\"UNI\", \"open\"))",
+   "right": "// at most 48 histories\nline(coin(\"BTC\", \"open\"))"
   },
   {
    "code": "unknown-name",
@@ -759,6 +1252,22 @@
    "message": "No market on the page matches X: it reads 0."
   },
   {
+   "code": "macro-btc",
+   "message": "Only Bitcoin has X. On other coins, it has no data."
+  },
+  {
+   "code": "macro-coin",
+   "message": "Macro has no daily history for this coin. X has no data here."
+  },
+  {
+   "code": "macro-flow",
+   "message": "Daily candles have no record of buying and selling, liquidations or the order book. Anything the script reads from them is empty here."
+  },
+  {
+   "code": "log-scale",
+   "message": "“X” cannot be drawn with scale=\"log\": it has values at or below zero, or is drawn from a base. It is drawn in equal steps instead."
+  },
+  {
    "code": "unset-option",
    "message": "Option X is not set: give it a value below."
   },
@@ -787,6 +1296,6 @@
    "message": "The table is cut: it holds at most 32 rows, each with at most 6 values."
   }
  ],
- "example": "// The cumulative delta of the spot markets, with its 20-candle average.\nlen = option(type=number, default=20, min=2, label=\"Average (candles)\")\nvar delta = source(vbuy, type=spot) - source(vsell, type=spot)\ntotal = total + nz(delta)\nline(total, title=\"Spot CVD\", color=\"rgb(46,155,255)\")\nline(sma(total, len), title=\"Average\", color=\"rgba(128,128,128,0.8)\")",
+ "example": "// The cumulative delta of the spot markets and its average.\nlen = option(type=number, default=20, min=2, label=\"Average (candles)\")\nvar delta = source(vbuy, type=spot) - source(vsell, type=spot)\ntotal = total + nz(delta)\nline(total, title=\"Spot CVD\", color=\"#2e9bff\")\nline(sma(total, len), title=\"Average\", color=\"#888\")",
  "tableExample": "// How often the next candle went the same way, after a rising and after a falling one.\nvar up = $price.close > $price.open, down = $price.close < $price.open\nif (wasUp) { ups = ups + 1; if (up) upsOn = upsOn + 1 }\nif (wasDown) { downs = downs + 1; if (down) downsOn = downsOn + 1 }\nwasUp = up; wasDown = down\nfunction share(part, all) { return all > 0 ? (100 * part / all).toFixed(0) + \"%\" : \"-\" }\nif (renderer.last) {\n  table.columns(\"After a rise\", \"After a fall\")\n  table.row(\"Candles\", ups, downs)\n  table.row(\"Went on\", {value: share(upsOn, ups), color: theme.up}, {value: share(downsOn, downs), color: theme.down})\n}"
 }

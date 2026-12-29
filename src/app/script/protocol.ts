@@ -55,6 +55,13 @@ export interface PlotOut {
   ends?: Float64Array | null;
 }
 
+/** Whether a plot asks for steps of equal growth (`scale="log"`); and whether it can have them: its every value is above zero, in view or not. */
+export const asksLog = (plot: Pick<PlotOut, 'style'>): boolean => plot.style.scale === 'log';
+const ABOVE = new WeakMap<PlotOut, boolean>();
+export function aboveZero(plot: PlotOut): boolean {
+  let is = ABOVE.get(plot); if (is === undefined) ABOVE.set(plot, is = Object.values(plot.fields).every(f => f.every(v => !(v <= 0)))); return is;
+}
+
 /** The candle a level starting at `s` ends at: its own end, or the newest of `n` candles for one that runs on. */
 export const levelEnd = (p: PlotOut, s: number, n: number): number => { const e = p.ends?.[s] ?? NaN; return Number.isFinite(e) ? e : n - 1; };
 
