@@ -134,7 +134,7 @@ test('the page offers it: under a split from the column, the Liq levels panel, t
   // Each new pane right under the one before it, the first after the last Depth pane.
   assert.match(main, /for \(const n of plan\.added\) \{ depthPlaceAfter\.set\(n, after\); after = depthCopyId\(n\); \}\n\s+store\.set\(plan\.patch\);/);
   const opener = (file: string, re: RegExp): void => assert.match(fs.readFileSync(file, 'utf8'), re, file);
-  opener('src/app/panes/heat-pane.ts', /toggleLevels\(button, this\.store, \{ oneSeries: \(\) => \{[\s\S]{0,600}?\}, depthFrom: null \}\);/);
+  opener('src/app/panes/heat-pane.ts', /toggleLevels\(button, this\.store, \{ oneSeries: \(\) => \{[\s\S]{0,600}?\}, depthFrom: null, map: button === this\.#liqPhone \}\);/);
   // The phone's Liq tab's buttons are the control since 2026-11-29; it opens the Levels control only at Scales, from its sliders key
   // (2026-12-09), and a phone offers no Depth panels (`levelsOffers.depth` above answers null there).
   const liqTab = fs.readFileSync('src/app/panes/liq-pane.ts', 'utf8');

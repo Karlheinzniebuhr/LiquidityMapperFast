@@ -153,7 +153,8 @@ test('a drawing in a pane under the price keeps its pane and readings of any siz
   const made = { ...newDrawing('trend', [at(0, -1.2), at(9, 0)], T), pane: 'mvrvz' }, read = readDrawing(JSON.parse(JSON.stringify({ ...made, alert: true, alertOnce: true })))!;
   assert.equal(read.pane, 'mvrvz'); assert.deepEqual(read.points.map(q => q.p), [-1.2, 0]); assert.equal(read.alert, false); assert.equal(read.alertOnce, false); assert.ok(fits(made));
   assert.equal(readDrawing({ ...made, pane: undefined }), null, 'on the price there is nothing at or below zero'); assert.ok(!fits({ ...made, pane: undefined }));
-  for (const pane of ['', 'RSI', 'a b', '<b>', 7, null, 'x'.repeat(40)]) assert.equal(readDrawing({ ...made, pane }), null, `${String(pane)} is no pane`);
+  for (const pane of ['', 'RSI', 'a b', '<b>', 7, null, 'x'.repeat(80)]) assert.equal(readDrawing({ ...made, pane }), null, `${String(pane)} is no pane`);
+  assert.equal(readDrawing({ ...made, pane: 'script-1b4e28ba-2fa1-11d2-883f-0016d3cca427' })!.pane, 'script-1b4e28ba-2fa1-11d2-883f-0016d3cca427', 'the strip of a script is one too');
   assert.equal(readDrawing({ ...newDrawing('position', [at(0, 100), at(3, 95), at(3, 110)], T), pane: 'rsim' }), null, 'a position is of prices alone'); assert.equal(readDrawing({ ...newDrawing('level', [at(0, 70)], T), pane: 'rsim', points: [{ t: T, p: null }] }), null);
   const doc = readDoc({ version: 5, coins: { BTC: [made, newDrawing('level', [at(0, 81_000)], T + 1)] } })!; assert.equal(doc.version, 5); assert.equal(doc.coins.BTC!.length, 2); assert.equal(versionOf({ BTC: [doc.coins.BTC![1]!] }), 1);
   const back = importInto({ version: 1, coins: {} }, exportText(doc), T + 5); assert.equal(back.added, 2); assert.equal(back.doc.version, 5); assert.equal(back.doc.coins.BTC!.find(d => d.pane)?.pane, 'mvrvz', 'and through a file');

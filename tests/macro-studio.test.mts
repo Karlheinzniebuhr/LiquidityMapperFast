@@ -17,7 +17,7 @@ function open(kept: Partial<GaugeLook> = {}): { studio: MacroStudio; root: FakeE
   const told = new Set<() => void>(); let contents = 'price';
   const page = {
     get contents() { return contents; }, tell: (f: () => void) => { told.add(f); return () => { told.delete(f); }; },
-    settings, coin: 'BTC', palette: PALETTES.nightfall, compass: { offered: false }, replaying: false, drawing: { out: false }, bar: { root: document.createElement('div'), fit: () => { seen.fits++; } },
+    settings, coin: 'BTC', palette: PALETTES.nightfall, compass: { offered: false }, replaying: false, drawing: { out: false }, scripts: { on: [] }, bar: { root: document.createElement('div'), fit: () => { seen.fits++; } },
     spanNow: () => 'all', reading: () => ({ place: 0.5, early: false, ready: true }), allOn: () => null, tryLook: (look: GaugeLook | null) => { seen.looks.push(look); }, showCatalogue: () => { seen.catalogue++; }, candlesIn: () => null, mirror: (_: unknown, p: Palette) => { seen.mirrored.push(p); },
   } as unknown as MacroPage;
   const studio = new MacroStudio(page), root = studio.build({ changed: chosen => { seen.chosen.push(chosen); }, say: words => { seen.said.push(words); } }) as unknown as FakeElement;
