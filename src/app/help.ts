@@ -409,6 +409,7 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
     body: [t('A line rising means the group bought more at market than it sold. Each starts at zero at the left edge, and the figure beside it is its net over the span drawn. The top row is everyone on Hyperliquid BTC, not every exchange as in the other views: the rows under it add up to it.'),
       t('The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.'),
       t("A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known."),
+      t("Point at a row, and its traders' PnL positions light up on the chart while the others step back. PnL positions must be switched on."),
       t("Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group's position shrank. One large wallet can be most of a group's flow. The recording begins on 8 December 2026 and moves a minute at a time.")],
   },
   trades: {
@@ -419,7 +420,8 @@ export const HELP: Readonly<Record<HelpId, HelpTopic>> = {
       t('Group by sets what a row is: each order, a second, a minute, five or fifteen minutes, or a length of your own. The size menu leaves out smaller orders before they are added up. Older blocks come from what the page already holds: any size from its per-second record, from $25,000 from its recording, smaller sizes only from when it began listening.'),
       t('In Each order, new orders come down from the top as they arrive, and a burst (one exchange\'s orders on one side within a tenth of a second) is one row, ×5 saying how many (Group bursts, in the settings). A bar after the price grows with the square root of the order\'s dollars: full at about the largest order in ten at that size floor ($50,000 from $1,000), a mark past it. The box beside a row gives its scale.'),
       t('Point at the list, or the details beside it, to hold it still, and move away to let it go (scrolled back, it stays); a key at its foot counts what came meanwhile and brings it back to now. The block you point at is marked on the map and the panes, and a click chooses it for the details beside a wide list and takes the map to its time. On a phone a tap opens its details.'),
-      t('+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.')],
+      t('+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.'),
+      t("Click an order in the two columns to mark it on the chart. A dot beside an order means its position is known: the position's circle and its line light up too. Esc or a second click lets go.")],
   },
   book: {
     title: t('Order book'), guide: 'order-book',

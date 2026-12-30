@@ -2759,6 +2759,10 @@
  "Flow column view": "Ansicht der Flow-Spalte",
  "Since {time}": "Seit {time}",
  "Click to show it on the map": "Klicken, um sie auf der Karte zu zeigen",
+ "Click to show the position on the chart": "Klicken, um die Position im Chart zu zeigen",
+ "Switch on PnL positions and a click shows the position too.": "Schalte PnL-Positionen ein, dann zeigt ein Klick auch die Position.",
+ "Let go": "Loslassen",
+ "Back to it on the chart": "Im Chart dorthin zurück",
  "Not the replay: live orders since {time}": "Nicht die Wiedergabe: Live-Orders seit {time}",
  "Long / short position": "Long-/Short-Position",
  "Long / short position: an entry, a stop and a target over a stretch of time, with how far each is and the risk/reward. A stop below the entry makes it a long, above it a short.": "Long-/Short-Position: ein Einstieg, ein Stop und ein Ziel über eine Zeitspanne, mit dem Abstand jedes Preises und dem Chance-Risiko-Verhältnis. Ein Stop unter dem Einstieg macht sie zum Long, darüber zum Short.",
@@ -4738,6 +4742,11 @@
   "one": "{n} Order im Chart hervorgehoben",
   "other": "{n} Orders im Chart hervorgehoben"
  },
+ "{n} positions lit on the chart": {
+  "one": "{n} Position im Chart hervorgehoben",
+  "other": "{n} Positionen im Chart hervorgehoben"
+ },
+ "Switch on PnL positions and this group's positions light up on the chart.": "Schalte PnL-Positionen ein, dann leuchten die Positionen dieser Gruppe im Chart auf.",
  "{n} liquidations lit on the chart": {
   "one": "{n} Liquidation im Chart hervorgehoben",
   "other": "{n} Liquidationen im Chart hervorgehoben"
@@ -5348,6 +5357,7 @@
  "A line rising means the group bought more at market than it sold. Each starts at zero at the left edge, and the figure beside it is its net over the span drawn. The top row is everyone on Hyperliquid BTC, not every exchange as in the other views: the rows under it add up to it.": "Steigt eine Linie, hat die Gruppe am Markt mehr gekauft als verkauft. Jede beginnt am linken Rand bei null, und die Zahl daneben ist ihr Netto über die gezeichnete Spanne. Die oberste Zeile ist jeder auf Hyperliquid BTC, nicht jede Börse wie in den anderen Ansichten: Die Zeilen darunter ergeben zusammen diese.",
  "The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.": "Die Zeilen teilen eine Skala: Ein Dollar ist in jeder gleich hoch, und eine kleine Gruppe sieht klein aus; die gepunktete Linie ist null. Die oberste Zeile hat ihre eigene Skala.",
  "A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known.": "Ein Trader zählt zu der Gruppe der letzten Prüfung vor dem Trade. Der Gesamtgewinn schließt offene Positionen ein, daher kann schon eine Kursbewegung einen Trader in eine andere Gruppe bringen. Ohne Label sind die Trader, deren Gruppe nicht bekannt ist.",
+ "Point at a row, and its traders' PnL positions light up on the chart while the others step back. PnL positions must be switched on.": "Zeige auf eine Zeile, und die PnL-Positionen ihrer Trader leuchten im Chart auf, während die anderen zurücktreten. PnL-Positionen müssen eingeschaltet sein.",
  "Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group's position shrank. One large wallet can be most of a group's flow. The recording begins on 8 December 2026 and moves a minute at a time.": "Gezählt werden nur Orders zum Marktpreis, nicht ausgeführte ruhende Orders: Eine fallende Linie beweist nicht, dass die Position einer Gruppe geschrumpft ist. Eine einzige große Wallet kann den Großteil des Flows einer Gruppe ausmachen. Die Aufzeichnung beginnt am 8. Dezember 2026 und rückt minutenweise vor.",
  "By trader": "Nach Trader",
  "+PnL | −PnL": "+PnL | −PnL",
@@ -5362,6 +5372,7 @@
  "No trader groups recorded for this window.": "Für dieses Fenster sind keine Trader-Gruppen aufgezeichnet.",
  "Some of this window is not read yet: the figures (≈) leave it out.": "Ein Teil dieses Fensters ist noch nicht gelesen: Die Zahlen (≈) lassen ihn aus.",
  "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "+PnL | −PnL im ersten Menü stellt die Marktorders von Hyperliquid BTC in zwei Spalten: links die Trader, die insgesamt im Plus sind, rechts die im Minus. Unter Jede Order bewegen sich die Spalten getrennt, jede im Tempo ihrer eigenen Orders, sodass eine, die plötzlich losläuft, sofort auffällt; die Orders kommen einige Sekunden nach ihrem Handel. In Zeitblöcken stehen beide Gruppen in einer Zeile. Teil von Plus.",
+ "Click an order in the two columns to mark it on the chart. A dot beside an order means its position is known: the position's circle and its line light up too. Esc or a second click lets go.": "Klicke in den beiden Spalten auf eine Order, um sie im Chart zu markieren. Ein Punkt neben einer Order heißt, dass ihre Position bekannt ist: Dann leuchten auch der Kreis der Position und ihre Linie auf. Esc oder ein zweiter Klick lässt sie los.",
  "Show blocks of 1 minute": "Blöcke von 1 Minute zeigen",
  "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "Einzelne Orders nach Trader-Gruppe gibt es nur live. Wähle in einer Wiedergabe Blöcke ab einer Minute.",
  "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "Der Server sendet noch keine einzelnen Orders nach Trader-Gruppe. Blöcke ab einer Minute sind verfügbar.",
@@ -9559,6 +9570,10 @@
  "Mine": "Meine",
  "By PnL": "Nach PnL",
  "One trader makes this step": "Diese Stufe stammt von einem Trader",
+ "Their position": "Position des Traders",
+ "Makes here": "Gewinn dort",
+ "Loses here": "Verlust dort",
+ "{made} ({move} from {entry})": "{made} ({move} ab {entry})",
  "One trader makes most of this step": "Großteil der Stufe von einem Trader",
  "This trader": "Dieser Trader",
  "Everyone else": "Alle anderen",

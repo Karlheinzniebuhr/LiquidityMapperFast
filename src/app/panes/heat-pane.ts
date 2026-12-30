@@ -72,7 +72,7 @@ import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, footprin
 import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, wrapWithin, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
-import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
+import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, frameWindow, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
 import { goToBounds, goToTimeWindow, overviewFitPrices, sameBounds, type PriceFit } from './go-to.ts';
 import { language, t, tn } from '../i18n.ts';
 import { el, setHidden } from '../dom.ts';
@@ -164,6 +164,7 @@ import { TpoLayer, type TpoFrame } from '../tpo/layer.ts';
 import type { TpoInfo } from '../tpo/panel.ts';
 import { paneFrames, type PaneJob } from './pane-frames.ts';
 import type { LegendBlock } from '../positions/legend.ts';
+import type { StepPoint } from '../positions/named.ts';
 import type { SkironOnChart } from '../inner/skiron-chart.ts';
 import { HEAD_ALPHA, HEAD_INSET, HEAD_PITCH, PLATE_H, TOOLS_TOP, bodyFont, firstLine, footScale, headBand, liqHeading, nameFont, plateTop, roleFont, roleInk, rowNameSize, rowNameTop, toolsH, toolsRight, type HeadLine } from '../map-top.ts';
 
@@ -426,7 +427,7 @@ const splitAsked = (state: AppState): number[] => splitLadder(state).map(splitWi
 /** The traders waiting at each price beside a column's take profits, with what still stands of those (take-breadth.ts). */
 interface TakeCounts { b: TakeBreadth; s: LiqStanding }
 /** A circle on a curve of the column as drawn: its middle, its step across, a row's and a bin's height in price, what the curve is of and the step one trader makes (one-trader.ts). */
-interface TakeCircle { x: number; y: number; from: number; to: number; step: number; bin: number; kind: LevelsKind; mark: TraderStep }
+interface TakeCircle { x: number; y: number; from: number; to: number; step: number; bin: number; kind: LevelsKind; mark: TraderStep; group: LiqGroup }
 /** The least width in pixels of a step of liquidations or stops that gets a circle: one a hair wide says nothing of the curve. */
 const CIRCLE_TALL = 9;
 /** A column's box as the overlay asks for it, drawn on the pointer's layer; a circle's is joined `to` it by a line, both in its colour. */
@@ -727,6 +728,13 @@ export class HeatPane {
   circlesLit: (() => boolean) | null = null;
   /** The circles of the bar of Market orders read there (`Positions.paintBar`), on the pointer's layer. */
   positionsBar: ((ctx: CanvasRenderingContext2D, pw: number, ph: number) => void) | null = null;
+  /** The circle on a curve pointed at, told once a drawing of the map (null: none), what its card says of its trader's position beside the step, and a click on it (positions/named-link.ts). */
+  stepAt: ((s: StepPoint | null) => void) | null = null;
+  stepCard: ((s: StepPoint) => InfoLine[] | null) | null = null;
+  stepLeads: ((s: StepPoint) => boolean) | null = null;
+  stepClick: ((s: StepPoint, box: { x: number; y: number; w: number; h: number }) => boolean) | null = null;
+  /** The plate at the plot's edge that leads to a named position's circle out of the view: whether one is at (`x`, `y`), and a click there. */
+  plateAt: ((x: number, y: number, click: boolean) => boolean) | null = null;
   /** The bar read in Market orders while a lane is pointed at, or clicked (`held`): shaded across the map on the pointer's layer. */
   paneBar: (() => { from: number; to: number; held: boolean } | null) | null = null;
   /** The bar of Flow history, or the row of the flow column, read there, whose own marks light up on the map (`#link`), and who is told what the map shows of it. */
@@ -2301,8 +2309,9 @@ export class HeatPane {
    * Centre the map on `t` at its current time span, leaving follow-live off. Without `price`, fits the price axis to the candles there (and
    * to overview history on arrival when candles do not cover the view). With a positive finite `price` (e.g. a position's "Show on map"),
    * centres the price axis on `price` with a sensible candle-fit height, and keeps `price` centred if overview history later refits the height.
+   * `across`: where in the plot's width `t` stands instead of its middle (`clearMiddle`: beside an open panel).
    */
-  goTo(t: number, price?: number): void {
+  goTo(t: number, price?: number, across = 0.5): void {
     if (!Number.isFinite(t)) return;
     this.#demo = null; this.#stopFling();
     const v = this.view, state = this.store.state, tf = TIMEFRAMES[state.timeframe] ?? 3_600_000;
@@ -2312,6 +2321,7 @@ export class HeatPane {
     const range = candlePriceRange(state.candles, tf, t0, t1);
     const target = price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
     v.set(goToBounds(v, t, range, { minSpanMs: TIME_SPAN_MS.min, fallbackSpanMs: tf * 80, ...(target !== undefined ? { price: target } : {}) }));
+    if (across !== 0.5) { const by = (0.5 - across) * (v.t1 - v.t0); v.set({ t0: v.t0 + by, t1: v.t1 + by, p0: v.p0, p1: v.p1 }); }
     // Planned on the candles that are drawn (`state.candles`), as the line is cut on them: where they cover the view there is no line to fit to.
     this.#priceFit = priceOverviewNeeded(state.candles, tf, v, this.plotW, Date.now())
       ? { bounds: v.clone(), ...(target !== undefined ? { price: target } : {}) }
@@ -2723,6 +2733,7 @@ export class HeatPane {
     // The liquidation column, then the profile column: the book as it is now, not shown in replay, which has no book of its moment.
     this.#barMax = [];
     if (liqColumnW(state)) this.#paintLiqColumn(ctx, state, pw, ph); else { this.#liqScale = null; this.#liqSubs = null; this.#liqDrawnSet = null; this.#placeLiqHistory(null, liqHeading(document.documentElement.dataset.frame, 0, false)); this.#placeLiqKind(null, 0, state); }
+    const step = this.#takeCircleAt(); this.stepAt?.(step ? this.#stepOf(step) : null);
     if (state.show.profile && !replaying()) this.#paintProfile(ctx, state, pw, ph);
     if (this.#profileHover?.column === 'seam' && !replaying()) this.#paintSeam(ctx, state, pw, ph);
     if (tradedShown(state)) this.#paintTraded(ctx, state, pw, ph);
@@ -3037,6 +3048,19 @@ export class HeatPane {
     const v = this.view;
     v.set(focusWindow(v, box));
     this.store.set({ followLive: false }); this.#priceHeld = false; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
+  }
+
+  /** Show `at`, and `from` with it where both fit, at the zoom of now, moving no further than it takes (`frameWindow`): an order of the Tape clicked, and its position's circle. */
+  bringIn(at: { t: number; p: number }, from: { t: number; p: number } | null): void {
+    const v = this.view, next = frameWindow(v, at, from);
+    if (!next) return;
+    this.#demo = null; this.#stopFling(); v.set(next);
+    this.store.set({ followLive: false }); this.#priceHeld = false; this.#liveMargin = v.t1 - pageNow(); this.#rasteredKey = ''; this.onView(); this.invalidate();
+  }
+  /** The legend's right end and foot, in the plot's px, with the levels' line under it: what stands at the plot's left edge keeps clear of them. */
+  get legendEnd(): { right: number; bottom: number } {
+    const box = this.#legendBox, note = this.store.state.liqLevels.on ? this.#liqNoteBox : null;
+    return note ? { right: Math.max(box.right, note.x1), bottom: Math.max(box.bottom, note.bottom) } : box;
   }
 
   /**
@@ -6686,8 +6710,8 @@ export class HeatPane {
     ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.lineJoin = 'miter';
     if (liqProf) paintInnerCurves(ctx, liqCurves(liqProf, price), xOf, q => v.yOf(q, ph), p.candleDown, p.candleUp);
     if (tprof) this.#paintTakeCurve(ctx, tprof, price, bx, width, maxTake, ph, ownTakes ? 0.94 : 1);
-    if (!alone && set.levels) this.#paintCircles(ctx, set.levels.kind, set.levels, s, prof, null, ph, usd => xOf({ p: 0, usd }));
-    if (counts && set.levels) this.#paintTakeCounts(ctx, set.levels, counts, breadthMax(counts.b, counts.s, v.p0, v.p1), x0, ph, alone ? prof : tprof, usd => xOf({ p: 0, usd: alone ? usd : usd / Math.max(1, maxTake) * maxCum * (ownTakes ? 0.94 : 1) }));
+    if (!alone && set.levels) this.#paintCircles(ctx, set.levels.kind, set.levels, s, prof, null, ph, usd => xOf({ p: 0, usd }), set.view.group);
+    if (counts && set.levels) this.#paintTakeCounts(ctx, set.levels, counts, breadthMax(counts.b, counts.s, v.p0, v.p1), x0, ph, alone ? prof : tprof, usd => xOf({ p: 0, usd: alone ? usd : usd / Math.max(1, maxTake) * maxCum * (ownTakes ? 0.94 : 1) }), set.view.group);
     // What the curves leave out above and below the view, at their ends.
     this.#beyondSaid = { above: false, below: false };
     this.#paintBeyond(ctx, s, price, x0, W, ph, alone ? p.candleDown : p.candleUp, alone ? p.candleUp : p.candleDown);
@@ -6805,7 +6829,7 @@ export class HeatPane {
     const drawn: { x0: number; W: number; width: number; maxCum: number; set: LiqSet; takes: LiqStanding | null; inset: number }[] = [];
     subs.forEach((sub, i) => {
       const prof = profs[i] ?? null, set = sets[i] ?? null, scale = scales[i]!;
-      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i), ownTakes ? 0.94 : 1, set.levels?.kind === 'both' ? set.partStandings() : null, stands[i] ?? null, set.levels, counts[i] ?? null, Math.max(...runOf(i).map(j => most[j] ?? 1))); const inset = counts[i] ? BREADTH_W + BREADTH_GAP : 0; drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6 - inset, maxCum: scale.maxCum, set, takes: tprofs[i] ? tss[i] ?? null : null, inset }); return; }
+      if (prof && set) { this.#paintLiqSub(ctx, prof, tprofs[i] ?? null, sub, scale, step, price, ph, takeMax(i), ownTakes ? 0.94 : 1, set.levels?.kind === 'both' ? set.partStandings() : null, stands[i] ?? null, set.levels, counts[i] ?? null, Math.max(...runOf(i).map(j => most[j] ?? 1)), cols[i]!.group); const inset = counts[i] ? BREADTH_W + BREADTH_GAP : 0; drawn.push({ x0: sub.x0, W: sub.w, width: sub.w - 6 - inset, maxCum: scale.maxCum, set, takes: tprofs[i] ? tss[i] ?? null : null, inset }); return; }
       const why = !live ? t('Liquidation levels show the live market only.') : (set ? liqWhy(set, set.asOfs().liq) : '') || t('Liquidation levels are loading.');
       // Under the heading band (`#liqHeadH`, History's row included), which is painted over the rows at 0.9: the first lines were
       // drawn under it and veiled until 2026-11-21.
@@ -6902,7 +6926,7 @@ export class HeatPane {
    * the take profits (`tprof`: the left column's, or each column's own under the traders split by their PnL), their dashed curve on `takeMax`
    * (`#paintTakeCurve`), never in the levels' curve. Never take profits on alone: a split always has liquidations or stops to draw.
    */
-  #paintLiqSub(ctx: CanvasRenderingContext2D, prof: ReturnType<typeof liqProfile>, tprof: ReturnType<typeof liqProfile> | null, sub: Sub, scale: SubScale, step: number, price: number, ph: number, takeMax = 1, takeShare = 0.94, parts: LiqParts | null = null, standing: LiqStanding | null = null, levels: LiqLevels | null = null, counts: TakeCounts | null = null, most = 1): void {
+  #paintLiqSub(ctx: CanvasRenderingContext2D, prof: ReturnType<typeof liqProfile>, tprof: ReturnType<typeof liqProfile> | null, sub: Sub, scale: SubScale, step: number, price: number, ph: number, takeMax = 1, takeShare = 0.94, parts: LiqParts | null = null, standing: LiqStanding | null = null, levels: LiqLevels | null = null, counts: TakeCounts | null = null, most = 1, group: LiqGroup = 'all'): void {
     // The strip of traders at its left edge (take-breadth.ts), the bars and curves beside it.
     const inset = counts ? BREADTH_W + BREADTH_GAP : 0, p = this.#palette, v = this.view, x0 = sub.x0 + inset, width = sub.w - 6 - inset, maxLevel = scale.maxLevel, maxCum = scale.maxCum;
     const curves = liqCurves(prof, price), xOf = (q: CurvePoint): number => x0 + Math.min(1, q.usd / maxCum) * width;
@@ -6927,8 +6951,8 @@ export class HeatPane {
     ctx.globalAlpha = 1; ctx.lineWidth = 1; ctx.lineJoin = 'miter';
     if (inner) paintInnerCurves(ctx, liqCurves(inner, price), xOf, q => v.yOf(q, ph), p.candleDown, p.candleUp);
     if (tprof) this.#paintTakeCurve(ctx, tprof, price, x0, width, takeMax, ph, takeShare);
-    if (standing && levels) this.#paintCircles(ctx, levels.kind, levels, standing, prof, null, ph, usd => xOf({ p: 0, usd }));
-    if (counts && tprof && levels) this.#paintTakeCounts(ctx, levels, counts, most, sub.x0, ph, tprof, usd => x0 + Math.min(1, usd / Math.max(1, takeMax)) * width * takeShare);
+    if (standing && levels) this.#paintCircles(ctx, levels.kind, levels, standing, prof, null, ph, usd => xOf({ p: 0, usd }), group);
+    if (counts && tprof && levels) this.#paintTakeCounts(ctx, levels, counts, most, sub.x0, ph, tprof, usd => x0 + Math.min(1, usd / Math.max(1, takeMax)) * width * takeShare, group);
     if (standing) this.#paintBeyond(ctx, standing, price, sub.x0, sub.w, ph, p.candleUp, p.candleDown);
   }
 
@@ -6939,18 +6963,18 @@ export class HeatPane {
   }
 
   /** The strip of traders at a column's left edge (`x0`), and a circle on every step of the take profits' curve (`prof`, across by `xOf`) that one trader makes. */
-  #paintTakeCounts(ctx: CanvasRenderingContext2D, levels: LiqLevels, c: TakeCounts, most: number, x0: number, ph: number, prof: ReturnType<typeof liqProfile> | null, xOf: (usd: number) => number): void {
+  #paintTakeCounts(ctx: CanvasRenderingContext2D, levels: LiqLevels, c: TakeCounts, most: number, x0: number, ph: number, prof: ReturnType<typeof liqProfile> | null, xOf: (usd: number) => number, group: LiqGroup): void {
     const p = this.#palette, v = this.view, color = { long: p.candleUp, short: p.candleDown }, yOf = (q: number): number => v.yOf(q, ph);
     paintBreadth(ctx, breadthBars(c.b, c.s, v.p0, v.p1), c.b.step, most, x0, yOf, color, p.line, ph);
-    if (prof) this.#paintCircles(ctx, 'takes', levels, c.s, prof, c.b, ph, xOf);
+    if (prof) this.#paintCircles(ctx, 'takes', levels, c.s, prof, c.b, ph, xOf, group);
   }
 
   /** A circle on every step of a curve (`prof`, across by `xOf`) that one trader makes, in the curve's colour: take profits by the server's counts (`breadth`), liquidations and stops by each price's largest. */
-  #paintCircles(ctx: CanvasRenderingContext2D, kind: LevelsKind, levels: LiqLevels, s: LiqStanding, prof: ReturnType<typeof liqProfile>, breadth: TakeBreadth | null, ph: number, xOf: (usd: number) => number): void {
+  #paintCircles(ctx: CanvasRenderingContext2D, kind: LevelsKind, levels: LiqLevels, s: LiqStanding, prof: ReturnType<typeof liqProfile>, breadth: TakeBreadth | null, ph: number, xOf: (usd: number) => number, group: LiqGroup): void {
     const p = this.#palette, yOf = (q: number): number => this.view.yOf(q, ph), takes = kind === 'takes';
     const steps = traderSteps(levels, s, prof, breadth).filter(q => takes || xOf(q.usd + q.tall / 2) - xOf(q.usd - q.tall / 2) >= CIRCLE_TALL);
     paintOneTrader(ctx, steps, xOf, yOf, takes ? { long: p.candleUp, short: p.candleDown } : { long: p.candleDown, short: p.candleUp }, p.panel);
-    for (const mark of steps) this.#takeCircles.push({ x: xOf(mark.usd), y: yOf(mark.p), from: xOf(mark.usd - mark.tall / 2), to: xOf(mark.usd + mark.tall / 2), step: prof.step, bin: levels.step, kind, mark });
+    for (const mark of steps) this.#takeCircles.push({ x: xOf(mark.usd), y: yOf(mark.p), from: xOf(mark.usd - mark.tall / 2), to: xOf(mark.usd + mark.tall / 2), step: prof.step, bin: levels.step, kind, mark, group });
   }
 
   /** The circles of the frame drawn last on the liquidation column, for the tests and by hand. */
@@ -6960,8 +6984,7 @@ export class HeatPane {
   get laneCircles(): readonly CurveCircle[] { return this.#liqLanes?.circles ?? []; }
 
   /** The circle under the pointer on the liquidation column, the nearest one in reach (none under the heading, which covers them), or null. */
-  #takeCircleAt(): TakeCircle | null {
-    const hv = this.#profileHover;
+  #takeCircleAt(hv: { x?: number; y: number; column: 'liq' | 'book' | 'seam' } | null = this.#profileHover): TakeCircle | null {
     if (hv?.column !== 'liq' || hv.x === undefined) return null;
     let on: TakeCircle | null = null, least = this.#pin ? CIRCLE_REACH_TOUCH : CIRCLE_REACH;
     for (const c of this.#takeCircles) { const d = Math.hypot(c.x - hv.x, c.y - hv.y); if (d <= least && c.y > this.#liqHeadH) { least = d; on = c; } }
@@ -6975,18 +6998,37 @@ export class HeatPane {
   #paintTakeCircle(ctx: CanvasRenderingContext2D, price: number, x0: number, ph: number, W: number): boolean {
     const c = this.#takeCircleAt(), f = c?.mark;
     if (!c || !f) return false;
-    this.#profileBox = { lines: this.#circleCard(c, price), y: c.y, placement: 'center', to: { x: c.x, color: this.#litStep(ctx, c, x0, W, ph, this.#palette.panel) } };
+    // Where the trader's position is shown with it, a line runs level from now to this circle (positions/named.ts): the card stands on the far side of it from the price.
+    const more = this.stepCard ? this.stepCard(this.#stepOf(c)) : [], above = c.mark.at > price, room = above ? c.y - this.#liqHeadH : ph - c.y, up = room > 240 ? above : !above;
+    const color = this.#litStep(ctx, c, x0, W, ph, this.#palette.panel);
+    if (more) this.#profileBox = { lines: [...this.#circleCard(c, price), ...more], y: c.y, placement: this.stepCard ? up ? 'up' : 'down' : 'center', to: { x: c.x, color } };
     return true;
   }
+  /** A circle as what stands behind it is asked about (positions/named.ts): the position its largest order closes, and where it stands. A curve of take profits has the shorts' on its `long` side. */
+  #stepOf(c: TakeCircle): StepPoint {
+    const { mark: m, kind, group } = c, takes = kind === 'takes', k = Math.floor(m.at / c.bin);
+    return { key: `${kind}|${group}|${m.side}|${k}`, kind, group, k, closes: takes ? m.side === 'long' ? 'short' : 'long' : m.side, usd: m.own, price: m.at, waiting: m.top, x: c.x, y: c.y, ink: circleColor((m.side === 'long') === takes ? 'long' : 'short', this.#palette) };
+  }
+  /** The circles on the column's curves as drawn last, for a held one's line (`StepPoint.key`). */
+  stepDrawn(key: string): StepPoint | null { for (const c of this.#takeCircles) { const s = this.#stepOf(c); if (s.key === key) return s; } return null; }
+  /** The circle at a place of the column a click on which leads to its trader (`stepLeads`), or null. */
+  #leadsAt(x: number, y: number): TakeCircle | null { const c = x > this.plotW ? this.#takeCircleAt({ x, y, column: this.#besideAt(x) ?? 'book' }) : null; return c && this.stepLeads?.(this.#stepOf(c)) ? c : null; }
+  /** A press on a circle: on the release a click on it, once it travels a selection on the column, as a press beside it is. */
+  #stepPress: { x: number; y: number; circle: TakeCircle } | null = null;
+  #clickStep(c: TakeCircle): boolean {
+    // The card stands beside the whole way from now to the circle, so that the line drawn there stays in sight.
+    const at = this.overlay.getBoundingClientRect(), r = 7, now = this.view.xOf(pageNow(), this.plotW), x = now > 0 && now < c.x ? now : c.x;
+    return this.stepClick?.(this.#stepOf(c), { x: at.left + this.#left + x - r, y: at.top + c.y - r, w: c.x - x + 2 * r, h: 2 * r }) ?? false;
+  }
   /** A circle's step drawn whole on its curve, the prices beside it from `x0` on `W` px stepping back; returns its colour. */
-  #litStep(ctx: CanvasRenderingContext2D, c: TakeCircle, x0: number, W: number, ph: number, ground: string): string {
+  #litStep(ctx: CanvasRenderingContext2D, c: Omit<TakeCircle, 'group'>, x0: number, W: number, ph: number, ground: string): string {
     const f = c.mark, color = circleColor((f.side === 'long') === (c.kind === 'takes') ? 'long' : 'short', this.#palette), y = (q: number): number => this.view.yOf(q, ph), out = f.side === 'long' ? -1 : 1, half = c.step / 2;
     dimOutside(ctx, x0, W, 0, ph, y(f.hi), y(f.lo), ground, 0.55);
     paintCircleLit(ctx, c.x, c.y, [c.from, y(f.p - out * half), c.to, y(f.p + out * half)], color, ground);
     return color;
   }
   /** The card's lines, in coins at the price of their largest order, so that the parts add up. */
-  #circleCard(c: TakeCircle, price: number): InfoLine[] {
+  #circleCard(c: Omit<TakeCircle, 'group'>, price: number): InfoLine[] {
     const f = c.mark, said = (usd: number): number => inCoins() ? usd / f.at : usd, bin = c.bin / 2;
     return oneTraderLines({ kind: c.kind, side: f.side, lo: f.lo, hi: f.hi, all: said(f.all), top: said(f.top), from: f.at - bin, to: f.at + bin, price });
   }
@@ -8110,6 +8152,10 @@ export class HeatPane {
   }
   /** A click on the position whose box shows (a mouse: on its circle, where the pointer is; a finger: on its box): its trader's card. */
   #clickDot(p: Pt, touch: boolean, modified = false): boolean {
+    if (!touch && !modified && this.plateAt?.(p.x, p.y, true)) return true;
+    // A finger's second tap on a circle of the column whose card names its trader's position leads there; the first one pinned the card.
+    const step = touch && this.#pin ? this.#takeCircleAt() : null;
+    if (step && this.stepLeads?.(this.#stepOf(step)) && Math.hypot(step.x - p.x, step.y - p.y) <= CIRCLE_REACH_TOUCH) return this.#clickStep(step);
     const d = this.#dotShown;
     // Only a plain press, and a mouse's inside the plot (a modified click keeps the map's own meaning; the axes are not the circles'). A finger
     // taps the box, which may stand over an axis.
@@ -8255,6 +8301,8 @@ export class HeatPane {
       if (e.button === 0 && (this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y))) { this.onTopProfile(); return; }
       // The levels' stripes with the Select tool or Ctrl, as anything on the plot; their column and the book's beside the map with a plain drag,
       // as the columns by price there.
+      const plain = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey, circle = plain ? this.#leadsAt(x, y) : null;
+      if (circle) { this.#stepPress = { x, y, circle }; this.#press = null; el.setPointerCapture(e.pointerId); return; }
       if (e.button === 0 && y >= 0 && y <= this.plotH && (x > this.plotW ? y >= (this.#bandSel.at(x)?.top ?? 0) : onPlot && this.range !== null && selects(this.range.armed, e)) && this.#bandSel.down(x, y)) { el.setPointerCapture(e.pointerId); return; }
       if (this.range && selects(this.range.armed, e) && onPlot) {
         this.#bandSel.end();
@@ -8316,6 +8364,7 @@ export class HeatPane {
       const marked = !this.#drag && !this.#zoomDrag && !this.#columnSelect && !this.#selecting && !this.#bandSel.dragging && !this.draw?.dragging && this.#edgeMarkAt(x, y);
       this.#pointEdge(marked ? x : null);
       if (marked) { el.style.cursor = 'pointer'; this.draw?.leave(); this.#profileHover = null; this.#tradedHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
+      if (this.#stepPress) { const from = this.#stepPress; if (Math.hypot(x - from.x, y - from.y) < DRAG_MIN_PX) return; this.#stepPress = null; this.#bandSel.down(from.x, from.y); }
       if (this.#bandSel.dragging) { this.#bandSel.move(x, y); this.#profileHover = null; if (this.store.state.hover) this.store.set({ hover: null }); return; }
       if (this.draw?.dragging) { this.draw.move({ x, y }, e.altKey, false); const axis = this.draw.dragAxis; el.style.cursor = axis === 'p' ? 'ns-resize' : axis === 't' ? 'ew-resize' : 'grabbing'; return; }
       const press = this.#press;
@@ -8337,7 +8386,8 @@ export class HeatPane {
       // The drawing tools follow the pointer: the next point's preview with a tool armed, else what of the drawings is under it.
       if (onPlot && !this.#drag?.panning) this.draw?.move({ x, y }, e.altKey, false); else if (!onPlot) this.draw?.leave();
       const drawHover = onPlot && !this.draw?.placing ? this.draw?.hover ?? null : null;
-      el.style.cursor = this.#onScale(x, y) ? 'ns-resize' : this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y) ? 'pointer'
+      const leads = (onPlot && this.plateAt?.(x, y, false) === true) || this.#leadsAt(x, y) !== null;
+      el.style.cursor = this.#onScale(x, y) ? 'ns-resize' : leads || this.#bands.onHeader(x, y) || this.#onHiddenTag(x, y) ? 'pointer'
         : drawHover ? (!this.draw!.canDrag(drawHover.id) ? 'pointer' : drawHover.part === 'handle' ? (drawHover.axis === 'p' ? 'ns-resize' : drawHover.axis === 't' ? 'ew-resize' : 'grab') : drawHover.id === this.draw!.selected && drawHover.part === 'stroke' ? 'move' : 'pointer')
         : overColumn || (x > this.plotW && y >= (this.#bandSel.at(x)?.top ?? Infinity) && y <= this.plotH) || ((this.range?.armed || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || this.draw?.placing) && onPlot) ? 'crosshair' : '';
       if (this.#zoomDrag) {
@@ -8362,6 +8412,7 @@ export class HeatPane {
     el.addEventListener('pointerup', e => {
       if (e.pointerType === 'touch') return;
       if (this.#tableHand) { this.#dropTable(); this.#tableLeft = local(e); el.style.cursor = 'grab'; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
+      if (this.#stepPress) { const { circle } = this.#stepPress; this.#stepPress = null; if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); this.#clickStep(circle); return; }
       if (this.#bandSel.dragging) { this.#bandSel.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); return; }
       if (this.draw?.dragging) { this.draw.up(); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); el.style.cursor = ''; return; }
       const column = this.#columnSelect;
@@ -8412,7 +8463,7 @@ export class HeatPane {
     });
     el.addEventListener('pointercancel', e => {
       if (e.pointerType === 'touch') return;
-      this.#press = null; this.#edgePress = null; this.#dropTable(false); this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
+      this.#press = null; this.#stepPress = null; this.#edgePress = null; this.#dropTable(false); this.draw?.cancelPointer(); if (this.#bandSel.dragging) this.#bandSel.cancel();
       // A drag the browser took away ends here, so the map is not left waiting on a hand that has gone.
       if (this.#drag || this.#zoomDrag || this.#scaleDrag) { this.#drag = null; this.#zoomDrag = null; this.#scaleDrag = null; this.invalidate(); }
     });

@@ -676,6 +676,19 @@ html[data-layout="desktop"] .side-head > strong.cvd-views { max-width: none; ove
 .tp-body { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
 .tp-body > .trades-strip { flex: 1 1 0; }
 .tp-over { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
+/* An order held on the chart, under the column it was clicked in. */
+.tp-holds { flex: 0 0 auto; display: flex; border-top: 1px solid var(--line); }
+.tp-holds[hidden] { display: none; }
+.tp-hold { flex: 1 1 0; min-width: 0; display: flex; align-items: stretch; height: 24px; }
+.tp-hold + .tp-hold { border-left: 1px solid var(--line); }
+.tp-hold:not(.on) > * { display: none; }
+.tp-hold-say { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 0; background: none; color: var(--text); font-size: 11px; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.tp-hold-say b { flex: 0 0 auto; font: 650 11px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--candle-up); }
+.tp-hold.sell .tp-hold-say b { color: var(--candle-down); }
+.tp-hold-say span { overflow: hidden; text-overflow: ellipsis; }
+.tp-hold-say:hover { background: var(--hover, color-mix(in srgb, var(--text) 8%, transparent)); }
+.tp-hold-x { flex: 0 0 24px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.tp-hold-x:hover { color: var(--text); }
 .tp-foot { flex: 0 0 auto; padding: 3px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 15px; }
 .tp-foot[hidden], .tp-note[hidden], .tp-note > [hidden] { display: none; }
 .tp-note { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 14px; background: var(--panel); color: var(--muted); font-size: 12px; text-align: center; }

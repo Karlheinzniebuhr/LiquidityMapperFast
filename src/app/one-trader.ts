@@ -7,8 +7,9 @@
 import { lowerBound, standingBelow, type LiqLevels, type LiqProfile, type LiqStanding } from './liq-levels.ts';
 import { ONE_TRADER_SHARE, ONE_TRADER_STEP, oneTraderIn, oneTraderSteps, type TakeBreadth } from './take-breadth.ts';
 
-/** A step one trader makes: where its circle stands (a price, the dollars halfway up the step), how many it is `tall`, the prices it covers, what waits there, the trader's part and its price. */
-export interface TraderStep { side: 'long' | 'short'; p: number; usd: number; tall: number; lo: number; hi: number; all: number; top: number; at: number }
+/** A step one trader makes: where its circle stands (a price, the dollars halfway up the step), how many it is `tall`, the prices it covers, what waits there, the trader's part and its price. `own`: the
+ * trader's dollars as their file gives them, whatever of them price has taken since (step-wallets.ts finds the wallet by them). */
+export interface TraderStep { side: 'long' | 'short'; p: number; usd: number; tall: number; lo: number; hi: number; all: number; top: number; at: number; own: number }
 
 /** Row `r` of a side as one trader's step, or null where nobody holds half of it. A bin the price has been through since the snapshot no longer counts, nor its largest one. */
 export function traderRow(levels: LiqLevels, s: LiqStanding, prof: LiqProfile, side: 'long' | 'short', r: number): TraderStep | null {
@@ -22,7 +23,7 @@ export function traderRow(levels: LiqLevels, s: LiqStanding, prof: LiqProfile, s
     if (Number.isNaN(v)) return null;   // whose it is cannot be told (two groups taken apart)
     if (v > top) { top = v; bin = k; }
   }
-  return top >= all * ONE_TRADER_SHARE ? { side, p: lo + prof.step / 2, usd: Math.max(0, cum - all / 2), tall: all, lo, hi, all, top: Math.min(top, all), at: (bin + 0.5) * unit } : null;
+  return top >= all * ONE_TRADER_SHARE ? { side, p: lo + prof.step / 2, usd: Math.max(0, cum - all / 2), tall: all, lo, hi, all, top: Math.min(top, all), at: (bin + 0.5) * unit, own: top } : null;
 }
 
 /** Every step of a curve (`prof`) that one trader makes and that is large enough to ask about. `breadth`: the server's count, where the curve is the take profits'. */

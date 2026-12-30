@@ -94,7 +94,9 @@ import { Notify } from './notify/notify.ts';
 import { DrawBar } from './draw/bar.ts';
 import { browserStore, safeStorage } from './draw/storage.ts';
 import { openedSheet } from './sheet.ts';
-import { closePanel } from './ui.ts';
+import { closePanel, openedPanel } from './ui.ts';
+import { clearMiddle } from './panes/heat-zoom.ts';
+import type { Life } from './positions/format.ts';
 import { dismissToast, toast } from './toast.ts';
 import { topShown } from './measures/strip.ts';
 import { enabledStats, statsShown, tableHeight } from './panes/bar-stats.ts';
@@ -133,6 +135,9 @@ import { PositionsPrefs } from './positions/settings.ts';
 import { PositionsSource, positionsUrls } from './positions/source.ts';
 import { LivesReads, LivesSource, livesPreview, livesUrls } from './positions/lives-source.ts';
 import { LiveOrders } from './positions/live-orders.ts';
+import { NamedLink } from './positions/named-link.ts';
+import { OpenTraders } from './positions/open-traders.ts';
+import { StepWalletsSource, stepWalletsUrl } from './step-wallets.ts';
 import { stripBoxOf } from './positions/group-strip.ts';
 import { createPositionsToggle } from './positions/toggle.ts';
 import { positionsStatus } from './positions/words.ts';
@@ -366,7 +371,7 @@ async function main(): Promise<void> {
     listed: () => { const index = positionFiles.index; return index?.lives ? { lives: index.lives, today: index.today } : null; },
   }) : null;
   const positions = positionFiles && followed ? new Positions(
-    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn, live: () => heat.liveArea },
+    { tiers: plusTiers, service: () => !!liqLevelsUrl(), phone: isPhone, ent: () => levelOf(plus().pass()), coin: () => currentCoin().coin, replay: replaying, price: () => store.state.mark.price, bubbles: () => heat.bubblesDrawn, live: () => heat.liveArea, stepDrawn: key => heat.stepDrawn(key), legend: () => heat.legendEnd },
     new PositionsPrefs(), positionFiles, new LivesSource(followed), new LiveOrders(followed),
   ) : null;
   // Shared group-flows reader for "Unusual for this group" and Range "Who closed?" (Plus, BTC only, asked only when open).
@@ -390,7 +395,7 @@ async function main(): Promise<void> {
     pass: () => plusPass(Date.now()),
   }) : null;
   let favTimer: ReturnType<typeof setInterval> | null = null;
-  let traderCard: TraderCard | null = null;
+  let traderCard: TraderCard | null = null, named: NamedLink | null = null;
   const syncFavourites = (): void => {
     if (!positions || !favouriteSource) return;
     const active = favouritesActive(positions.drawn, currentCoin().coin, plusPass(Date.now()));
@@ -422,12 +427,17 @@ async function main(): Promise<void> {
     // A click on a followed position's circle: its trader's card (positions/trader/card.ts), with Plus.
     if (positions.lives && traderSource && favouriteStore) {
       const lives = positions.lives, onlyKey = 'lmf.traderOnly';
+      /** To a position's circle, beside the panel open over the chart and never underneath it. */
+      const goToLife = (life: Life): void => {
+        const spot = positionSpot(life), plot = heat.plotRect(), panel = openedPanel()?.root.getBoundingClientRect() ?? null;
+        heat.goTo(spot.t, spot.price, plot ? clearMiddle({ left: plot.x, top: plot.y, w: plot.w, h: plot.h }, panel) : 0.5);
+      };
       const card = new TraderCard({
         source: traderSource, favourites: favouriteStore, anchor: () => heat.overlay, palette: () => positions.palette,
         // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
         minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
-        rings: r => { positions.setTraderRings(r); heat.invalidate(); },
-        show: life => { const spot = positionSpot(life); heat.goTo(spot.t, spot.price); },
+        rings: r => { positions.setTraderRings(r); named?.cardSaid(r); heat.invalidate(); },
+        show: goToLife,
         only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
       }, key => lives.life(key.day, key.id));
       traderCard = card;
@@ -437,6 +447,24 @@ async function main(): Promise<void> {
         if (changed.has('marketId') || changed.has('replay')) syncFavourites();
       });
       heat.positionsClick = (x, y, pw, ph, touch, at) => positions.click(x, y, heat.view, pw, ph, touch, at);
+      // One position that a circle on the levels' curves or an order of the Tape names (positions/named-link.ts): the wallet of a step from the levels service, its open position from the trades or its record.
+      const wallets = new StepWalletsSource(lives.reads, () => { const url = liqLevelsUrl(); return url ? stepWalletsUrl(url) : null; });
+      const opens = new OpenTraders({ source: traderSource, lives, live: (address, long) => positions.openOf(address, long), now: pageNow });
+      const link = named = new NamedLink({
+        wallets, opens, live: positions.live, lifeOf: id => positions.livedOf(id), on: () => positions.drawn, card, clock: () => performance.now(),
+        allowed: () => currentCoin().coin === 'BTC' && !replaying() && plusPass(Date.now()) !== null,
+        bringIn: (at, from) => { heat.bringIn(at, from); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
+      });
+      wallets.onChange = opens.onChange = () => { heat.invalidate(); };
+      positions.live?.listen(said => { if (said) { link.heard(); column?.trades.pair.linkChanged(); } });
+      plus().subscribe(() => { wallets.clear(); opens.clear(); });
+      store.subscribe((_, changed) => { if (changed.has('marketId') || changed.has('replay')) link.release(); });
+      positions.one = () => link.now(); positions.again = () => { heat.invalidateHover(); };
+      positions.onPlate = goToLife;
+      positions.onHeld = () => { link.letOrderGo(); };
+      heat.stepAt = s => { link.point(s); }; heat.stepCard = s => link.card(s); heat.stepLeads = s => link.leads(s); heat.stepClick = (s, box) => link.click(s, box);
+      heat.plateAt = (x, y, click) => positions.plateAt(x, y, click);
+      window.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && link.held && !document.querySelector('dialog[open], .menu')) { e.preventDefault(); link.release(); } });
     }
     heat.positionsHover = (x, y, pw, ph, touch) => positions.hover(x, y, heat.view, pw, ph, touch);
     heat.bubbleTold = (print, x, y, r, pw, ph) => positions.bubble(print, x, y, r, heat.view, pw, ph);
@@ -506,7 +534,7 @@ async function main(): Promise<void> {
   const cvd = column = new CvdPane(flowCol, store, hub, heat.view);
   if (traderFeed) { const feed: PairFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); feed.tape.accessChanged(); cvd.invalidate(); cvd.trades.pair.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
-  cvd.circles = positions;
+  cvd.circles = positions; cvd.trades.pair.link = named;
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
   // The phone's Liq tab: the liquidation ladder, next to the Book (panes/liq-pane.ts).

@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-30-step-trader",
+ "date": "2026-12-30",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "A circle on a curve of liquidations, stops or take profits marks a step made by one trader. Rest on it, and that trader's position lights up on the chart, with a line from where it was opened to the step. Click to keep it there and open the trader card.",
+  "de": "Ein Kreis auf einer Kurve der Liquidationen, Stops oder Take-Profits markiert eine Stufe, die von einem Trader stammt. Verweile darauf, und die Position dieses Traders leuchtet im Chart auf, mit einer Linie vom Einstieg bis zur Stufe. Ein Klick hält sie dort und öffnet die Trader-Karte.",
+  "es": "Un círculo en una curva de liquidaciones, stops o take profits marca un escalón de un solo trader. Deja el puntero sobre él y la posición de ese trader se ilumina en el gráfico, con una línea desde donde se abrió hasta el escalón. Un clic la mantiene ahí y abre la ficha del trader.",
+  "fr": "Un cercle sur une courbe de liquidations, de stops ou de take profits marque une marche d’un seul trader. Restez dessus, et la position de ce trader s’allume sur le graphique, avec une ligne de son ouverture jusqu’à la marche. Un clic la garde là et ouvre la fiche du trader.",
+  "it": "Un cerchio su una curva di liquidazioni, stop o take profit segna un gradino di un solo trader. Resta sul cerchio e la posizione di quel trader si accende sul grafico, con una linea da dove è stata aperta fino al gradino. Un clic la tiene lì e apre la scheda del trader.",
+  "pt": "Um círculo numa curva de liquidações, stops ou take profits marca um degrau de um só trader. Pare sobre ele e a posição desse trader se acende no gráfico, com uma linha de onde foi aberta até o degrau. Um clique a mantém ali e abre a ficha do trader.",
+  "ru": "Кружок на кривой ликвидаций, стопов или тейк-профитов отмечает ступень одного трейдера. Задержите на нём указатель, и позиция этого трейдера подсветится на графике, с линией от места открытия до ступени. Нажатие удержит её там и откроет карточку трейдера.",
+  "tr": "Tasfiye, stop ya da kâr al eğrisindeki bir daire, tek bir trader’a ait basamağı işaretler. Üzerinde bekleyin; o trader’ın pozisyonu, açıldığı yerden basamağa uzanan bir çizgiyle grafikte öne çıkar. Tıklarsanız orada kalır ve trader kartı açılır.",
+  "uk": "Кружок на кривій ліквідацій, стопів або тейк-профітів позначає сходинку одного трейдера. Затримайте на ньому вказівник, і позиція цього трейдера підсвітиться на графіку, з лінією від місця відкриття до сходинки. Клацання втримає її там і відкриє картку трейдера.",
+  "ja": "清算、ストップ、利確の曲線にある丸は、1人のトレーダーによる段差の印です。ポインターを止めると、そのトレーダーのポジションがチャート上で目立ち、建てた場所から段差まで線がつながります。クリックするとそのまま固定され、トレーダーカードが開きます。",
+  "ko": "청산, 스톱, 익절 곡선 위의 원은 트레이더 한 명이 만든 계단을 표시합니다. 포인터를 올려 두면 그 트레이더의 포지션이 차트에서 두드러지고, 포지션을 연 곳에서 계단까지 선이 이어집니다. 클릭하면 그대로 고정되고 트레이더 카드가 열립니다.",
+  "zh": "强平、止损或止盈曲线上的圆圈标出由单个交易者形成的台阶。把指针停在上面，该交易者的仓位就会在图表上高亮，并有一条线从开仓处连到台阶。点击可将它固定，并打开交易者卡片。"
+ }
+}

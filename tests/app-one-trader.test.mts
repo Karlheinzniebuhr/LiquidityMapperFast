@@ -14,7 +14,7 @@ const levels = (bins = BINS): LiqLevels => parseTriggers({ v: 1, coin: 'BTC', ve
 
 test('a step is one trader\'s where they hold half of it or more, and it has a circle where it is a tenth of the curve or more', () => {
   const l = levels(), s = liqStanding(l, null), prof = liqProfile(s, 10, 900, 1100, 1000);
-  assert.deepEqual(traderSteps(l, s, prof), [{ side: 'long', p: 945, usd: 200_000, tall: 400_000, lo: 940, hi: 950, all: 400_000, top: 390_000, at: 945 }], 'halfway up its step; nine at 920 are not one trader, and $20K is no step beside $700K');
+  assert.deepEqual(traderSteps(l, s, prof), [{ side: 'long', p: 945, usd: 200_000, tall: 400_000, lo: 940, hi: 950, all: 400_000, top: 390_000, own: 390_000, at: 945 }], 'halfway up its step; nine at 920 are not one trader, and $20K is no step beside $700K');
   assert.equal(traderRow(l, s, prof, 'short', 1040 / 10 - prof.row0)!.top, 20_000, 'small, and still one trader\'s');
   // In rows of $40 the two stand in one row: $390K of $700K is still more than half.
   const wide = liqProfile(s, 40, 900, 1100, 1000);

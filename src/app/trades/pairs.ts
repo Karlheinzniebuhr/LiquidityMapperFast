@@ -20,7 +20,10 @@ export const PAIR_SCALE = 0.06;
 
 export interface PairFilter { minUsd: number; side: 'both' | 'buy' | 'sell'; group: boolean }
 /** A row of Each order: one order, or those of one side in the same tenth of a second; or, with `gap`, where some may be missing. */
-export interface PairRow { id: number; t: number; buy: boolean; usd: number; coins: number; count: number; pnl: number; size: number; gap: number | null }
+export interface PairRow { id: number; t: number; buy: boolean; usd: number; coins: number; count: number; pnl: number; size: number; gap: number | null; /** Its orders one by one, where they are several (at most `PARTS_MOST`). */ parts?: { t: number; usd: number; price: number }[] }
+const PARTS_MOST = 16;
+/** The orders a row stands for, the first of them where they are too many. */
+export const ordersOfRow = (r: PairRow): readonly { t: number; usd: number; price: number }[] => r.parts ?? [{ t: r.t, usd: r.usd, price: rowPrice(r) }];
 export const rowPrice = (r: PairRow): number => r.usd / r.coins;
 
 /** Each order's lists: the two columns' rows, oldest first, added to as orders are let out. */
@@ -42,6 +45,8 @@ export class PairRows {
       if (c === OTHER || o.usd < f.minUsd || (f.side !== 'both' && (f.side === 'buy') !== o.buy)) continue;
       const list = this.rows[c], last = list[list.length - 1], slice = Math.floor(o.t / GROUP_MS), coins = o.usd / o.price;
       if (f.group && last && last.gap === null && last.buy === o.buy && this.#slice[c] === slice) {
+        last.parts ??= [{ t: last.t, usd: last.usd, price: rowPrice(last) }];
+        if (last.parts.length < PARTS_MOST) last.parts.push({ t: o.t, usd: o.usd, price: o.price });
         last.usd += o.usd; last.coins += coins; last.count++;
         // Of several traders the box names a group only where they share it.
         if (last.pnl !== o.pnl) last.pnl = -1;

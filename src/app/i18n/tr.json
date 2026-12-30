@@ -2753,6 +2753,10 @@
  "Flow column view": "Akış sütunu görünümü",
  "Since {time}": "{time} itibarıyla",
  "Click to show it on the map": "Haritada göstermek için tıklayın",
+ "Click to show the position on the chart": "Pozisyonu grafikte göstermek için tıklayın",
+ "Switch on PnL positions and a click shows the position too.": "PnL pozisyonları’nı açın; tıklama pozisyonu da gösterir.",
+ "Let go": "Bırak",
+ "Back to it on the chart": "Grafikte ona geri dön",
  "Not the replay: live orders since {time}": "Tekrar oynatma değil: {time} itibarıyla canlı emirler",
  "Long / short position": "Long / short pozisyon",
  "Long / short position: an entry, a stop and a target over a stretch of time, with how far each is and the risk/reward. A stop below the entry makes it a long, above it a short.": "Long / short pozisyon: bir zaman kesiti boyunca giriş, stop ve hedef; her birinin uzaklığı ve risk/ödül oranıyla. Girişin altındaki stop onu long, üstündeki short yapar.",
@@ -4732,6 +4736,11 @@
   "one": "Grafikte {n} emir öne çıktı",
   "other": "Grafikte {n} emir öne çıktı"
  },
+ "{n} positions lit on the chart": {
+  "one": "Grafikte {n} pozisyon öne çıktı",
+  "other": "Grafikte {n} pozisyon öne çıktı"
+ },
+ "Switch on PnL positions and this group's positions light up on the chart.": "PnL pozisyonları’nı açın; bu grubun pozisyonları grafikte öne çıkar.",
  "{n} liquidations lit on the chart": {
   "one": "Grafikte {n} tasfiye öne çıktı",
   "other": "Grafikte {n} tasfiye öne çıktı"
@@ -5339,6 +5348,7 @@
  "A line rising means the group bought more at market than it sold. Each starts at zero at the left edge, and the figure beside it is its net over the span drawn. The top row is everyone on Hyperliquid BTC, not every exchange as in the other views: the rows under it add up to it.": "Yükselen bir çizgi, grubun piyasadan sattığından fazlasını aldığı anlamına gelir. Her biri sol kenarda sıfırdan başlar ve yanındaki rakam çizilen aralıktaki netidir. En üst satır, diğer görünümlerdeki gibi tüm borsalar değil, Hyperliquid BTC'deki herkestir: alttaki satırların toplamı odur.",
  "The rows share one scale, so a dollar is as tall in each and a small group looks small; the dotted line is zero. The top row has a scale of its own.": "Satırlar tek ölçek paylaşır: bir dolar her birinde aynı yüksekliktedir ve küçük bir grup küçük görünür; noktalı çizgi sıfırdır. En üst satırın kendi ölçeği vardır.",
  "A trader is counted in the group of the last check before the trade. All-time profit includes open positions, so a price move alone can move a trader to another group. Unlabelled is the traders whose group is not known.": "Bir trader, işlemden önceki son kontroldeki grubunda sayılır. Tüm zamanların kârı açık pozisyonları içerir, bu yüzden yalnızca fiyat hareketi bile bir trader'ı başka gruba taşıyabilir. Etiketsiz, grubu bilinmeyen trader'lardır.",
+ "Point at a row, and its traders' PnL positions light up on the chart while the others step back. PnL positions must be switched on.": "Bir satırın üzerine gelin: o gruptaki trader’ların PnL pozisyonları grafikte öne çıkar, diğerleri solar. PnL pozisyonları açık olmalıdır.",
  "Only orders at market are counted, not resting orders that were filled: a falling line does not prove that a group's position shrank. One large wallet can be most of a group's flow. The recording begins on 8 December 2026 and moves a minute at a time.": "Yalnızca piyasa emirleri sayılır, gerçekleşen bekleyen emirler sayılmaz: düşen bir çizgi grubun pozisyonunun küçüldüğünü kanıtlamaz. Tek bir büyük cüzdan bir grubun akışının çoğu olabilir. Kayıt 8 Aralık 2026'da başlar ve dakika dakika ilerler.",
  "By trader": "Trader'a göre",
  "+PnL | −PnL": "+PnL | −PnL",
@@ -5353,6 +5363,7 @@
  "No trader groups recorded for this window.": "Bu pencere için kaydedilmiş trader grubu yok.",
  "Some of this window is not read yet: the figures (≈) leave it out.": "Bu pencerenin bir kısmı henüz okunmadı: rakamlar (≈) onu içermez.",
  "+PnL | −PnL, in the first menu, stands the market orders of Hyperliquid BTC in two columns: at the left the traders who are ahead over all time, at the right those who are behind. In Each order the columns move apart, each at the pace of its own orders, so one that suddenly runs shows at once; the orders come a few seconds after they traded. In blocks of time both groups stand in one row. Part of Plus.": "İlk menüdeki +PnL | −PnL, Hyperliquid BTC'nin piyasa emirlerini iki sütuna yerleştirir: solda tüm zamanlarda kârda olan trader'lar, sağda zararda olanlar. Her emir görünümünde sütunlar ayrı hareket eder, her biri kendi emirlerinin hızında; bu yüzden aniden hızlanan sütun hemen görünür. Emirler, gerçekleştikten birkaç saniye sonra gelir. Zaman bloklarında iki grup aynı satırda durur. Plus'ın parçasıdır.",
+ "Click an order in the two columns to mark it on the chart. A dot beside an order means its position is known: the position's circle and its line light up too. Esc or a second click lets go.": "İki sütundaki bir emre tıklayın; grafikte işaretlenir. Bir emrin yanındaki nokta, pozisyonunun bilindiği anlamına gelir: pozisyonun dairesi ve çizgisi de öne çıkar. Esc ya da ikinci bir tıklama bırakır.",
  "Show blocks of 1 minute": "1 dakikalık blokları göster",
  "Single orders by trader group are live only. In a replay, choose blocks of a minute or longer.": "Trader grubuna göre tek tek emirler yalnızca canlıdır. Tekrar oynatmada bir dakika veya daha uzun bloklar seçin.",
  "The server does not send single orders by trader group yet. Blocks of a minute or longer are there.": "Sunucu henüz trader grubuna göre tek tek emir göndermiyor. Bir dakika veya daha uzun bloklar mevcut.",
@@ -9367,6 +9378,10 @@
  "Mine": "Benim",
  "By PnL": "PnL'e göre",
  "One trader makes this step": "Bu basamak tek bir trader’a ait",
+ "Their position": "Pozisyonu",
+ "Makes here": "Buradaki kârı",
+ "Loses here": "Buradaki zararı",
+ "{made} ({move} from {entry})": "{made} ({entry} fiyatından {move})",
  "One trader makes most of this step": "Basamağın çoğu tek bir trader’a ait",
  "This trader": "Bu trader",
  "Everyone else": "Diğer herkes",

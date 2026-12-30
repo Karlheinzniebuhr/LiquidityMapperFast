@@ -20,6 +20,8 @@ import { MINUS, OTHER, PAIR_SCALE, PLUS, PairRows, blocksOfMinutes, blocksOfOrde
 import { TINT_TOP_DARK, TINT_TOP_LIGHT } from './trades-orders.ts';
 import { setText } from './lower-panes.ts';
 import { Strip, type StripRows } from './strip.ts';
+import type { NamedLink } from '../positions/named-link.ts';
+import { CROSS, lone } from '../ui/lone.ts';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
 const PAD = 6, MIN = 60_000, BLOCK_ROW = 44, GAP_ROW = DIVIDER_ROW;
@@ -29,6 +31,9 @@ const SUMS_MS = 250;
 const BLOCKS_FIRST = 150, REACH_MS = 7 * 24 * 60 * MIN;
 /** The last minute's orders, or the last hour's minutes: what a column's head adds up. */
 const HEAD_MINUTES = 60;
+
+/** The room before a row's bar for the mark of the position its order belongs to, and the mark's size. */
+const MARK_W = 11, MARK_R = 3;
 
 /** What the view needs from the page: the counted minutes and the Plus pass (the By trader view's feed), and the orders. */
 export interface PairFeed extends TraderFeed { tape: TraderTape }
@@ -51,6 +56,14 @@ export class TraderColumns {
   #plus = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('See what Plus adds'), onclick: () => { this.#feed?.seePlus(this.#plus); } });
   #minute = el('button', { type: 'button', class: 'pos-plus-link', textContent: t('Show blocks of 1 minute'), onclick: () => this.onUnit(60) });
   #note = el('div', { class: 'tp-note', hidden: true }, this.#say, this.#plus, this.#minute);
+  /** What each column holds on the chart, under its rows, so that nothing in the list moves when one is clicked: a press leads back to it, the cross lets go. */
+  #holds = [PLUS, MINUS].map(() => {
+    const side = el('b', {}), said = el('span', {}), say = el('button', { type: 'button', class: 'tp-hold-say', onclick: () => { this.link?.back(); } }, side, said);
+    const shut = lone(el('button', { type: 'button', class: 'tp-hold-x', ariaLabel: t('Let go'), onclick: () => { this.link?.release(); } }), CROSS, 12, 2.4);
+    shut.dataset.tip = t('Let go');
+    return { root: el('div', { class: 'tp-hold' }, say, shut), side, said, say };
+  });
+  #holdRow = el('div', { class: 'tp-holds', hidden: true }, ...this.#holds.map(h => h.root));
   #over = el('canvas', { class: 'tp-over' });
   readonly columns: [Strip, Strip] = [new Strip(t('+PnL')), new Strip(t('−PnL'))];
   readonly blocks = new Strip(t('Tape'));
@@ -68,10 +81,15 @@ export class TraderColumns {
   onStatus: () => void = () => {};
   onUnit: (unit: number) => void = () => {};
   onGoTo: (t0: number, t1: number, p0: number, p1: number) => void = () => {};
+  /** What an order's row leads to on the chart: its position (positions/named-link.ts); null where the page has none. */
+  link: NamedLink | null = null;
+  /** What is held on the chart, or known of the rows, changed. */
+  linkChanged(): void { if (this.#shown) { this.#linkMoved = true; this.invalidate(); } }
+  #linkMoved = false;
 
   constructor(private store: Store) {
     this.#body.append(this.columns[0].root, this.columns[1].root, this.blocks.root, this.#over, this.#note);
-    this.root.append(this.#headRow, this.#body, this.#foot);
+    this.root.append(this.#headRow, this.#body, this.#holdRow, this.#foot);
     for (const strip of [...this.columns, this.blocks]) {
       strip.onPoint = (i, x, y) => {
         if (i === null && this.#point && this.#point.strip !== strip) return;
@@ -100,12 +118,12 @@ export class TraderColumns {
     this.#shown = shown; this.root.hidden = !shown;
     window.clearInterval(this.#tick); this.#tick = 0;
     if (shown) this.#tick = window.setInterval(() => { if (!document.hidden) this.invalidate(); }, 1000);
-    else { this.#point = null; this.#hover(); if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; } }
+    else { this.link?.letOrderGo(); this.#point = null; this.#hover(); if (this.#frame) { cancelAnimationFrame(this.#frame); this.#frame = 0; } }
     this.#sync(); this.refresh();
   }
   setPalette(p: Palette): void { this.#palette = p; for (const s of [...this.columns, this.blocks]) s.panel = p.panel; this.redraw(); }
   /** The settings changed: the rows are made again, from the newest. */
-  refresh(): void { this.#rowsKey = ''; this.#blocksKey = ''; this.#back = BLOCKS_FIRST; this.#sums = null; this.#sync(); this.redraw(); }
+  refresh(): void { if (this.#unit !== 0) this.link?.letOrderGo(); this.#rowsKey = ''; this.#blocksKey = ''; this.#back = BLOCKS_FIRST; this.#sums = null; this.#sync(); this.redraw(); }
   /** What the rows are drawn with changed (theme, units, clock, language). */
   redraw(): void { this.#rowsKey = ''; this.#blocksKey = ''; this.#sums = null; this.invalidate(); }
   invalidate(): void { if (!this.#frame && this.#shown) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#render(); }); }
@@ -174,7 +192,8 @@ export class TraderColumns {
     }
     for (const [c, strip] of this.columns.entries()) { strip.look = look; strip.rows = this.#orderRows(this.#rows.rows[c]!); }
     this.blocks.look = look; this.blocks.rows = this.#blockRows();
-    this.#heading(); this.#sayWhy();
+    if (this.#linkMoved) { this.#linkMoved = false; for (const c of this.columns) c.invalidate(); if (this.#point) this.#paintOver(); }
+    this.#sayHeld(); this.#heading(); this.#sayWhy();
   }
   #owed = 0;
 
@@ -225,14 +244,28 @@ export class TraderColumns {
     this.#plus.hidden = why !== 'plus'; this.#minute.hidden = why !== null || byMinutes(this.#unit) || !(replaying() || this.#feed?.tape.state === 'missing');
   }
 
+  /** The line under a column that holds an order on the chart. */
+  #sayHeld(): void {
+    const held = this.link?.held ?? null;
+    this.#holdRow.hidden = held === null;
+    for (const [c, h] of this.#holds.entries()) {
+      const on = held?.column === c; h.root.classList.toggle('on', on);
+      if (!on || !held) continue;
+      h.root.classList.toggle('sell', !held.buy);
+      setText(h.side, `${held.buy ? '▲' : '▼'} ${inCoins() ? coinText(held.coins) : amountText(held.usd)}`); setText(h.said, held.words);
+      const tip = t('Back to it on the chart'); if (h.say.dataset.tip !== tip) h.say.dataset.tip = tip;
+    }
+  }
+
   // ---- the rows ---------------------------------------------------------------------------------------------------------------------
 
   #full(): number { return scaledUsd(fullScale(Math.max(1, this.#unit)) * PAIR_SCALE); }
   #whale(): number { return scaledUsd(this.store.state.sounds.tiers.find(x => x.id === 'whale')?.usd ?? 400_000); }
   #orderRows(rows: readonly PairRow[]): StripRows {
-    const whale = this.#whale(), tier = (r: PairRow): (typeof TIERS)[number] => TIERS[pairTier(r.usd, scaledUsd, whale)]!, full = scaledUsd(pairBarFull(this.store.state.trades.minUsd)), grouped = this.store.state.trades.group;
+    const whale = this.#whale(), tier = (r: PairRow): (typeof TIERS)[number] => TIERS[pairTier(r.usd, scaledUsd, whale)]!, full = scaledUsd(pairBarFull(this.store.state.trades.minUsd)), grouped = this.store.state.trades.group, link = this.link, marks = link?.marks === true;
+    const held = link?.held ?? null, markOf = (r: PairRow): string => marks && r.gap === null ? link!.mark(r) ?? '' : '';
     return {
-      length: rows.length, id: i => rows[i]!.id, height: i => { const r = rows[i]!; return r.gap !== null ? GAP_ROW : tier(r).row; }, sig: i => { const r = rows[i]!; return `${r.count}|${r.usd}`; },
+      length: rows.length, id: i => rows[i]!.id, height: i => { const r = rows[i]!; return r.gap !== null ? GAP_ROW : tier(r).row; }, sig: i => { const r = rows[i]!; return `${r.count}|${r.usd}|${marks ? markOf(r) || '-' : ''}|${held?.id === r.id ? 'h' : ''}`; },
       paint: (ctx, i, w, h) => {
         const r = rows[i]!, p = this.#palette;
         if (r.gap !== null) { this.#gapRow(ctx, w, h, t('Orders may be missing')); return; }
@@ -242,6 +275,9 @@ export class TraderColumns {
         let x = PAD;
         if (w >= 170) { ctx.font = `11px ${MONO}`; ctx.fillStyle = ink.muted; const at = clockSeconds(r.t), said = w >= 215 ? at : at.slice(3); ctx.fillText(said, x, mid); x += ctx.measureText(said).width + 6; }
         ctx.font = `10px ${MONO}`; ctx.fillStyle = ink.glyph; ctx.fillText(r.buy ? '▲' : '▼', x, mid); x += 14;
+        // Its position's circle, small, in the position's own colour: a click shows it on the chart. The room is kept in every row, so a bar's length means the same in each.
+        if (marks) { const mark = markOf(r); if (mark) { ctx.beginPath(); ctx.arc(x + MARK_R, mid, MARK_R, 0, Math.PI * 2); ctx.fillStyle = mark === 'long' ? p.bid : p.ask; ctx.fill(); ctx.strokeStyle = p.panel; ctx.lineWidth = 1; ctx.stroke(); } x += MARK_W; }
+        if (held?.id === r.id) { ctx.fillStyle = p.text; ctx.fillRect(0, 0, 2, h); }
         // The amount, and before it how many orders; the bar takes what is left between.
         ctx.font = `${tr.weight} ${w < 130 ? Math.min(14, tr.amountPx) : tr.amountPx}px ${MONO}`; ctx.fillStyle = ink.text; ctx.textAlign = 'right';
         const size = inCoins() ? coinText(r.coins) : amountText(r.usd), aw = ctx.measureText(size).width;
@@ -316,7 +352,7 @@ export class TraderColumns {
     this.#point = { strip, i, x: this.#point?.x ?? 0, y: this.#point?.y ?? 0 };
     const at = this.#at();
     if (!at) return;
-    if ('row' in at) { if (at.row.gap === null) this.onGoTo(at.row.t, at.row.t, rowPrice(at.row), rowPrice(at.row)); } else if (at.block.gapTo === null) this.onGoTo(at.block.t, at.block.t + this.#unitMs, NaN, NaN);
+    if ('row' in at) { if (at.row.gap === null) { if (this.link) this.link.hold(at.row, strip === this.columns[0] ? 0 : 1); else this.onGoTo(at.row.t, at.row.t, rowPrice(at.row), rowPrice(at.row)); } } else if (at.block.gapTo === null) this.onGoTo(at.block.t, at.block.t + this.#unitMs, NaN, NaN);
   }
   /** What the box beside the pointer says. */
   lines(): InfoLine[] {
@@ -326,11 +362,12 @@ export class TraderColumns {
     if ('row' in at) {
       const r = at.row;
       if (r.gap !== null) return [{ text: t('Orders may be missing'), bold: true }, { text: t('The orders after {time} did not all reach this page.', { time: clockSeconds(r.gap) }), color: 'muted', wrap: true }];
+      const more = this.link?.lines(r) ?? null;
       const pnl = PNL_BANDS[r.pnl], size = SIZE_BANDS[r.size], ms = String(((r.t % 1000) + 1000) % 1000).padStart(3, '0');
       return [
         { text: `${r.buy ? t('BUY') : t('SELL')}  ${inCoins() ? amount(r.coins) : amountText(r.usd)}`, bold: true, color: r.buy ? 'buy' : 'sell' },
-        ...(pnl ? [{ text: traderName(`pnl${pnl.id}`) }] : []), ...(size ? [{ text: traderName(`size${size.id}`) }] : []),
-        { label: t('Price'), text: fmtPrice(rowPrice(r)) }, ...(r.count > 1 ? [{ label: t('Orders'), text: String(r.count) }] : []), { label: t('Time'), text: `${clockSeconds(r.t)}.${ms}` }, go];
+        ...(more?.did ? [{ text: more.did, bold: true }] : []), ...(pnl ? [{ text: traderName(`pnl${pnl.id}`) }] : []), ...(size ? [{ text: traderName(`size${size.id}`) }] : []),
+        { label: t('Price'), text: fmtPrice(rowPrice(r)) }, ...(r.count > 1 ? [{ label: t('Orders'), text: String(r.count) }] : []), { label: t('Time'), text: `${clockSeconds(r.t)}.${ms}` }, ...(more ? [{ text: more.go, color: 'muted' as const, wrap: true }, ...(more.hint ? [{ text: more.hint, color: 'muted' as const, wrap: true }] : [])] : [go])];
     }
     const b = at.block, fine = this.#unit % 60 !== 0, say = fine ? clockSeconds : clock, about = b.partial ? '≈' : '';
     if (b.gapTo !== null) return [{ text: t('Not recorded {from}–{to}', { from: clock(b.t), to: clock(b.gapTo) }), bold: true }];

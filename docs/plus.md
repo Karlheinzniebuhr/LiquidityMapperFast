@@ -545,6 +545,11 @@ Plus through Patreon: $10 a month, logged in with Patreon instead of a key typed
   older. A service without them lists none and nothing is asked: the page then draws exactly as before. No row holds a wallet, or an account's
   size, leverage or liquidation price. For trying the page against files of one's own, `?lives=http://127.0.0.1:<port>` on a page of this
   computer reads these files alone from there, without a pass; any other page or address is left out (`livesPreview`).
+- **Whose the steps of the curves are** (`src/app/step-wallets.ts`; docs/reference.md "Whose step it is"). `step-wallets.json`, beside the
+  others and read the same way, names the wallet with the most in each bin of the liquidations, the stops and the take profits from $50,000
+  on, and the day and number of its open position in the `positions-lives` files. It is asked for when a circle on a curve is pointed at, at
+  most once a minute, and nothing of it is kept past the pass. A service without it (404) is asked again after ten minutes, one that is not
+  ready (503, after a start) after one; the circles' cards are then as they were.
 - **The launch words** (wave 2). Under the tiers the Plus page and the presentation say "$10 a month through Patreon", name the three
   things Plus adds (the whole BTC liquidation-level history, trader groups side by side, and the PnL positions, named as the Chart deck's
   button; no section for stops and take profits, which are free), give the offer with Pro and a "Join on Patreon" link to

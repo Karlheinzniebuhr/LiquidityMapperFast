@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-30-tape-position",
+ "date": "2026-12-30",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "The Tape's +PnL | −PnL columns now lead to the chart: click an order to mark it there. Where a dot stands beside the order, its position's circle and line light up too. In By trader, pointing at a row lights up that group's PnL positions.",
+  "de": "Die Tape-Spalten +PnL | −PnL führen jetzt zum Chart: Klicke auf eine Order, um sie dort zu markieren. Steht ein Punkt neben der Order, leuchten auch der Kreis und die Linie ihrer Position auf. In „Nach Trader“ hebt das Zeigen auf eine Zeile die PnL-Positionen dieser Gruppe hervor.",
+  "es": "Las columnas +PnL | −PnL de la Cinta ahora llevan al gráfico: haz clic en una orden para marcarla allí. Si hay un punto junto a la orden, el círculo y la línea de su posición también se iluminan. En Por trader, señalar una fila ilumina las posiciones PnL de ese grupo.",
+  "fr": "Les colonnes +PnL | −PnL du Ruban mènent maintenant au graphique : cliquez sur un ordre pour l’y marquer. S’il y a un point à côté de l’ordre, le cercle et la ligne de sa position s’allument aussi. Dans Par trader, pointer une ligne allume les positions PnL de ce groupe.",
+  "it": "Le colonne +PnL | −PnL del Nastro ora portano al grafico: clicca un ordine per segnarlo lì. Se accanto all’ordine c’è un punto, si accendono anche il cerchio e la linea della sua posizione. In Per trader, puntare una riga accende le posizioni PnL di quel gruppo.",
+  "pt": "As colunas +PnL | −PnL da Fita agora levam ao gráfico: clique numa ordem para marcá-la ali. Se houver um ponto ao lado da ordem, o círculo e a linha da posição dela também se acendem. Em Por trader, apontar para uma linha acende as posições PnL daquele grupo.",
+  "ru": "Колонки +PnL | −PnL в Ленте теперь ведут к графику: нажмите на ордер, чтобы отметить его там. Если рядом с ордером стоит точка, подсветятся и кружок, и линия его позиции. В разделе «По трейдерам» наведение на строку подсвечивает позиции PnL этой группы.",
+  "tr": "Şerit’teki +PnL | −PnL sütunları artık grafiğe götürüyor: bir emre tıklayın, orada işaretlensin. Emrin yanında bir nokta varsa pozisyonunun dairesi ve çizgisi de öne çıkar. Trader’a göre görünümünde bir satırın üzerine gelmek, o grubun PnL pozisyonlarını öne çıkarır.",
+  "uk": "Колонки +PnL | −PnL у Стрічці тепер ведуть до графіка: клацніть ордер, щоб позначити його там. Якщо поруч з ордером стоїть крапка, підсвітяться й кружок, і лінія його позиції. У розділі «За трейдерами» наведення на рядок підсвічує позиції PnL цієї групи.",
+  "ja": "歩み値の +PnL | −PnL の列がチャートにつながりました。注文をクリックすると、チャートに印が付きます。注文の横に点があれば、そのポジションの円と線も目立ちます。トレーダー別では、行を指すとそのグループの PnL ポジションが目立ちます。",
+  "ko": "체결창의 +PnL | −PnL 열이 이제 차트와 연결됩니다. 주문을 클릭하면 차트에 표시됩니다. 주문 옆에 점이 있으면 그 포지션의 원과 선도 함께 두드러집니다. 트레이더별에서는 줄을 가리키면 그 그룹의 PnL 포지션이 두드러집니다.",
+  "zh": "逐笔的 +PnL | −PnL 两列现在连到图表：点击一笔订单，即可在图表上标出它。如果订单旁有圆点，它的仓位圆圈和线也会高亮。在“按交易者”中，指向一行会高亮该分组的 PnL 仓位。"
+ }
+}

@@ -73,7 +73,7 @@ test('the card says the band\'s traders, the ones together where there are some,
 
 test('a circle knows what it stands for: its band, all that still waits there, and the one trader\'s part, never more than is left', () => {
   const l = takes(), b = l.breadth!, s = stood(l);
-  assert.deepEqual(oneTraderIn(b, s, 'short', 53), { lo: 1060, hi: 1080, all: 400_000, top: 390_000, at: 1065 });
+  assert.deepEqual(oneTraderIn(b, s, 'short', 53), { lo: 1060, hi: 1080, all: 400_000, top: 390_000, own: 390_000, at: 1065 });
   assert.equal(oneTraderIn(b, s, 'long', 53), null, 'nobody of the other side there');
   assert.equal(oneTraderIn(b, s, 'short', 99), null, 'no such band');
   // Price has taken half of the row since the orders were read: the largest one's figure is from then, and no part is larger than the whole.

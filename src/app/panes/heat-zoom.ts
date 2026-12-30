@@ -114,6 +114,33 @@ export function focusWindow(view: { t0: number; t1: number; p0: number; p1: numb
   const pSpan = Math.max(view.p1 - view.p0, (box.p1 - box.p0) * 1.4), pm = (box.p0 + box.p1) / 2;
   return { t0: tm - span / 2, t1: tm + span / 2, p0: pm - pSpan / 2, p1: pm + pSpan / 2 };
 }
+/**
+ * The view moved so that it shows `at`, and `from` too where both fit it at its own zoom: no further than that takes, null where nothing has to move. With no room for both, `at` in the
+ * middle unless it shows already. An order just clicked is nearly always there: then the map stays where the eye is.
+ */
+export function frameWindow(view: { t0: number; t1: number; p0: number; p1: number }, at: { t: number; p: number }, from: { t: number; p: number } | null): { t0: number; t1: number; p0: number; p1: number } | null {
+  const w = view.t1 - view.t0, h = view.p1 - view.p0, mt = w * 0.03, mp = h * 0.06;
+  const inside = (q: { t: number; p: number }): boolean => q.t >= view.t0 + mt / 3 && q.t <= view.t1 - mt / 3 && q.p >= view.p0 + mp / 3 && q.p <= view.p1 - mp / 3;
+  if (inside(at) && (!from || inside(from))) return null;
+  if (from && Math.abs(from.t - at.t) <= w - 2 * mt && Math.abs(from.p - at.p) <= h - 2 * mp) {
+    const shift = (lo: number, hi: number, a: number, b: number, m: number): number => a < lo + m ? a - lo - m : b > hi - m ? b - hi + m : 0;
+    const dt = shift(view.t0, view.t1, Math.min(at.t, from.t), Math.max(at.t, from.t), mt), dp = shift(view.p0, view.p1, Math.min(at.p, from.p), Math.max(at.p, from.p), mp);
+    return { t0: view.t0 + dt, t1: view.t1 + dt, p0: view.p0 + dp, p1: view.p1 + dp };
+  }
+  if (inside(at)) return null;
+  const dt = at.t - (view.t0 + view.t1) / 2, dp = at.p - (view.p0 + view.p1) / 2;
+  return { t0: view.t0 + dt, t1: view.t1 + dt, p0: view.p0 + dp, p1: view.p1 + dp };
+}
+/**
+ * Where across the plot (0 to 1) a spot the map goes to stands: its middle, or, where a panel lies over that, the middle of the wider side the panel leaves free. What was asked for is
+ * never brought in underneath the panel that asked. A panel nearly as wide as the plot leaves no side: the middle then.
+ */
+export function clearMiddle(plot: { left: number; top: number; w: number; h: number }, panel: { left: number; right: number; top: number; bottom: number } | null, reach = 44): number {
+  const x = plot.left + plot.w / 2, y = plot.top + plot.h / 2;
+  if (!panel || !(plot.w > 0) || panel.left > x + reach || panel.right < x - reach || panel.top > y + reach || panel.bottom < y - reach) return 0.5;
+  const before = panel.left - plot.left, after = plot.left + plot.w - panel.right, room = Math.max(before, after);
+  return room < 2 * reach ? 0.5 : (before >= after ? before / 2 : plot.w - after / 2) / plot.w;
+}
 export const PRICE_SPAN_SHARE = { min: 1e-4, max: 2 } as const;
 
 /**

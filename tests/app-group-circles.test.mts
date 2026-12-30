@@ -185,7 +185,7 @@ test('the circles at rest go while a lane lights another group\'s, and only circ
   assert.match(layer, /\|\$\{active\.group \?\? ''\}\|\$\{active\.live \? `\$\{active\.live\.from\}-\$\{active\.live\.to\}` : ''\}`;/, 'another lane\'s circles are another picture');
   assert.match(layer, /group: active\.group \?\? o\.group, palette: o\.palette, lit: true/);
   assert.match(layer, /anyLit = drawn\.some\(d => d\.lit\);/);
-  assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.layer\.lit; \}/);
+  assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.layer\.lit && !this\.#oneLit; \}/);
 });
 
 test('while circles are lit the trade bubbles, the squares and the liquidations step back, without their figures, and a circle answers the pointer before them', () => {

@@ -93,9 +93,9 @@ export function oneTraderSteps(b: TakeBreadth, s: LiqStanding, prof: LiqProfile)
 }
 
 /** What the circle of `band` and `side` stands for: the band's prices, the dollars waiting there, the one trader's part of them and the price of their largest order. */
-export function oneTraderIn(b: TakeBreadth, s: LiqStanding, side: TakeSide, band: number): { lo: number; hi: number; all: number; top: number; at: number } | null {
+export function oneTraderIn(b: TakeBreadth, s: LiqStanding, side: TakeSide, band: number): { lo: number; hi: number; all: number; top: number; at: number; own: number } | null {
   const c = b.bands.get(band)?.[side], all = c ? left(s, side, band, b.step) : 0;
-  return c && c.top > 0 && all > 0 ? { lo: band * b.step, hi: (band + 1) * b.step, all, top: Math.min(c.top, all), at: c.at } : null;
+  return c && c.top > 0 && all > 0 ? { lo: band * b.step, hi: (band + 1) * b.step, all, top: Math.min(c.top, all), at: c.at, own: c.top } : null;
 }
 
 /** The strip: from `x0`, `BREADTH_W` wide, a bar a band in the colour of what its orders do, the traders together pale at its end. */
