@@ -9,7 +9,7 @@ import { traderWords } from './hover.ts';
 import type { LivesSource } from './lives-source.ts';
 import type { LifeRows } from './lives.ts';
 import { recordRows, type LifeKey, type TraderAnswer } from './trader/model.ts';
-import type { TraderSource } from './trader/source.ts';
+import { MORE_DAYS, type TraderSource } from './trader/source.ts';
 
 /** A wallet's open position: its line, its group's name, and what the trader card opens it by: its day's row, or a position read from the trades. */
 export interface OpenOf { life: Life; group: string; key: LifeKey | null; live: { id: number; address: string } | null }
@@ -23,12 +23,13 @@ export class OpenTraders {
   readonly #asked = new Map<string, Asked>();
   /** Called when more is known of a wallet. */
   onChange: () => void = () => {};
-  constructor(readonly d: { source: Pick<TraderSource, 'ask' | 'day' | 'account'>; lives: Pick<LivesSource, 'life' | 'version'>; live: (address: string, long: boolean) => OpenOf | null; now: () => number }) {}
+  constructor(readonly d: { source: Pick<TraderSource, 'ask' | 'day' | 'account'>; lives: Pick<LivesSource, 'life' | 'version'>; live: (address: string, long: boolean) => OpenOf | 'gone' | null; now: () => number }) {}
 
   /** The position `address` holds open on that side, `soon` while its record is being read, or null where none is on record. `place`: the row it is, where that is known. */
   of(address: string, long: boolean, place: LifeKey | null = null): OpenOf | 'soon' | null {
+    // Closed or turned by the trades, which know it first: the files behind them may still have it open.
     const live = this.d.live(address, long);
-    if (live) return live;
+    if (live) return live === 'gone' ? null : live;
     const now = this.d.now(), near = place && this.#nearOf(place, long);
     if (near) return { ...near, life: { ...near.life, asOf: Math.max(near.life.asOf, now) } };
     const asked = this.#of(address);
@@ -70,15 +71,16 @@ export class OpenTraders {
     return f && f !== 'soon' && f.long !== long ? null : f;
   }
 
-  /** Read the older days its record names, that of `place` first and then the newest, until its open position is found: for a circle clicked. */
-  dig(address: string, long: boolean, place: LifeKey | null = null): void {
+  /** Read the older days its record names, that of `place` first and then the newest, as many as the trader card reads, until its open position is found or it is not `wanted` any more: for a circle clicked. */
+  dig(address: string, long: boolean, place: LifeKey | null = null, wanted: () => boolean = () => true): void {
     const asked = this.#of(address);
     if (asked.digging) return;
     asked.digging = true;
     void (async () => {
       for (let waits = 0; asked.busy && waits < 100; waits++) await new Promise(r => setTimeout(r, 100));
-      const days = [...(asked.answer?.more ?? [])].reverse();
-      for (const day of place && days.includes(place.day) ? [place.day, ...days.filter(d => d !== place.day)] : days) {
+      const days = [...(asked.answer?.more ?? [])].reverse(), first = place && days.includes(place.day) ? [place.day, ...days.filter(d => d !== place.day)] : days;
+      for (const day of first.slice(0, MORE_DAYS)) {
+        if (!wanted()) break;
         const open = this.of(address, long);
         if (open && open !== 'soon') break;
         if (asked.files.has(day)) continue;

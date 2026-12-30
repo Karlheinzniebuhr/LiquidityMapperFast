@@ -294,7 +294,9 @@ test('the panes are wired to what they are made of: Flow history to the trades, 
   // A row of the flow column pointed at goes before a bar of Flow history, held or not: the one lighter is given one pick.
   assert.match(main, /heat\.flowPick = \(\) => column\?\.pick \?\? \(positions\?\.rowLit \? null : sizes\.pick\);/); assert.match(main, /heat\.paneBar = \(\) => \{ if \(column\?\.pick\) return column\.bar \?\? positions\?\.bar \?\? null; if \(positions\?\.rowLit\) return null; const bar = sizes\.pick, other = positions\?\.bar \?\? null;/);
   assert.match(main, /const row = pick\?\.row \? pick : null; sizes\.said\(row \? null : pick, lit\); if \(row\) column\?\.said\(row, lit\); \};\r?\n  heat\.onRowLit = on => \{ if \(column\) column\.rowLit = on; positions\?\.hush\(on\); \};/); assert.match(heat, /this\.#link\.find\(\{[^]{0,4000}\}\);\r?\n    this\.onRowLit\?\.\(this\.#link\.row\);/);
-  assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
+  assert.match(main, /sizes\.onHold = \(\) => \{ positionsPane\?\.letGo\(\); named\?\.letOrderGo\(\); \};/); assert.match(main, /pane\.onHold = \(\) => \{ sizes\.letGo\(\); \};/);
+  // An order of the Tape held lets go of the bar held in either pane, as a bar held lets go of the order.
+  assert.match(main, /holding: \(\) => \{ sizes\.letGo\(\); positionsPane\?\.letGo\(\); \},/);
   assert.match(heat, /#dimOf\(state: AppState\): number \{ return Math\.min\(this\.#back, 1 - \(1 - STEP_BACK\) \* \(this\.#linkFades\(state\) \? this\.#link\.back : 0\)\); \}/); assert.match(heat, /const back = this\.#dim = this\.#dimOf\(state\);/);
   // From liquidations to orders with Trades off, and back, the others stop stepping back, or start: the map is drawn again for it.
   assert.match(heat, /if \(Math\.abs\(this\.#dimOf\(state\) - this\.#dim\) > 0\.001\) this\.invalidate\(\);/);

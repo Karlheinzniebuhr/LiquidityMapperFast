@@ -453,11 +453,11 @@ async function main(): Promise<void> {
       const link = named = new NamedLink({
         wallets, opens, live: positions.live, lifeOf: id => positions.livedOf(id), on: () => positions.drawn, card, clock: () => performance.now(),
         allowed: () => currentCoin().coin === 'BTC' && !replaying() && plusPass(Date.now()) !== null,
-        bringIn: (at, from) => { heat.bringIn(at, from); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
+        bringIn: (at, from) => { heat.bringIn(at, from); }, holding: () => { sizes.letGo(); positionsPane?.letGo(); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
       });
       wallets.onChange = opens.onChange = () => { heat.invalidate(); };
       positions.live?.listen(said => { if (said) { link.heard(); column?.trades.pair.linkChanged(); } });
-      plus().subscribe(() => { wallets.clear(); opens.clear(); });
+      plus().subscribe(() => { wallets.clear(); opens.clear(); link.accessChanged(); });
       store.subscribe((_, changed) => { if (changed.has('marketId') || changed.has('replay')) link.release(); });
       positions.one = () => link.now(); positions.again = () => { heat.invalidateHover(); };
       positions.onPlate = goToLife;
@@ -491,7 +491,7 @@ async function main(): Promise<void> {
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
   sizes.onPick = () => { heat.invalidateHover(); positionsPane?.flowChanged(); };
-  sizes.onHold = () => { positionsPane?.letGo(); };
+  sizes.onHold = () => { positionsPane?.letGo(); named?.letOrderGo(); };
   const depth = new DepthPane(chart, store, heat.view, hub);
   // The Depth panes beyond the first (depth-copies.ts), by number, and the record each was last drawn from (a record is replaced when it changes).
   const depthCopies = new Map<number, DepthPane>(), copyRecords = new Map<number, DepthCopy>();

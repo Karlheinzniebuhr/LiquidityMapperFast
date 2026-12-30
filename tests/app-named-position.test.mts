@@ -5,7 +5,7 @@ import { setTimeZone } from '../src/app/format.ts';
 import type { LiqAnswer } from '../src/app/liq-history.ts';
 import { clearMiddle, frameWindow } from '../src/app/panes/heat-zoom.ts';
 import type { Life } from '../src/app/positions/format.ts';
-import type { LiveOrder } from '../src/app/positions/live-orders.ts';
+import { goneBy, type LiveOrder } from '../src/app/positions/live-orders.ts';
 import { NAMED_REST_MS, NAMED_WARM_MS, StepRest, edgeOf, entryAt, madeAt, stepLines, wayToStep, type StepPoint } from '../src/app/positions/named.ts';
 import { NamedLink, type NamedDeps } from '../src/app/positions/named-link.ts';
 import { OpenTraders, type OpenOf } from '../src/app/positions/open-traders.ts';
@@ -147,14 +147,14 @@ test('the older days are read for a circle clicked alone, the newest first, unti
 
 /** The page as the link knows it: one open position of A, order 5 of the Tape its opening. */
 function page(o: { on?: boolean; open?: OpenOf | null; who?: string | null } = {}) {
-  let clock = 0; const did: string[] = [], state = { on: o.on ?? true, allowed: true, stands: true, open: false, selected: null as string | null };
+  let clock = 0; const did: string[] = [], state = { on: o.on ?? true, allowed: true, stands: true, open: false, selected: null as string | null, asked: 0 /* times another pane was told to let go */ };
   const order: LiveOrder = { t: NOW, side: 1, usd: 60_000, price: 50_000, did: 'opened', long: true, band: 0, position: 7, traders: 1 };
   const link = new NamedLink({
-    wallets: { who: () => o.who === undefined ? A : o.who, stands: () => state.stands, placeOf: () => null }, opens: { of: () => o.open === undefined ? { life: life(), group: 'g', key: { day: DAY, id: 3 }, live: null } : o.open, facts: () => null, dig: a => { did.push(`dig ${a}`); } },
+    wallets: { who: () => o.who === undefined ? A : o.who, known: () => o.who === undefined ? A : o.who === 'soon' ? null : o.who, stands: () => state.stands, placeOf: () => null }, opens: { of: () => o.open === undefined ? { life: life(), group: 'g', key: { day: DAY, id: 3 }, live: null } : o.open, facts: () => null, dig: a => { did.push(`dig ${a}`); } },
     live: { floor: 25_000, labelOf: (q: { usd: number }) => q.usd === 60_000 ? order : null } as unknown as NamedDeps['live'], lifeOf: id => id === 7 ? life() : null, on: () => state.on, allowed: () => state.allowed,
     card: { get open() { return state.open; }, get selected() { return state.selected; }, show: c => { did.push(`show ${c.key.id}`); state.open = true; state.selected = lifeKey(c.key); link.cardSaid({ keys: new Set(), selected: state.selected, only: false, address: null }); },
       showWallet: a => { did.push(`wallet ${a}`); state.open = true; link.cardSaid({ keys: new Set(), selected: null, only: false, address: a }); }, close: () => { state.open = false; did.push('close'); link.cardSaid(null); } },
-    bringIn: (at, from) => { did.push(`to ${at.t - NOW} ${from ? 'both' : 'alone'}`); }, changed: () => {}, clock: () => clock,
+    bringIn: (at, from) => { did.push(`to ${at.t - NOW} ${from ? 'both' : 'alone'}`); }, holding: () => { state.asked++; }, changed: () => {}, clock: () => clock,
   });
   return { link, did, state, tick: (ms: number) => { clock += ms; } };
 }
@@ -208,4 +208,59 @@ test('a row of several orders leads to a position only where they all do; the la
     link.hold({ ...r, id }, 0); if (link.mark(r)) assert.equal(link.now()!.order!.usd, 300); return link.mark(r);
   };
   assert.equal(said(1, [7, 7, 7]), 'long'); assert.equal(said(2, [0, 7, 7]), 'long', 'one below the floor was never told apart'); assert.equal(said(3, [7, 8, 7]), null, 'two traders: a click shows the orders, and names neither');
+});
+
+// ---- what Sol's review of 30 December found ------------------------------------------------------------------------------------------------
+
+test('two wallets equally near a step are nobody\'s; the nearer one is named', () => {
+  const file = (stop: number) => parseStepWallets({ ...FILE, rows: [[0, 4300, 1, 700_000, 0, 1], [1, 4300, 1, stop, 1, 1]] })!, both = asked({ kind: 'both', k: 4300, usd: 700_000 });
+  assert.equal(walletOf(file(700_000), both), null); assert.equal(walletOf(file(701_000), both), A);
+});
+
+test('what is held names a step without asking, and nobody once no newer file has come for five minutes', async () => {
+  let now = NOW, reads = 0, there = true;
+  const source = new StepWalletsSource({ pass: () => 'p', now: () => now, read: async () => { reads++; return there ? { status: 200, body: FILE } as LiqAnswer : null; } }, () => 'u');
+  assert.equal(source.known(asked()), null); assert.equal(reads, 0, 'a pointer on its way past asks for nothing');
+  source.who(asked()); await new Promise(r => setTimeout(r, 0)); assert.equal(source.known(asked()), A);
+  there = false; now += 4 * MIN; source.who(asked()); await new Promise(r => setTimeout(r, 0)); assert.equal(source.known(asked()), A);
+  now += 2 * MIN; assert.equal(source.known(asked()), null);
+});
+
+test('a wallet stands at a step only in the group whose circle it is', async () => {
+  const source = new StepWalletsSource({ pass: () => 'p', now: () => NOW, read: async () => ({ status: 200, body: FILE }) as LiqAnswer }, () => 'u');
+  source.who(asked()); await new Promise(r => setTimeout(r, 0));
+  assert.equal(source.stands(asked({ group: 'profitable' }), A), true); assert.equal(source.stands(asked({ group: 'losing' }), A), false);
+});
+
+test('a position the trades say is gone is not taken from the files behind them', () => {
+  const at = { source: { ask: async () => 'failed', day: async () => 'failed', account: async () => null }, lives: { life: () => { throw new Error('not looked at'); }, version: 0 }, now: () => NOW } as unknown as OpenTraders['d'];
+  assert.equal(new OpenTraders({ ...at, live: () => 'gone' }).of(A, true, { day: '2026-12-29', id: 3 }), null);
+});
+
+test('by the trades a position is gone once the newest of its wallet has closed or is on the other side', () => {
+  const p = (address: string, long: boolean, o: object = {}) => ({ address, long, end: null, until: 0, ...o }) as unknown as Parameters<typeof goneBy>[0][number], end = { end: { from: NOW, to: NOW } };
+  assert.equal(goneBy([], A, true), false); assert.equal(goneBy([p(B, false)], A, true), false, 'they tell nothing of A');
+  assert.equal(goneBy([p(A, true)], A, true), false); assert.equal(goneBy([p(A, true, end)], A, true), true);
+  assert.equal(goneBy([p(A, true), p(A, false)], A, true), true, 'turned'); assert.equal(goneBy([p(A, false, end), p(A, true)], A, true), false, 'opened again');
+  assert.equal(goneBy([p(A, false, { until: NOW })], A, true), false, 'the trades stopped telling of it');
+});
+
+test('a row of more orders than are kept one by one leads to no position', () => {
+  const p = page(), parts = Array.from({ length: 16 }, () => ({ t: NOW, usd: 60_000, price: 50_000 }));
+  assert.equal(p.link.mark({ ...tape(1), count: 16, parts }), 'long'); assert.equal(p.link.mark({ ...tape(2), count: 17, parts }), null);
+});
+
+test('without a pass nothing stays held; an order held lets go of a bar held elsewhere', () => {
+  const p = page(); p.link.hold(tape(1), 0); assert.equal(p.state.asked, 1); assert.ok(p.link.held);
+  p.link.accessChanged(); assert.ok(p.link.held, 'the pass is in force');
+  p.state.allowed = false; assert.equal(p.link.held, null); p.link.accessChanged(); p.state.allowed = true; assert.equal(p.link.held, null);
+  p.link.click(step(), BOX); assert.equal(p.state.open, true); p.state.allowed = false; p.link.accessChanged(); assert.equal(p.state.open, false);
+});
+
+test('the older days stop being read once the circle is let go', async () => {
+  const read: string[] = []; let wanted = true;
+  const answer = parseTrader({ ...TRADER, lives: [['2026-12-20', 9], ['2026-12-18', 4]], days: {}, more: ['2026-12-18', '2026-12-20'] })!;
+  const opens = new OpenTraders({ source: { ask: async () => answer, day: async d => { read.push(d); wanted = false; return 'failed' as const; }, account: async () => null }, lives: { life: () => null, version: 0 } as never, live: () => null, now: () => NOW });
+  opens.of(A, true); await new Promise(r => setTimeout(r, 0)); opens.dig(A, true, null, () => wanted); await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(read, ['2026-12-20']);
 });

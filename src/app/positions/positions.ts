@@ -30,7 +30,7 @@ import { lifeWorth } from './lives.ts';
 import type { Clicked, TraderRings } from './trader/card.ts';
 import { FAVOURITE_STAR_RADIUS, normalizeAddress, splitFavouriteStars, starPoints, type FavouriteDot, type FavouriteRings, type StarCenter } from './trader/favourites.ts';
 import { LIVES_DAYS, LivesSource } from './lives-source.ts';
-import { FOUND_BEFORE_MS, FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found } from './live-orders.ts';
+import { FOUND_BEFORE_MS, FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found, goneBy } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -468,7 +468,7 @@ export class Positions {
     if (!row) return '';
     if (!this.drawn) return this.switchState === 'off' ? t('Switch on PnL positions and this group\'s positions light up on the chart.') : this.shown && this.absent === 'replay' ? t('PnL positions show the live market only.') : '';
     const dark = unlitWords(row, null, this), group = circlesOf(row, this);
-    if (dark || !group || !this.#view || !this.drawnSets().length || this.#pick || this.#lined || this.#hushed) return dark;
+    if (dark || !group || !this.#view || !this.drawnSets().length || this.#pick || this.#lined || this.#hushed || this.#oneLit) return dark;
     // Counted once a second at the most while only the view moves: it does at every frame while it follows the market, and Everyone's can be hundreds of thousands.
     const key = `${this.#drawnKey}|${group}`, now = performance.now();
     if (this.#rowHeld?.key !== key || now - this.#rowHeld.at > 900) {
@@ -913,24 +913,26 @@ export class Positions {
   }
   /** A position read from the trades as its circle stands, by its number: the one an order of the Tape opened, changed or closed. */
   livedOf(id: number): Life | null { const p = this.live?.positionOf(id); return p ? this.#lifeOf(p, this.#drawn().later) : null; }
-  #openHeld: { key: string; open: OpenOf | null } | null = null;
-  /** The position `address` holds open on that side among those read from the trades (open-traders.ts), or null. */
-  openOf(address: string, long: boolean): OpenOf | null {
+  #openHeld: { key: string; open: Map<string, OpenOf | 'gone' | null> } | null = null;
+  /** The position `address` holds open on that side among those read from the trades (open-traders.ts); `gone` where the newest of theirs has closed or is on the other side; null where they tell of none. */
+  openOf(address: string, long: boolean): OpenOf | 'gone' | null {
     if (!this.live) return null;
-    const key = `${this.#drawnKey}|${address}|${long}`;
-    if (this.#openHeld?.key === key) return this.#openHeld.open;
+    const who = `${address}|${long}`;
+    if (this.#openHeld?.key !== this.#drawnKey) this.#openHeld = { key: this.#drawnKey, open: new Map() };
+    const known = this.#openHeld.open.get(who);
+    if (known !== undefined) return known;
     const { later, fresh, freshIds } = this.#drawn(), all = this.live.positions;
-    let open: OpenOf | null = null;
+    let open: OpenOf | 'gone' | null = goneBy(all, address, long) ? 'gone' : null;
     for (let i = all.length - 1; i >= 0 && !open; i--) {
       const p = all[i]!;
       if (p.address !== address || p.long !== long || p.end) continue;
       const life = this.#lifeOf(p, later);
       if (life.end || life.stopped) continue;
       // Opened by its check's row where one found it, as a click on its circle does (`click`).
-      const who = this.#whose(p), at = freshIds.indexOf(p.id), day = at < 0 ? 0 : fresh?.lifeDay?.[at] ?? 0, row = at < 0 ? 0 : fresh?.lifeId?.[at] ?? 0;
-      open = { life, group: traderWords(who.group, who.band), key: day > 0 && row > 0 ? { day: dayText(day), id: row } : null, live: day > 0 && row > 0 ? null : { id: p.id, address } };
+      const by = this.#whose(p), at = freshIds.indexOf(p.id), day = at < 0 ? 0 : fresh?.lifeDay?.[at] ?? 0, row = at < 0 ? 0 : fresh?.lifeId?.[at] ?? 0;
+      open = { life, group: traderWords(by.group, by.band), key: day > 0 && row > 0 ? { day: dayText(day), id: row } : null, live: day > 0 && row > 0 ? null : { id: p.id, address } };
     }
-    this.#openHeld = { key, open };
+    this.#openHeld.open.set(who, open);
     return open;
   }
   /** The circles of the bar clicked, as a span: those of the checks that cover it, and of the positions the trades told, those opened in it. */

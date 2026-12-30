@@ -17,6 +17,8 @@ export const STEP_WALLETS_FORMAT = 1;
 /** A file this old is asked for again when a circle is pointed at; one not there (a service from before it) after ten minutes, any other failure after one. */
 export const STEP_WALLETS_KEPT_MS = 60_000;
 const MISSING_MS = 10 * 60_000, FAILED_MS = 60_000;
+/** Where no newer one comes, it names nobody any more after this long. */
+const STALE_MS = 5 * 60_000;
 /** How far apart the dollars of one position in two snapshots may be. */
 const SAME_USD = 0.02;
 const KINDS = { liq: 0, stops: 1, takes: 2 } as const;
@@ -59,15 +61,17 @@ export function parseStepWallets(body: unknown): StepWallets | null {
   return { step: f.step, least: f.least, levelsAsOf: f.levelsAsOf, ordersAsOf: f.ordersAsOf, rows, places };
 }
 
-/** The wallet that makes a step, or null where the file does not name it. Liquidations and stops added up are looked for in both. */
+/** The wallet that makes a step, or null where the file does not name it. Liquidations and stops added up are looked for in both; two wallets equally near are none. */
 export function walletOf(f: StepWallets, q: StepAsked): string | null {
   const kinds = q.kind === 'both' ? [KINDS.liq, KINDS.stops] : [KINDS[q.kind]];
-  let best: Row | null = null, least = SAME_USD;
+  let best: Row | null = null, least = SAME_USD, tie = false;
   for (const kind of kinds) for (const r of f.rows.get(keyOf(kind, q.k, q.closes === 'long')) ?? []) {
     const off = Math.abs(r.usd - q.usd) / Math.max(1, q.usd);
-    if ((r.of & OF[q.group]) && off <= least) { best = r; least = off; }
+    if (!(r.of & OF[q.group]) || off > least) continue;
+    tie = best !== null && off === least && (tie || best.wallet !== r.wallet);
+    best = r; least = off;
   }
-  return best?.wallet ?? null;
+  return tie ? null : best?.wallet ?? null;
 }
 
 /** The file's address beside the levels file, or null where that is not at such an address. */
@@ -88,15 +92,17 @@ export class StepWalletsSource {
 
   /** Whose step it is, from what is held; asks for the file where it is needed. */
   who(q: StepAsked): StepWho {
-    const now = this.reads.now(), known = this.#held ? walletOf(this.#held.file, q) : null, old = !this.#held || now - this.#held.at >= STEP_WALLETS_KEPT_MS;
+    const now = this.reads.now(), old = !this.#held || now - this.#held.at >= STEP_WALLETS_KEPT_MS;
     if (old) this.#ask(now);
-    return known ?? (this.#busy ? 'soon' : null);
+    return this.known(q) ?? (this.#busy ? 'soon' : null);
   }
-  /** Whether `wallet` still has something waiting at a step it was found at, whatever its dollars are now; true while that cannot be told. */
+  /** Whose step it is by what is held alone: nothing is asked for. */
+  known(q: StepAsked): string | null { const held = this.#held; return held && this.reads.now() - held.at < STALE_MS ? walletOf(held.file, q) : null; }
+  /** Whether `wallet` still makes the step it was found at, whatever its dollars are now; true while that cannot be told. */
   stands(q: StepAsked, wallet: string): boolean {
     this.who(q);
     const f = this.#held?.file, kinds = q.kind === 'both' ? [KINDS.liq, KINDS.stops] : [KINDS[q.kind]];
-    return !f || kinds.some(kind => (f.rows.get(keyOf(kind, q.k, q.closes === 'long')) ?? []).some(r => r.wallet === wallet));
+    return !f || kinds.some(kind => (f.rows.get(keyOf(kind, q.k, q.closes === 'long')) ?? []).some(r => r.wallet === wallet && (r.of & OF[q.group]) !== 0));
   }
   /** Where the open position of a wallet stands in the files of the positions, as the levels service has it; null where it names none. */
   placeOf(wallet: string): LifeKey | null { return this.#held?.file.places.get(wallet) ?? null; }

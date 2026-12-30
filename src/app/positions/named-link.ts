@@ -22,7 +22,7 @@ export interface Named { key: string; life: Life | null; step: StepPoint | null;
 export interface HeldOrder { id: number; column: 0 | 1; words: string; buy: boolean; usd: number; coins: number }
 
 export interface NamedDeps {
-  wallets: Pick<StepWalletsSource, 'who' | 'stands' | 'placeOf'>; opens: Pick<OpenTraders, 'of' | 'facts' | 'dig'>;
+  wallets: Pick<StepWalletsSource, 'who' | 'known' | 'stands' | 'placeOf'>; opens: Pick<OpenTraders, 'of' | 'facts' | 'dig'>;
   /** The orders told apart, and a position of theirs as its circle stands; `on`: the circles are drawn, so the orders are being read. */
   live: Pick<LiveOrders, 'labelOf' | 'floor'> | null; lifeOf: (position: number) => Life | null; on: () => boolean;
   /** Whether positions can be named at all: BTC, live, a pass in force. */
@@ -30,6 +30,8 @@ export interface NamedDeps {
   card: { readonly open: boolean; readonly selected: string | null; show(c: Clicked): void; showWallet(address: string): void; close(): void };
   /** Bring an order into view, and the circle of its position with it. */
   bringIn: (at: { t: number; p: number }, from: { t: number; p: number } | null) => void;
+  /** An order is held from now on: a bar held in another pane is let go. */
+  holding: () => void;
   /** What is shown changed: the map draws again, and the Tape's columns. */
   changed: () => void;
   clock: () => number;
@@ -76,8 +78,8 @@ export class NamedLink {
     const facts = this.d.opens.facts(who, long);
     return facts === 'soon' ? [] : stepLines({ long, position: facts, opened: null, address: who }, step);
   }
-  /** Whether a click on a circle leads to its trader: known without waiting for the pointer to rest. */
-  leads(s: StepPoint): boolean { if (!this.d.allowed()) return false; const who = this.d.wallets.who(s); return typeof who === 'string' && who !== 'soon'; }
+  /** Whether a click on a circle leads to its trader, by what is held already: a pointer on its way past asks for nothing. */
+  leads(s: StepPoint): boolean { return this.d.allowed() && (this.#step?.point.key === s.key || this.d.wallets.known(s) !== null); }
   /** A click on a circle: its trader's card, and the picture held while that is open; a second one lets go. False where the trader is not known. */
   click(s: StepPoint, box: Clicked['box']): boolean {
     const got = this.d.allowed() ? this.#openOf(s) : null;
@@ -89,8 +91,9 @@ export class NamedLink {
       key = open.live ? liveKey(open.live.id) : lifeKey(open.key!);
       // The card of that very position is open already (its circle on the chart was clicked): it stays.
       if (!(card.open && card.selected === key)) card.show({ key: open.key ?? { day: dayText(open.life.t), id: 0 }, life: open.life, group: open.group, box, ...(open.live ? { live: open.live } : {}) });
-    } else { card.showWallet(who); this.d.opens.dig(who, s.closes === 'long', this.d.wallets.placeOf(who)); }
+    } else card.showWallet(who);
     this.#order = null; this.#step = { point: s, who, card: key };
+    if (key === null) this.d.opens.dig(who, s.closes === 'long', this.d.wallets.placeOf(who), () => this.#step?.who === who && this.d.allowed());
     this.d.changed();
     return true;
   }
@@ -109,8 +112,10 @@ export class NamedLink {
     if (!this.d.live || !this.d.on()) return null;
     const known = this.#told.get(row);
     if (known && known.seq === this.#seq && known.count === row.count) return known.found;
-    let found: { order: LiveOrder; at: OrderPoint } | null = null, several = false;
-    for (const o of ordersOfRow(row)) {
+    // A row of more orders than are kept one by one may hold another position's: it leads to none.
+    const orders = ordersOfRow(row);
+    let found: { order: LiveOrder; at: OrderPoint } | null = null, several = row.count > orders.length;
+    for (const o of orders) {
       const order = this.d.live.labelOf({ t: o.t, side: pairSide(row), usd: o.usd, price: o.price });
       if (!order || order.did === 'several' || !order.position) continue;
       if (found && found.order.position !== order.position) several = true;
@@ -134,6 +139,7 @@ export class NamedLink {
     if (this.#order?.row.id === row.id) { this.release(); return; }
     this.#step = null;
     this.#order = { row, column };
+    this.d.holding();
     if (this.d.card.open) this.d.card.close();
     this.back(); this.d.changed();
   }
@@ -152,7 +158,7 @@ export class NamedLink {
   }
   get held(): HeldOrder | null {
     const o = this.#order;
-    if (!o) return null;
+    if (!o || !this.d.allowed()) return null;
     const found = this.#found(o.row);
     return { id: o.row.id, column: o.column, words: found ? didText(found.order) : clockSeconds(o.row.t), buy: o.row.buy, usd: o.row.usd, coins: o.row.coins };
   }
@@ -165,6 +171,8 @@ export class NamedLink {
     if (step && this.d.card.open) this.d.card.close();
     this.d.changed();
   }
+  /** The pass changed: without one in force nothing stays held, nor the card opened from a circle. */
+  accessChanged(): void { if (!this.d.allowed()) this.release(); }
   letOrderGo(): void { if (this.#order) { this.#order = null; this.d.changed(); } }
 
   /** What the chart shows: the circle pointed at, over what is held. */

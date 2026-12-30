@@ -109,6 +109,11 @@ export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: numb
   return unsure ? 'unsure' : best;
 }
 
+/** Whether the trades say `address` holds nothing open on that side: the newest position of theirs (`all`, the oldest first) has closed, or is on the other side and still told of. A wallet has one at a time. */
+export function goneBy(all: readonly Pick<LivePosition, 'address' | 'long' | 'end' | 'until'>[], address: string, long: boolean): boolean {
+  for (let i = all.length - 1; i >= 0; i--) { const p = all[i]!; if (p.address === address) return !!p.end || (p.long !== long && !p.until); }
+  return false;
+}
 /** A live position as followed, known to the moment `at`; one no longer followed here, to the moment it was. */
 export function liveLife(p: LivePosition, at: number): Life {
   return { t: p.t, first: p.price, entry: p.entry, side: p.long ? 1 : -1, coins0: p.coins0, coins: p.coins, most: p.most, steps: p.steps, end: p.end, exact: true, asOf: p.until || at, ...(p.until && !p.end ? { stopped: true as const } : {}) };
