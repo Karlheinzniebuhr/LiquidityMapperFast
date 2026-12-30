@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-30-kept-enlarged",
+ "date": "2026-12-30",
+ "kind": "fixed",
+ "plus": true,
+ "text": {
+  "en": "A lane of Market orders or a row of By trader you keep lit now stays lit when you enlarge the chart, and is still there when you go back. Esc lets go.",
+  "de": "Eine Spur in Market-Orders oder eine Zeile in „Nach Trader“, die du fixiert hast, bleibt jetzt auch hervorgehoben, wenn du den Chart vergrößerst, und ist beim Zurückkehren noch da. Esc hebt die Fixierung auf.",
+  "es": "Si dejas iluminado un carril de Órdenes a mercado o una fila de Por trader, ahora se mantiene así al ampliar el gráfico y sigue ahí al volver. Esc quita la selección.",
+  "fr": "La voie d'Ordres au marché ou la ligne de Par trader que vous gardez en surbrillance le reste maintenant quand vous agrandissez le graphique, et elle est toujours là au retour. Échap annule la sélection.",
+  "it": "La corsia di Ordini a mercato o la riga di Per trader che tieni accesa ora resta accesa anche quando ingrandisci il grafico, ed è ancora lì quando torni indietro. Con Esc togli la selezione.",
+  "pt": "A faixa de Ordens a mercado ou a linha de Por trader que você mantém acesa agora continua acesa ao ampliar o gráfico e ainda está lá quando você volta. Esc remove a seleção.",
+  "tr": "Vurgulu tuttuğunuz Piyasa emirleri şeridi ya da Trader'a göre satırı artık grafiği büyüttüğünüzde de vurgulu kalır ve geri döndüğünüzde yerindedir. Esc vurguyu kaldırır.",
+  "ru": "Закреплённая полоса в «Рыночных ордерах» или строка в «По трейдерам» теперь остаётся подсвеченной, когда вы разворачиваете график, и никуда не девается при возврате. Esc снимает выбор.",
+  "uk": "Закріплена смуга в «Ринкових ордерах» або закріплений рядок у «За трейдерами» тепер лишаються підсвіченими, коли ви розгортаєте графік, і нікуди не зникають після повернення. Esc знімає вибір.",
+  "ja": "固定した成行注文のレーンやトレーダー別の行は、チャートを最大化しても強調されたままになり、元に戻しても残ります。Esc で解除されます。",
+  "ko": "고정한 시장가 주문 레인이나 트레이더별 줄이 이제 차트를 최대화해도 강조된 채로 남고, 되돌아와도 그대로 있습니다. Esc를 누르면 풀립니다.",
+  "zh": "锁定的“市价单”通道或“按交易者”的一行，现在放大图表后仍会保持高亮，返回时也还在。按 Esc 即可取消锁定。"
+ }
+}

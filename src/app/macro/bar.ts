@@ -201,8 +201,8 @@ export class MacroBar {
     this.#inst.clear(); this.#coins.clear(); this.#grains.clear(); this.#spans.clear(); this.#switches(); this.#lamps.build(coin);
     this.root.classList.toggle('cockpit', !compactBar());
     if (compactBar()) { this.#buildCompact(coin, s); return; }
-    // What it is divided by stays when another coin is pressed, so that one pair after another is a press each.
-    const coins = MACRO_COINS.slice(0, COIN_KEYS).map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(dividedBy(c, partsOf(h.coin())[1], measureOf(h.coin())))); this.#coins.set(c, b); return b; });
+    // As in the window: a coin pressed is shown by itself.
+    const coins = MACRO_COINS.slice(0, COIN_KEYS).map(c => { const b = this.#key(c, t('Show {coin}', { coin: c }), () => h.setCoin(dividedBy(c, null, measureOf(h.coin())))); this.#coins.set(c, b); return b; });
     const grain = (id: Grain | 'auto', label: string, tip: string): HTMLButtonElement => { const b = this.#key(label, tip, () => h.set({ grain: id })); this.#grains.set(id, b); return b; };
     // Each deck's two rows hold keys of about the same width together, so that a deck is a block without a ragged edge, whatever the language.
     const marks = this.#key(t('Marks'), t('Great highs and lows by name, halvings, and days when old coins moved'), b => h.marksMenu(b)), fold = this.#split(this.#fold!, t('Fold'), at => h.foldMenu(at));

@@ -40,11 +40,12 @@ export function openCoins(at: HTMLElement, host: CoinHost): void {
     const show = (c: MacroCoin): string => t('Show {pair}', { pair: nameOf(c) }), grid = (...keys: HTMLElement[]): HTMLElement => el('div', { class: 'mc-picks' }, ...keys), spaced = (c: MacroCoin): string => nameOf(c).replace(/ ?\/ ?/, ' / ');
     // The three sums on a row of their own, the shares under them.
     const market = (shares: readonly HTMLElement[], sums: readonly HTMLElement[]): HTMLElement => el('div', { class: `mc-picks mc-market${shares.length < 4 ? ' mc-shares-3' : ''}` }, ...sums, ...shares);
-    // The first of the two: what it was divided by stays where it can.
-    const first = (x: Shown): HTMLElement => { const next = dividedBy(x, by, as); return key(x, x === one, isMarket(x) ? meansOf(x) : show(next), () => go(next)); };
-    const under = (x: Shown): HTMLElement => { const next = dividedBy(one, x, as); return !canDivide(one, x) ? key(x, false, x === one ? t('Already selected above') : t('A market share is already divided by the whole market'), null) : key(x, x === by, show(next), () => go(next)); };
+    // A coin or a chart of the whole market is shown by itself, whatever was divided before (Karl, 2026-12-30: "there seems to be no way to unselect the others/BTC");
+    // what it is divided by is chosen after it, and a key that is lit, pressed again, lets go of it.
+    const plain = dividedBy(one, null, as), first = (x: Shown): HTMLElement => { const next = dividedBy(x, null, as); return key(x, x === one, isMarket(x) ? meansOf(x) : show(next), () => go(next)); };
+    const under = (x: Shown): HTMLElement => { const next = x === by ? plain : dividedBy(one, x, as); return !canDivide(one, x) ? key(x, false, x === one ? t('Already selected above') : t('A market share is already divided by the whole market'), null) : key(x, x === by, show(next), () => go(next)); };
     const swap = by !== null && canDivide(by, one) && dividedBy(by, one, as), turn = swap && there(swap) ? key(t('Swap'), false, show(swap), () => go(swap)) : null, begins = host.begins?.() ?? null;
-    const pair = (p: MacroCoin): HTMLElement => key(spaced(p), p === coin, show(p), () => { left.push(coin); as = measureOf(p); go(p); }), own = mine.filter(there);
+    const pair = (p: MacroCoin): HTMLElement => p === coin ? key(spaced(p), true, show(plain), () => { go(plain); }) : key(spaced(p), false, show(p), () => { left.push(coin); as = measureOf(p); go(p); }), own = mine.filter(there);
     // A coin over a sum of market values counts by its market cap whatever is set, so the switch stands there and stays.
     const held = isCoin(one) && by !== null && isSum(by), cap = held || as === 'cap', count = (to: typeof as, name: string, tip: string): HTMLElement => key(name, cap === (to === 'cap'), tip, held ? null : () => { as = to; go(dividedBy(one, by, as)); });
     const why = t('Market share is always calculated from market caps'), measure = has.cap ? el('div', { class: 'seg mc-counts', role: 'group' }, count('price', t('Price'), held ? why : t('What one coin costs')), count('cap', t('Market cap'), held ? why : t('Price times the number of coins in circulation'))) : null;
@@ -56,7 +57,7 @@ export function openCoins(at: HTMLElement, host: CoinHost): void {
       heading(t('Ready-made ratios')), el('div', { class: 'mc-picks mc-made' }, ...READY.filter(there).map(pair)), ...(own.length ? [el('div', { class: 'mc-yours' }, el('span', { textContent: t('Recently used') }), ...own.map(pair))] : []),
       measure ? el('div', { class: 'mc-headed' }, heading(tc('Coin', 'the heading over the keys of the coins')), measure) : heading(tc('Coin', 'the heading over the keys of the coins')), grid(...MACRO_COINS.map(first)),
       ...(has.market ? [heading(t('Whole market')), market([...(has.cap ? [key(nameOf(BTC_SHARE), coin === BTC_SHARE, meansOf(BTC_SHARE), () => go(BTC_SHARE))] : []), ...MARKET_SHARES.map(first)], MARKET_SUMS.map(first))] : []),
-      heading(t('Divided by')), el('div', { class: 'mc-picks mc-by-row' }, key(isShare(one) ? tc('None', 'what a chart is divided by') : 'USD', by === null, show(dividedBy(one, null, as)), () => go(dividedBy(one, null, as))), ...usual.map(under), all),
+      heading(t('Divided by')), el('div', { class: 'mc-picks mc-by-row' }, key(isShare(one) ? tc('None', 'what a chart is divided by') : 'USD', by === null, show(plain), () => go(plain)), ...usual.map(under), all),
       ...(open ? [grid(...MACRO_COINS.map(under)), ...(has.market ? [el('div', { class: 'mc-ruled' }), market(MARKET_SHARES.map(under), MARKET_SUMS.map(under))] : [])] : []));
   };
   const panel = openPanel(at, { title: t('Coins and pairs'), width: 372, align: 'left', stays: !phone, onClose: () => { const was = host.pairs?.() ?? [], now = pairsKept(was, [...left, host.coin()]); if (now.join() !== was.join()) host.keep?.(now); } }, build);
