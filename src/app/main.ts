@@ -457,8 +457,9 @@ async function main(): Promise<void> {
   // trades, as Market orders, the groups' on Hyperliquid, lights their positions' circles. A bar clicked in one lets go of the other's.
   // So does a row of the flow column while the pointer is on it (cvd/row-pick.ts): the newest pointed at, over a bar held by a click, which comes back after.
   let column: CvdPane | null = null;
-  heat.flowPick = () => column?.pick ?? sizes.pick; heat.rowSums = (pick, count) => column?.rowSums(pick, count) ?? null;
-  heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
+  // A row of its By trader view lights its group's position circles instead (positions/group-circles.ts `firstOf`), and a bar held by a click gives way the same.
+  heat.flowPick = () => column?.pick ?? (positions?.rowLit ? null : sizes.pick); heat.rowSums = (pick, count) => column?.rowSums(pick, count) ?? null;
+  heat.paneBar = () => { if (column?.pick) return column.bar ?? positions?.bar ?? null; if (positions?.rowLit) return null; const bar = sizes.pick, other = positions?.bar ?? null; return bar && (bar.kind !== 'empty' || !other) ? bar : other; };
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
   sizes.onPick = () => { heat.invalidateHover(); positionsPane?.flowChanged(); };
@@ -505,6 +506,7 @@ async function main(): Promise<void> {
   const cvd = column = new CvdPane(flowCol, store, hub, heat.view);
   if (traderFeed) { const feed: PairFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); feed.tape.accessChanged(); cvd.invalidate(); cvd.trades.pair.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
+  cvd.circles = positions;
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
   // The phone's Liq tab: the liquidation ladder, next to the Book (panes/liq-pane.ts).

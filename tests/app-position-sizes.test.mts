@@ -114,6 +114,46 @@ test('a row of Account size pointed at lights every circle of its group, over ev
   say(null); assert.equal(positions.circles.group, null); assert.deepEqual([draw().group, draw().active, at(120)], ['profitable', null, false], 'as before');
 });
 
+test('a By trader row of the flow column lights its group\'s circles over what the pane holds, whatever the pane says meanwhile, and gives them back (Karl, 2026-12-29)', () => {
+  setTimeZone('utc');
+  const { positions, draw } = pane(), told: number[] = [], everyone: LiveFlowPick = { kind: 'preset', group: 'all' }, other: LiveFlowPick = { kind: 'other', split: 'size' };
+  draw(); positions.listen(() => { told.push(told.length); });
+  const lit = (): unknown => (draw().active as { group: unknown } | null)?.group ?? null;
+  assert.deepEqual([positions.rowLit, positions.rowWords()], [false, '']);
+  positions.pointRow(pickOf(3)); assert.equal(told.length, 1, 'the map is drawn again'); assert.deepEqual([lit(), positions.rowLit, positions.rowWords()], ['size:3', true, '2 positions lit on the chart']);
+  positions.light(null); positions.light(null, null); positions.pointRow(pickOf(3)); assert.equal(told.length, 1, 'the pane and the column drawn again change nothing'); assert.equal(positions.circles.group, 'size:3');
+  positions.pointRow(everyone); assert.deepEqual([lit(), positions.rowWords()], ['all', '5 positions lit on the chart'], 'those in no group and those not known too');
+  positions.pointRow(pickOf(0)); assert.deepEqual([lit(), positions.rowWords()], ['size:0', '1 position lit on the chart']);
+  // A group with no circle in view, and those no circle can be told to be of: the map as at rest, and the box says why.
+  positions.pointRow(pickOf(5)); assert.deepEqual([lit(), positions.rowLit, positions.rowWords()], [null, false, 'None of its positions is in this view. 1 circle in view has no account size on record.']);
+  positions.pointRow(other); assert.deepEqual([lit(), positions.rowLit], [null, false]); assert.match(positions.rowWords(), /^No circles: /);
+  // A bar clicked in the pane: it waits under the row, stays under Unlabelled, and is back once the pointer has left.
+  const bar = { from: DAY + 2 * HOUR, to: DAY + 3 * HOUR }, held = { pick: pickOf(3), bar, held: true, own: bar };
+  positions.pointRow(null); positions.light(null, held); assert.deepEqual([positions.circles.group, positions.circles.own, positions.rowLit], ['size:3', bar, false]);
+  positions.pointRow(everyone); assert.deepEqual([positions.circles.group, positions.circles.own, positions.circles.bar], ['all', null, null]); positions.light(null, held); assert.equal(positions.circles.group, 'all');
+  positions.pointRow(other); assert.deepEqual([positions.circles.group, positions.circles.own], ['size:3', bar]);
+  positions.pointRow(null); assert.deepEqual([positions.circles.group, positions.circles.own, positions.circles.bar?.held], ['size:3', bar, true]);
+  positions.light(null); assert.deepEqual([positions.circles.group, lit()], [null, null], 'as at rest');
+  // The second day alone tells no sizes: the row lights nothing and says so.
+  draw(DAY + DAY_MS, DAY + 2 * DAY_MS); positions.pointRow(pickOf(3)); assert.deepEqual([positions.circles.group, positions.rowWords()], [null, 'No circles: account sizes are not on record for these days.']);
+});
+
+test('the row\'s legend says that the circles are positions, not the orders, whichever view the pane is in', () => {
+  const { positions, draw } = pane();
+  positions.prefs.set({ view: 'positions' }); draw(); positions.pointRow(pickOf(3)); assert.match(draw().said, /positions still open, not the market orders/);
+  positions.pointRow(null); assert.doesNotMatch(draw().said, /not the market orders/);
+});
+
+test('with PnL positions switched off the row\'s box says how to light them, and in replay that they are of the live market', () => {
+  const words = (over: Partial<PositionsEnv>, on: boolean): string => {
+    const env = { tiers: () => true, service: () => true, phone: () => false, ent: () => 10, coin: () => 'BTC', replay: () => false, price: () => 110, ...over } as unknown as PositionsEnv;
+    const positions = new Positions(env, new PositionsPrefs({ getItem: () => null, setItem: () => {} } as unknown as Storage), { version: 1, days: () => [], today: null, listen: () => () => {}, want: () => {} } as unknown as PositionsSource, null, null);
+    positions.prefs.set({ on }); positions.pointRow(pickOf(3)); assert.equal(positions.rowLit, false); return positions.rowWords();
+  };
+  assert.equal(words({}, false), 'Switch on PnL positions and this group\'s positions light up on the chart.');
+  assert.equal(words({ replay: () => true }, true), 'PnL positions show the live market only.');
+});
+
 test('a bar of it clicked narrows to that bar\'s own, and one without any leaves the group lit', () => {
   const { positions, draw, say } = pane(), bar = (h: number) => ({ from: DAY + h * HOUR, to: DAY + (h + 1) * HOUR });
   say(pickOf(3)); assert.notEqual(draw().active, null);

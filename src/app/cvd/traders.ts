@@ -1,7 +1,7 @@
 import type { InfoLine } from '../infobox.ts';
 import { clock, price as fmtPrice } from '../format.ts';
 import { t } from '../i18n.ts';
-import { cellBought, cellOfGroup, cellSold } from '../live-flows.ts';
+import { cellBought, cellOfGroup, cellSold, type LiveFlowPick } from '../live-flows.ts';
 import { FLOW_SHORT_SHARE, flowLanes, slotCover, type FlowLane, type FlowSlot } from '../live-lanes.ts';
 import { hlTag } from '../hl-sides.ts';
 import { signedAmount, signedFigure, unitName } from '../units.ts';
@@ -22,6 +22,7 @@ import { LABEL_LINE, labelHeight, leanTone, plainAmount, type FlowCursor, type F
  * - Every line starts at zero where the window begins, or at the first bar recorded in it. It breaks where nothing was recorded and goes on from where it stood.
  * - The rows share one scale: a dollar is as many px high in each (`traderRanges`), each row about its own middle, with its zero drawn. The top row has its own.
  * - Every figure is over the window drawn: there is no ranking window here.
+ * - A row pointed at lights its group's position circles on the map, every one in view (Karl, 2026-12-29; `TraderRow.pick`, positions/group-circles.ts).
  */
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** The bars a line may be read from, finest first; hours come from the hourly file. */
@@ -45,7 +46,9 @@ export function traderLanes(split: TraderSplit, makers: boolean): FlowLane[] {
 /** A row: its group's name, its line, and what it bought and sold over the window in the page's units, with its share of all that traded. */
 export interface TraderRow { key: string; name: string;
   /** The name where the whole one does not fit beside the lines ("$500K–1M" for "$500K–$1M account"). */
-  short: string; muted: boolean; lane: LaneLine; share: number }
+  short: string; muted: boolean; lane: LaneLine; share: number;
+  /** Whose row it is: the group whose position circles it lights on the map. */
+  pick: LiveFlowPick }
 export interface TraderModel {
   t0: number; t1: number; columns: number; step: number;
   everyone: TraderRow; rows: TraderRow[];
@@ -99,7 +102,7 @@ export function buildTraderModel(input: TraderInput): TraderModel {
   const total = runs[0]!.buy + runs[0]!.sell;
   const rows = all.map((lane, i): TraderRow => {
     const r = runs[i]!, gross = r.buy + r.sell;
-    return { key: lane.id, name: lane.name, short: lane.pick.kind === 'band' && lane.pick.split === 'size' ? hlTag(lane.pick.key) : lane.name, muted: lane.muted, share: total > 0 ? gross / total : 0,
+    return { key: lane.id, name: lane.name, short: lane.pick.kind === 'band' && lane.pick.split === 'size' ? hlTag(lane.pick.key) : lane.name, muted: lane.muted, pick: lane.pick, share: total > 0 ? gross / total : 0,
       lane: { id: `trader:${lane.id}`, kind: 'perp', series: null, ...rasterise(r, { columns, t0, t1 }), before: 0, delta: r.buy - r.sell, gross, buy: r.buy, sell: r.sell, quiet: false } };
   });
   return { t0, t1, columns, step, everyone: rows[0]!, rows: rows.slice(1), drawn, short, pending };
@@ -154,11 +157,12 @@ export function traderHeroLabel(model: TraderModel | null, w: FlowWindows, price
 /** Everyone's net at a moment, as the phone's line under the header reads it out. */
 export const everyoneNet = (model: Pick<TraderModel, 'short' | 'pending'>, net: number): string => `${partial(model) ? '≈' : ''}${signedAmount(net)}`;
 
-/** The box under the pointer on a row or, `top`, on Everyone. */
-export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, cursor: FlowCursor | null, top: boolean): InfoLine[] {
+/** The box under the pointer on a row or, `top`, on Everyone. `lit`: what the map shows of the group's positions (`Positions.rowWords`), or ''. */
+export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, cursor: FlowCursor | null, top: boolean, lit = ''): InfoLine[] {
   const about = partial(model) ? '≈' : '', tone = (v: number): InfoLine['color'] => v > 0 ? 'below' : v < 0 ? 'above' : 'text';
   const out: InfoLine[] = [{ text: `${row.name} · Hyperliquid BTC`, bold: true }, { text: w.range, color: 'muted' }];
-  if (!model.drawn) return out;
+  const map: InfoLine[] = lit ? [{ text: lit, wrap: true, rule: true }] : [];
+  if (!model.drawn) return [...out, ...map];
   out.push({ label: t('Bought'), text: about + plainAmount(row.lane.buy) }, { label: t('Sold'), text: about + plainAmount(row.lane.sell) },
     { label: t('Net'), text: about + signedAmount(row.lane.delta), color: tone(row.lane.delta) });
   if (!top) out.push({ label: t('Share / traded'), text: `${(row.share * 100).toFixed(row.share < 0.1 ? 1 : 0)}% · ${plainAmount(row.lane.gross)}` });
@@ -166,7 +170,7 @@ export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, 
     const v = row.lane.last[cursor.column], held = v !== undefined && Number.isFinite(v);
     out.push({ text: clock(cursor.time, true), color: 'muted', rule: true }, { label: t('Net to cursor'), text: held ? about + signedAmount(v) : '–', color: held ? tone(v) : 'text' });
   }
-  out.push({ text: top ? t('Market orders only, on Hyperliquid alone. The rows below add up to this one.')
+  out.push(...map, { text: top ? t('Market orders only, on Hyperliquid alone. The rows below add up to this one.')
     : row.muted ? t('Takers whose group is not known.') : t('Market orders only. One large wallet can be most of a group\'s flow.'), color: 'muted', wrap: true, rule: true });
   if (model.pending) out.push({ text: t('Some of this window is not read yet: the figures (≈) leave it out.'), color: 'muted', wrap: true });
   if (model.short) out.push({ text: t('Some of this window was not recorded: the figures (≈) leave it out.'), color: 'muted', wrap: true });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHECK_BACK_MS, GroupCircles, checksOf, circlesOf, unlitWords, type LitAt } from '../src/app/positions/group-circles.ts';
+import { CHECK_BACK_MS, GroupCircles, checksOf, circlesOf, firstOf, unlitWords, type LitAt } from '../src/app/positions/group-circles.ts';
 import { dotAt } from '../src/app/positions/hover.ts';
 import { anySeen } from '../src/app/positions/layer.ts';
 import { BAND_GROUPS, SIZE_GROUPS, blockIn, dotShown } from '../src/app/positions/model.ts';
@@ -92,6 +92,17 @@ test('what is pointed at goes before what is held; a group with no circles of it
   assert.equal(say(c, { pick: OTHER }), false); assert.equal(c.group, null, 'nor has Unlabelled: the map stays as it is');
   assert.equal(say(c, { pick: PLUS }), true); assert.equal(say(c, { pick: OTHER }, { pick: PLUS }), false); assert.equal(c.group, 'profitable'); say(c, null);
   assert.equal(say(c, null, null), false);
+});
+
+test('a row of the column\'s By trader view goes before all the pane says, its bar too, and gives it back; Unlabelled leaves it (Karl, 2026-12-29)', () => {
+  const bar = { from: T, to: T + MIN }, pane = { at: { pick: MINUS, bar }, held: { pick: PLUS, bar, held: true, own: bar } }, none = { at: null, held: null };
+  for (const pick of [PLUS, MINUS, ALL, band(0), band(7), band(0, 'size'), band(7, 'size')]) for (const said of [none, pane]) assert.deepEqual(firstOf(pick, said, ALL_TOLD), { at: { pick }, held: null });
+  for (const said of [none, pane]) { assert.equal(firstOf(null, said, ALL_TOLD), said); assert.equal(firstOf(OTHER, said, ALL_TOLD), said, 'no circle is theirs'); assert.equal(firstOf(band(2), said, NO_BANDS), said); assert.equal(firstOf(band(2, 'size'), said, NO_SIZES), said); }
+  const c = new GroupCircles(), both = (row: LiveFlowPick | null, said: { at: LitAt | null; held: LitAt | null }): boolean => { const { at, held } = firstOf(row, said, ALL_TOLD); return c.say(at, held, ALL_TOLD); };
+  both(null, { at: null, held: pane.held }); assert.deepEqual([c.group, c.own, c.bar?.held], ['profitable', bar, true], 'a bar clicked in the pane');
+  assert.equal(both(ALL, { at: null, held: pane.held }), true); assert.deepEqual([c.group, c.own, c.bar], ['all', null, null], 'the row\'s whole group: no bar of another lane shaded under it');
+  assert.equal(both(ALL, { at: null, held: pane.held }), false, 'the pane is drawn again meanwhile: nothing changes');
+  assert.equal(both(null, { at: null, held: pane.held }), true); assert.deepEqual([c.group, c.own, c.bar?.held], ['profitable', bar, true], 'the pointer has left the row');
 });
 
 test('the bar read is told apart from the circles: moving along a lane asks for the pointer\'s layer alone', () => {
@@ -188,6 +199,19 @@ test('while circles are lit the trade bubbles, the squares and the liquidations 
     for (const [, alpha] of painter.matchAll(/globalAlpha = ([^;]+);/g)) assert.match(alpha!, /back/, `${from} ${alpha}`);
   }
   assert.match(pane, /const absorbed = [^;]*&& !litHere \? this\.#absorptionAt/); assert.match(pane, /const forced = [^;]*&& !litHere \? this\.#diamondAt/);
+});
+
+test('the flow column says whose row is pointed at in one place, and lets go of it wherever it stops drawing the groups', () => {
+  const pane = source('src/app/panes/cvd-pane.ts'), part = (from: string, to: string): string => pane.slice(pane.indexOf(from), pane.indexOf(to, pane.indexOf(from)));
+  assert.equal(pane.match(/circles\?\.pointRow\(/g)?.length, 1);
+  assert.match(part('  #pointTrader(', '\n  }'), /this\.#beside = false; this\.#point\(null\);/, 'never a trade bubble');
+  assert.match(part('  #pauseTraders(): void {', '\n  }'), /^  #pauseTraders\(\): void \{\n    this\.#pointGroup\(null\);\n    if \(!this\.#tradersRead\) return;/);
+  assert.match(part('  viewChanged(', '\n  }'), /if \(!flow \|\| !visible\) \{ this\.#point\(null\); this\.#pauseTraders\(\); \}\n    if \(view === this\.#shownView\)/, 'a column folded on the same view too');
+  assert.match(part('  dispose(): void {', '\n'), /this\.#pointGroup\(null\);/);
+  // Never a finger, nor a phone: the pointer's row is asked of one place for the three views.
+  assert.match(part('  #pointedAt(', '\n  }'), /this\.#moving \|\| isPhone\(\) \? null : this\.#hover/); assert.equal(pane.match(/this\.#pointedAt\(layout\)/g)?.length, 2);
+  const main = source('src/app/main.ts');
+  assert.match(main, /column\?\.pick \?\? \(positions\?\.rowLit \? null : sizes\.pick\)/, 'a bar held in Flow history gives way'); assert.match(main, /if \(positions\?\.rowLit\) return null; const bar = sizes\.pick/); assert.match(main, /cvd\.circles = positions;/);
 });
 
 test('nothing in Market orders or Groups lights a trade bubble', () => {

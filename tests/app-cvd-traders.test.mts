@@ -7,6 +7,8 @@ import { CVD_DEFAULTS, readCvd } from '../src/app/cvd/settings.ts';
 import { readFlowView, linesView } from '../src/app/tns/model.ts';
 import { sumSlot, type FlowSlot } from '../src/app/live-lanes.ts';
 import { ZERO_CELL, cellBought, cellSold, type LiveCell, type LiveFlowRow } from '../src/app/live-flows.ts';
+import { circlesOf } from '../src/app/positions/group-circles.ts';
+import { BAND_GROUPS, SIZE_GROUPS } from '../src/app/positions/model.ts';
 
 const M = 60_000, H = 60 * M, D = 24 * H;
 const T0 = Date.UTC(2026, 11, 20);
@@ -119,6 +121,26 @@ test('the labels fit their height, and the top row names the venue so nobody rea
   assert.equal(traderRowLabel(m.rows[0]!, m, w, 32).length, 2, 'the share gives way first');
   for (const h of [44, 60, 92, 140]) { const top = traderTopLabel(m, w, h); assert.equal(top[0]!.text, 'HYPERLIQUID'); assert.ok(top.length * 12 <= Math.max(36, h - 6)); }
   assert.ok(traderHover(m.rows[0]!, m, w, { column: 0, time: T0 + M }, false)[0]!.text.includes('Hyperliquid BTC'));
+});
+
+test('each row names the group whose position circles it lights, the same as its lane does; the top row everyone\'s, Unlabelled none', () => {
+  const told = { banded: true, sized: true }, of = (split: 'sides' | 'pnl' | 'size') => { const m = buildTraderModel(input([slot(row(T0, [{ band: 0, size: 0, buy: 10, sell: 4 }]))], { split })); return [m.everyone, ...m.rows].map(r => circlesOf(r.pick, told)); };
+  assert.deepEqual(of('sides'), ['all', 'profitable', 'losing', null]);
+  assert.deepEqual(of('pnl'), ['all', ...BAND_GROUPS, null]);
+  const size = of('size'); assert.deepEqual([size[0], size.at(-1)], ['all', null]); assert.deepEqual([...size.slice(1, -1)].sort(), [...SIZE_GROUPS].sort());
+  for (const split of ['sides', 'pnl', 'size'] as const) assert.deepEqual(of(split).slice(1), traderLanes(split, false).map(lane => circlesOf(lane.pick, told)));
+});
+
+test('the row\'s box says what the map shows of its positions, before the closing line; also where nothing is drawn yet, and not at all where there is nothing to say', () => {
+  const w = flowWindows({ t0: T0, t1: T0 + 10 * M, live: true, chip: null, rankSec: 3600, rankEnd: T0 + 10 * M, rankLive: true, rebase: true, bare: false, now: T0 + 10 * M, merge: true });
+  const m = buildTraderModel(input([slot(row(T0, [{ band: 0, size: 0, buy: 10, sell: 4 }]))])), at = { column: 0, time: T0 + M };
+  for (const top of [false, true]) {
+    const r = top ? m.everyone : m.rows[0]!, rest = traderHover(r, m, w, at, top), lit = traderHover(r, m, w, at, top, 'SAID'), i = lit.findIndex(l => l.text === 'SAID');
+    assert.deepEqual(lit.filter((_, k) => k !== i), rest); assert.match(lit[i + 1]!.text, /^Market orders only/); assert.deepEqual(lit[i], { text: 'SAID', wrap: true, rule: true });
+    assert.deepEqual(traderHover(r, m, w, at, top, ''), rest);
+  }
+  const empty = buildTraderModel(input([])); assert.equal(empty.drawn, false);
+  assert.equal(traderHover(empty.rows[0]!, empty, w, null, false, 'SAID').at(-1)!.text, 'SAID');
 });
 
 test('the phone\'s chart is named for Everyone with the price under it, and for the price alone where there is no line', () => {
