@@ -453,7 +453,7 @@ async function main(): Promise<void> {
       const link = named = new NamedLink({
         wallets, opens, live: positions.live, lifeOf: id => positions.livedOf(id), on: () => positions.drawn, card, clock: () => performance.now(),
         allowed: () => currentCoin().coin === 'BTC' && !replaying() && plusPass(Date.now()) !== null,
-        bringIn: (at, from) => { heat.bringIn(at, from); }, holding: () => { sizes.letGo(); positionsPane?.letGo(); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
+        bringIn: (at, from) => { heat.bringIn(at, from); }, holding: () => { sizes.letGo(); positionsPane?.letGo(); column?.letGoRow(); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
       });
       wallets.onChange = () => { link.answered(); }; opens.onChange = () => { heat.invalidate(); };
       positions.live?.listen(said => { if (said) { link.heard(); column?.trades.pair.linkChanged(); } });
@@ -491,7 +491,7 @@ async function main(): Promise<void> {
   heat.onFlowLit = (pick, lit) => { const row = pick?.row ? pick : null; sizes.said(row ? null : pick, lit); if (row) column?.said(row, lit); };
   heat.onRowLit = on => { if (column) column.rowLit = on; positions?.hush(on); };
   sizes.onPick = () => { heat.invalidateHover(); positionsPane?.flowChanged(); };
-  sizes.onHold = () => { positionsPane?.letGo(); named?.letOrderGo(); };
+  sizes.onHold = () => { positionsPane?.letGo(); named?.letOrderGo(); column?.letGoRow(); };
   const depth = new DepthPane(chart, store, heat.view, hub);
   // The Depth panes beyond the first (depth-copies.ts), by number, and the record each was last drawn from (a record is replaced when it changes).
   const depthCopies = new Map<number, DepthPane>(), copyRecords = new Map<number, DepthCopy>();
@@ -535,6 +535,8 @@ async function main(): Promise<void> {
   if (traderFeed) { const feed: PairFeed = traderFeed; cvd.setTraders(feed); plus().subscribe(() => { feed.flows.accessChanged(); feed.tape.accessChanged(); cvd.invalidate(); cvd.trades.pair.invalidate(); }); }
   cvd.onPick = () => { heat.invalidateHover(); };
   cvd.circles = positions; cvd.trades.pair.link = named;
+  // One thing is held at a time, the newest: a row of the By trader view clicked lets go of a bar, a lane, a group, an order of the Tape.
+  cvd.onKeep = () => { sizes.letGo(); positionsPane?.letGo(); named?.letOrderGo(); };
   // The phone's Candle view: a tab of its own that fills the area (panes/candle-pane.ts); it counts the markets the map's footprint counts.
   const candle = new CandlePane(main, store, hub, kernels, s => heat.footprintMarkets(s));
   // The phone's Liq tab: the liquidation ladder, next to the Book (panes/liq-pane.ts).
@@ -609,7 +611,7 @@ async function main(): Promise<void> {
   if (positions) {
     const pane = positionsPane = new PositionsPane(chart, store, heat.view, heat, positions, groupFlows, liveFlows);
     pane.root.hidden = true;
-    pane.onHold = () => { sizes.letGo(); };
+    pane.onHold = () => { sizes.letGo(); column?.letGoRow(); };
     pane.flowHeld = () => sizes.held;
     const closeOthers = arrange.onClose;
     arrange.onClose = id => { 
@@ -622,7 +624,8 @@ async function main(): Promise<void> {
     groupFlows?.subscribe(() => { pane.invalidate(); pane.syncGroups(); });
     liveFlows?.subscribe(() => { pane.invalidate(); });
     positions.listen(() => { heat.invalidate(); });
-    positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); });
+    let traders = positions.prefs.value.group;
+    positions.prefs.subscribe(() => { layout(); heat.invalidate(); pane.invalidate(); if (positions.prefs.value.group !== traders) { traders = positions.prefs.value.group; column?.letGoRow(); } column?.invalidate(); }); // other traders chosen take the place of a row kept
     plus().subscribe(() => { groupFlows?.accessChanged(); liveFlows?.accessChanged(); positionsToggle?.sync(); toolbar.syncPositionsAccess(); heat.invalidate(); pane.invalidate(); });
     onLayoutMode(() => { positionsToggle?.sync(); });
   }
@@ -1209,6 +1212,9 @@ async function main(): Promise<void> {
     const studioOpen = document.querySelector('.look-studio-host') !== null;
     const inPanel = studioOpen || (document.activeElement instanceof HTMLElement && document.activeElement.closest('.panel') !== null);
     if (draw.key(e, document.querySelector('dialog[open]') !== null || openedSheet() !== null || inPanel || toolbar.isCustomizingBar)) { e.preventDefault(); return; }
+    // After the drawing's Esc: one press lets go of one thing.
+    const field = document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox' || document.activeElement instanceof HTMLSelectElement || document.activeElement instanceof HTMLTextAreaElement;
+    if (e.key === 'Escape' && !e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey && cvd.rowKept && !inPanel && !field && openedSheet() === null && !document.querySelector('dialog[open], .menu')) { e.preventDefault(); cvd.letGoRow(); return; }
     const hit = matchShortcut(e, document.querySelector('dialog[open]') !== null || studioOpen || toolbar.isCustomizingBar, shortcuts());
     if (!hit) return;
     // The map's menu opens only while the map has the keyboard; elsewhere the key is the browser's or the control's.

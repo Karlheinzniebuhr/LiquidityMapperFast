@@ -105,6 +105,25 @@ test('a row of the column\'s By trader view goes before all the pane says, its b
   assert.equal(both(null, { at: null, held: pane.held }), true); assert.deepEqual([c.group, c.own, c.bar?.held], ['profitable', bar, true], 'the pointer has left the row');
 });
 
+test('a row of the By trader view kept by a click is what is held: what the pane points at goes first, and gives it back (Karl, 2026-12-30)', () => {
+  const bar = { from: T, to: T + MIN }, rest = { at: null, held: null };
+  for (const pick of [PLUS, ALL, band(3), band(3, 'size')]) assert.deepEqual(firstOf(pick, rest, ALL_TOLD, true), { at: null, held: { pick } });
+  assert.deepEqual(firstOf(band(3), { at: { pick: MINUS, bar }, held: null }, ALL_TOLD, true), { at: { pick: MINUS, bar }, held: { pick: band(3) } });
+  assert.deepEqual(firstOf(band(3), { at: { pick: OTHER, bar }, held: null }, ALL_TOLD, true), { at: null, held: { pick: band(3) } }, 'Unlabelled pointed at has no circles of its own');
+  assert.equal(firstOf(OTHER, rest, ALL_TOLD, true), rest); assert.equal(firstOf(band(3), rest, NO_BANDS, true), rest);
+  const c = new GroupCircles(), say = (at: LitAt | null): boolean => { const o = firstOf(band(3), { at, held: null }, ALL_TOLD, true); return c.say(o.at, o.held, ALL_TOLD); };
+  say(null); assert.equal(c.group, 'pnl:3'); say({ pick: MINUS }); assert.equal(c.group, 'losing'); say(null); assert.equal(c.group, 'pnl:3');
+  const pane = source('src/app/panes/cvd-pane.ts'), main = source('src/app/main.ts');
+  assert.match(pane, /this\.#kept = this\.#kept === row\.key \? null : row\.key;/, 'the same row again lets go');
+  assert.match(pane, /if \(press && Math\.hypot\(x - press\.x, y - press\.y\) > 4\) press = null;/, 'the end of a drag is no click');
+  // Nothing without circles is kept, and a row kept waits unlit, taking no key, while the view has no rows; Esc is the drawing's and the panels' first (Neon and Sol, 2026-12-30).
+  assert.match(pane, /\(this\.#kept !== row\.key && !this\.circles\?\.canLight\(row\.pick\)\)\) return;/); assert.match(pane, /get rowKept\(\): boolean \{ return this\.#kept !== null && !this\.#empty; \}/);
+  assert.ok(main.indexOf('cvd.rowKept && !inPanel') > main.indexOf('if (draw.key(e,'));
+  // One thing is held at a time, whichever is the newest.
+  assert.match(main, /cvd\.onKeep = \(\) => \{ sizes\.letGo\(\); positionsPane\?\.letGo\(\); named\?\.letOrderGo\(\); \};/);
+  assert.equal(main.match(/column\?\.letGoRow\(\)/g)?.length, 4, 'other traders chosen for the chart, a circle or an order of the page\'s, a bar of Flow history, a lane or a group of the pane');
+});
+
 test('the bar read is told apart from the circles: moving along a lane asks for the pointer\'s layer alone', () => {
   const c = new GroupCircles(), bar = { from: T, to: T + MIN }, next = { from: T + MIN, to: T + 2 * MIN }; let bars = 0; c.onBar = () => { bars++; };
   assert.equal(say(c, { pick: PLUS, bar }), true); assert.deepEqual([c.bar, bars], [{ ...bar, held: false }, 1]);
@@ -203,9 +222,9 @@ test('while circles are lit the trade bubbles, the squares and the liquidations 
 
 test('the flow column says whose row is pointed at in one place, and lets go of it wherever it stops drawing the groups', () => {
   const pane = source('src/app/panes/cvd-pane.ts'), part = (from: string, to: string): string => pane.slice(pane.indexOf(from), pane.indexOf(to, pane.indexOf(from)));
-  assert.equal(pane.match(/circles\?\.pointRow\(/g)?.length, 1);
+  assert.equal(pane.match(/circles\?\.pointRow\(this\.#group, kept\)/g)?.length, 1); assert.equal(pane.match(/pointRow\(this/g)?.length, 1);
   assert.match(part('  #pointTrader(', '\n  }'), /this\.#beside = false; this\.#point\(null\);/, 'never a trade bubble');
-  assert.match(part('  #pauseTraders(): void {', '\n  }'), /^  #pauseTraders\(\): void \{\n    this\.#pointGroup\(null\);\n    if \(!this\.#tradersRead\) return;/);
+  assert.match(part('  #pauseTraders(): void {', '\n  }'), /^  #pauseTraders\(\): void \{\n    this\.#kept = null; this\.#pointGroup\(null\);\n    if \(!this\.#tradersRead\) return;/);
   assert.match(part('  viewChanged(', '\n  }'), /if \(!flow \|\| !visible\) \{ this\.#point\(null\); this\.#pauseTraders\(\); \}\n    if \(view === this\.#shownView\)/, 'a column folded on the same view too');
   assert.match(part('  dispose(): void {', '\n'), /this\.#pointGroup\(null\);/);
   // Never a finger, nor a phone: the pointer's row is asked of one place for the three views.
@@ -225,6 +244,8 @@ test('a click in Market orders: the lane it is on and the bar, let go everywhere
   const pane = source('src/app/panes/positions-pane.ts');
   assert.match(pane, /held = clickedPick \?\? lock \?\? seen\(laneById\(this\.#solo\)\)\?\.pick \?\? null,/);
   assert.match(pane, /this\.#moCell = this\.#moPin === null \? null : lane;/);
+  // A click on a lane that is not the one kept keeps it whole; only one on a bar of the lane kept narrows to that bar (Karl, 2026-12-30).
+  assert.match(pane, /if \(t !== null && lane !== null && this\.#solo !== lane && this\.#laneOfLock\(\) !== lane\) \{ this\.#keepLane\(lane\); return; \}\n\s*const again = /);
   for (const line of pane.split('\n').filter(l => /this\.#moPin = null/.test(l))) assert.match(line, /this\.#moCell = null/, line.trim());
   // Everything drawn in a lane takes its strength from the one rule (tested below), the bars of a group locked too.
   assert.match(pane, /const marks: LaneMarks = \{ front, over: onBars\?\.id \?\? onCard\?\.id \?\? panelLane\(true\), locked: lockLane, solo: this\.#solo, clicked: atBar && clicked \? clicked\.id : null, bar: atBar\?\.t \?\? null \};/);
@@ -360,10 +381,10 @@ test('one choice is held at a time, here, in the Groups panel and in Flow histor
   assert.match(pane, /#unlock\(lane: string\): void \{ if \(this\.#moLock && this\.#laneOfLock\(\) !== lane\) this\.#moLock = null; \}/);
   assert.match(pane, /if \(this\.#solo !== null\) \{\n\s*this\.#unlock\(id\);\n\s*this\.onHold\?\.\(\);/, 'a lane shown alone');
   assert.match(pane, /if \(this\.#moLock\) \{ this\.#unsolo\(this\.#laneOfLock\(\)\); this\.onHold\?\.\(\); \}/, 'a group locked');
-  assert.match(pane, /if \(this\.#moPin !== null && lane !== null\) \{ this\.#unsolo\(lane\); this\.#unlock\(lane\); this\.onHold\?\.\(\); \} else if \(again\) this\.#unpinTouch\(\);/, 'a bar clicked');
+  assert.match(pane, /if \(this\.#moPin !== null && lane !== null\) \{ this\.#unsolo\(lane\); this\.#unlock\(lane\); this\.onHold\?\.\(\); \}\n\s*else if \(again \|\| lane !== null\) \{ this\.#moLock = null; this\.#unsolo\(null\); this\.#unpinTouch\(\); \}/, 'a bar clicked; again, or beside the bars, the lane goes too');
   // A finger's reading stays where it tapped, so whatever is chosen next lets go of it, in this pane and in Flow history (Neon, fourteenth round).
   assert.match(pane, /#unpinTouch\(\): void \{ const hv = this\.store\.state\.hover; if \(hv\?\.touch && hv\.source === 'positions'\) this\.unpinPoint\(\); \}/);
-  assert.equal(pane.match(/this\.#unpinTouch\(\)/g)?.length, 9, 'a lane, All 8, another group or view, Esc twice, a block or a bar tapped again, a group chosen or locked');
+  assert.equal(pane.match(/this\.#unpinTouch\(\)/g)?.length, 10, 'a lane by its name or along it, All 8, another group or view, Esc twice, a block or a bar tapped again, a group chosen or locked');
   assert.match(source('src/app/panes/size-history-pane.ts'), /letGo\(\): void \{\n\s*const hv = this\.store\.state\.hover;\n\s*if \(hv\?\.touch && hv\.source === 'sizes'\) this\.unpinPoint\(\);/);
   assert.match(pane, /this\.#moPin = t !== null && lane !== null && !again &&/, 'never in a lane switched off (Neon, seventh round)');
   // The table reads a bar only for a pointer on this pane, never a finger's reading on the chart; the block a drag ended on answers again once left.

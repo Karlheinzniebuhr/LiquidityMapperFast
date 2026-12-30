@@ -64,7 +64,7 @@ import type { LiveFlowPick, LiveFlows } from '../live-flows.ts';
 /** What the By trader view reads (set by the page, under the tiers only): its own reader of the live flows, and whether this browser may ask it. */
 export interface TraderFeed { flows: LiveFlows; allowed: () => boolean; seePlus: (from: HTMLElement) => void }
 /** The map's position circles, as a By trader row lights them (`Positions`): whose row is pointed at, and what the map shows of that group. */
-export interface RowCircles { pointRow(pick: LiveFlowPick | null): void; rowWords(): string }
+export interface RowCircles { pointRow(pick: LiveFlowPick | null, kept?: boolean): void; rowWords(): string; readonly rowShows: boolean; readonly drawn: boolean; canLight(pick: LiveFlowPick): boolean }
 
 const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const PAD = 6, LINE_H = 12;
@@ -220,6 +220,13 @@ export class CvdPane {
   /** By trader: the group of the row the pointer rests on, whose position circles the map lights, and where it is told so (set by the page, where it has positions). */
   #group: LiveFlowPick | null = null; #groupKey: string | null = null;
   circles: RowCircles | null = null;
+  /** By trader: the row clicked, whose circles stay lit while the pointer goes on to the chart (Karl, 2026-12-30), until it is clicked again, Esc, or another thing is held. */
+  #kept: string | null = null;
+  /** A row was clicked: whatever else is held on the chart lets go (set by the page). */
+  onKeep: (() => void) | null = null;
+  /** Whether a row is kept and shown so: while the view has no rows (before the recording) it waits, unlit, and takes no key. */
+  get rowKept(): boolean { return this.#kept !== null && !this.#empty; }
+  letGoRow(): void { if (this.#kept === null) return; this.#kept = null; this.invalidate(); }
   /** A row's orders are on the map, this one's or the last one's while this one is read (set by the page). */
   rowLit = false;
   /** The stretch lit, for the map to shade while it shows more than that. */
@@ -689,19 +696,24 @@ export class CvdPane {
     }, { passive: false });
     // The mouse and the pen. A finger is the recogniser's (`#bindFingers`): it needs a pan that tells scrolling from scrubbing, which pointer events do not.
     let drag: { y: number; scroll: number } | null = null, selecting: { x: number } | null = null;
+    /** Where the button went down, for a click on a row; null once it has moved on, or for a finger. */
+    let press: { x: number; y: number } | null = null;
     c.addEventListener('pointerdown', e => {
+      press = null;
       if (e.pointerType === 'touch' || (e.button !== 0 && e.pointerType === 'mouse')) return;
       const at = local(e), time = this.#timeAt(at.x);
       if (this.range && time !== null && at.x >= this.#plot.x && selects(this.range.armed, e)) {
         selecting = { x: at.x }; this.#moving = true; this.range.begin({ t: time, p: null }); c.setPointerCapture(e.pointerId); this.invalidate(); return;
       }
       const { y } = local(e); drag = { y, scroll: this.#scroll };
+      press = this.range?.armed || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey ? null : local(e);
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
       const { x, y } = local(e);
       if (selecting) { const time = this.#timeAt(x); if (time !== null) this.range?.move({ t: time, p: null }); this.#shareTime(x); return; }
+      if (press && Math.hypot(x - press.x, y - press.y) > 4) press = null;
       if (drag && this.#layout && maxScroll(this.#layout, this.#h) > 0 && Math.abs(y - drag.y) > 4) { this.#moving = true; this.#scrollTo(drag.scroll - (y - drag.y)); }
       else this.#hover = { x, y };
       c.style.cursor = drag && Math.abs(y - drag.y) > 4 ? 'grabbing' : 'crosshair';
@@ -710,6 +722,7 @@ export class CvdPane {
     });
     const release = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      if (e.type === 'pointercancel') press = null;
       this.#moving = false;
       const sel = selecting;
       if (sel) {
@@ -721,7 +734,9 @@ export class CvdPane {
       drag = null; if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId); c.style.cursor = 'crosshair'; this.invalidate(); };
     c.addEventListener('pointerup', release); c.addEventListener('pointercancel', release);
     c.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; this.#hover = null; this.#shareTime(null); this.invalidate(); });
-    c.addEventListener('dblclick', () => { this.#scroll = 0; this.invalidate(); });
+    c.addEventListener('click', () => { const at = press; press = null; if (at) this.#clickRow(at.y); });
+    // Not in By trader, where two quick clicks keep a row and let it go.
+    c.addEventListener('dblclick', () => { if (this.#view() === 'traders') return; this.#scroll = 0; this.invalidate(); });
     c.style.cursor = 'crosshair';
     this.#bindFingers();
   }
@@ -736,7 +751,8 @@ export class CvdPane {
     let mode: 'scrub' | 'scroll' | 'select' | null = null, startY = 0, base = 0, last: Pt | null = null, from: Pt | null = null;
     const handlers: GestureHandlers = {
       down: () => this.#stopFling(),
-      tap: p => this.#pinAt(p, true),
+      // Beside the phone's Flow tab, on a wide touch screen, a tap on a row's name keeps the row; on its line it pins the moment, as everywhere.
+      tap: p => { if (!isPhone() && !this.range?.armed && p.x < this.#plot.x && this.#view() === 'traders') this.#clickRow(p.y); else this.#pinAt(p, true); },
       doubleTap: () => { this.#unpin(); this.#stopFling(); this.#scroll = 0; this.invalidate(); },
       hold: p => this.#pinAt(p, false), holdMove: p => this.#pinAt(p, false),
       panStart: p => {
@@ -946,7 +962,7 @@ export class CvdPane {
   }
   /** The By trader view is off the screen: its reader asks nothing more (it would go on reading its last window), and its next frame starts anew. */
   #pauseTraders(): void {
-    this.#pointGroup(null);
+    this.#kept = null; this.#pointGroup(null);
     if (!this.#tradersRead) return;
     this.#tradersRead = false; this.#traderModel = null; this.#traderKey = '';
     this.#traders?.flows.ensure({ t0: 0, t1: 0, tfMs: 60_000, now: Date.now(), visible: false, replayAt: null, active: false, coin: currentCoin().coin });
@@ -1123,7 +1139,7 @@ export class CvdPane {
       } else ctx.fillText(this.#empty, this.#w / 2, Math.min(this.#h - 20, top + 36)); }
     this.#paintRange(ctx, p, plot, model);
     this.#sharedX = this.#sharedLineX(); this.#paintSharedLine();
-    if (traders) this.#pointTrader(traders, layout); else this.#pointRow(model, sizes, layout);
+    if (traders) { this.#pointTrader(traders, layout); this.#paintKept(ctx, p, traders, layout); } else this.#pointRow(model, sizes, layout);
     this.#paintHover(ctx, p, chart, layout, plot, w);
     if (phone) this.#updateReadout(chart, this.#empty ? null : traders);
   }
@@ -1166,10 +1182,10 @@ export class CvdPane {
     this.#warmUntil = now + ROW_WARM_MS; // longer than between two drawings, which come once a second under a still pointer
     return true;
   }
-  #pointGroup(row: TraderRow | null): void {
+  #pointGroup(row: TraderRow | null, kept = false): void {
     if (!row && !this.#group) return;
     this.#group = row?.pick ?? null; this.#groupKey = row?.key ?? null;
-    this.circles?.pointRow(this.#group);
+    this.circles?.pointRow(this.#group, kept);
   }
   /**
    * By trader: the map lights the position circles of the row's group, every one in view whatever the column's span (Karl, 2026-12-29: "the by trader views are not
@@ -1177,9 +1193,29 @@ export class CvdPane {
    */
   #pointTrader(traders: TraderModel, layout: RowLayout): void {
     this.#beside = false; this.#point(null);
-    const on = this.#pointedAt(layout), row = on && (on.index === null ? traders.everyone : traders.rows[on.index] ?? null);
-    if (!on || !row) { this.#rest = null; this.#pointGroup(null); return; }
-    this.#pointGroup(this.#rested(on.at, `trader|${row.key}`) ? row : null);
+    const on = this.#pointedAt(layout), row = on && (on.index === null ? traders.everyone : traders.rows[on.index] ?? null), of = isPhone() || this.#kept === null || !this.circles?.drawn ? null : [traders.everyone, ...traders.rows].find(r => r.key === this.#kept) ?? null, kept = this.#empty ? null : of;
+    if (!of) this.#kept = null; // its split was changed for the other, or the circles are switched off
+    if (!on || !row) { this.#rest = null; this.#pointGroup(kept, true); return; }
+    // Pointing at a row without circles (Unlabelled) leaves the row kept lit.
+    if (this.#rested(on.at, `trader|${row.key}`) && !(kept && !this.circles?.canLight(row.pick))) this.#pointGroup(row); else this.#pointGroup(kept, true);
+  }
+  /** A click on a By trader row keeps it, and on the row kept lets it go. */
+  #clickRow(y: number): void {
+    const model = this.#view() === 'traders' && !this.#empty ? this.#traderModel : null, layout = this.#layout, hit = model && layout && !isPhone() ? locateRow(layout, this.#scroll, this.#h, y) : null;
+    const row = hit?.kind === 'agg' ? model!.everyone : hit?.kind === 'row' ? model!.rows[hit.index] : null;
+    if (!row || (this.#kept !== row.key && !this.circles?.canLight(row.pick))) return; // a row without circles has nothing to keep: its box says why
+    this.#kept = this.#kept === row.key ? null : row.key;
+    if (this.#kept !== null) this.onKeep?.();
+    this.invalidate();
+  }
+  /** The row kept: shaded, with a mark down its left edge. */
+  #paintKept(ctx: CanvasRenderingContext2D, p: Palette, traders: TraderModel, layout: RowLayout): void {
+    if (!this.rowKept) return;
+    const top = layout.agg + layout.price, index = this.#kept === traders.everyone.key ? -1 : traders.rows.findIndex(r => r.key === this.#kept);
+    if (index < 0 && this.#kept !== traders.everyone.key) return;
+    const y = index < 0 ? 0 : top - this.#scroll + layout.rows.slice(0, index).reduce((a, b) => a + b, 0), foot = y + (index < 0 ? layout.agg : layout.rows[index]!), from = index < 0 ? 0 : Math.max(top, y);
+    if (foot <= from) return;
+    ctx.save(); ctx.fillStyle = p.text; ctx.globalAlpha = 0.07; ctx.fillRect(0, from, this.#w, foot - from); ctx.globalAlpha = 0.85; ctx.fillRect(0, from, 3, foot - from); ctx.restore();
   }
   /** By venue and By size: the row under the pointer is the map's to light. */
   #pointRow(model: CvdModel, sizes: SizeModel | null, layout: RowLayout): void {
@@ -1625,8 +1661,9 @@ export class CvdPane {
     if (trader && hit.kind !== 'price') {
       const row = hit.kind === 'row' ? trader.rows[hit.index] : trader.everyone;
       if (!row || this.#empty) return;
-      const top = hit.kind === 'agg', said = !hover.touch && this.#group && samePick(this.#group, row.pick) ? this.circles?.rowWords() ?? '' : '';
-      lines = traderHover(row, trader, w, cursor, top, said); if (said) plain = traderHover(row, trader, w, cursor, top);
+      const top = hit.kind === 'agg', here = !hover.touch && this.#group && samePick(this.#group, row.pick) ? this.circles : null, how = this.#kept === row.key ? t('Kept lit. Click the row again or press Esc to let go.') : here?.rowShows ? t('Click the row to keep them lit.') : '';
+      const said = here?.rowWords() ?? '';
+      lines = traderHover(row, trader, w, cursor, top, said, here ? how : ''); if (said || (here && how)) plain = traderHover(row, trader, w, cursor, top);
     }
     else if (hit.kind === 'agg') {
       lines = aggregateHover(model, w, cursor);

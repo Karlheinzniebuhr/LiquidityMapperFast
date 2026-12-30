@@ -22,7 +22,8 @@ import { LABEL_LINE, labelHeight, leanTone, plainAmount, type FlowCursor, type F
  * - Every line starts at zero where the window begins, or at the first bar recorded in it. It breaks where nothing was recorded and goes on from where it stood.
  * - The rows share one scale: a dollar is as many px high in each (`traderRanges`), each row about its own middle, with its zero drawn. The top row has its own.
  * - Every figure is over the window drawn: there is no ranking window here.
- * - A row pointed at lights its group's position circles on the map, every one in view (Karl, 2026-12-29; `TraderRow.pick`, positions/group-circles.ts).
+ * - A row pointed at lights its group's position circles on the map, every one in view (Karl, 2026-12-29; `TraderRow.pick`, positions/group-circles.ts); a click
+ *   keeps them lit (Karl, 2026-12-30).
  */
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** The bars a line may be read from, finest first; hours come from the hourly file. */
@@ -158,10 +159,10 @@ export function traderHeroLabel(model: TraderModel | null, w: FlowWindows, price
 export const everyoneNet = (model: Pick<TraderModel, 'short' | 'pending'>, net: number): string => `${partial(model) ? '≈' : ''}${signedAmount(net)}`;
 
 /** The box under the pointer on a row or, `top`, on Everyone. `lit`: what the map shows of the group's positions (`Positions.rowWords`), or ''. */
-export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, cursor: FlowCursor | null, top: boolean, lit = ''): InfoLine[] {
+export function traderHover(row: TraderRow, model: TraderModel, w: FlowWindows, cursor: FlowCursor | null, top: boolean, lit = '', how = ''): InfoLine[] {
   const about = partial(model) ? '≈' : '', tone = (v: number): InfoLine['color'] => v > 0 ? 'below' : v < 0 ? 'above' : 'text';
   const out: InfoLine[] = [{ text: `${row.name} · Hyperliquid BTC`, bold: true }, { text: w.range, color: 'muted' }];
-  const map: InfoLine[] = lit ? [{ text: lit, wrap: true, rule: true }] : [];
+  const map: InfoLine[] = [...(lit ? [{ text: lit, wrap: true, rule: true }] : []), ...(how ? [{ text: how, wrap: true, color: 'muted' as const, ...(lit ? {} : { rule: true }) }] : [])];
   if (!model.drawn) return [...out, ...map];
   out.push({ label: t('Bought'), text: about + plainAmount(row.lane.buy) }, { label: t('Sold'), text: about + plainAmount(row.lane.sell) },
     { label: t('Net'), text: about + signedAmount(row.lane.delta), color: tone(row.lane.delta) });

@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-30-kept-rows",
+ "date": "2026-12-30",
+ "kind": "new",
+ "plus": true,
+ "text": {
+  "en": "Click a lane of Market orders, or a row of By trader, and that group's PnL positions stay lit on the chart. Point at the circles one by one, or click one for the trader card. Click a bar of the kept lane to see only the positions opened around that time. Esc lets go.",
+  "de": "Klicke auf eine Spur (Market-Orders) oder Zeile (Nach Trader); ihre PnL-Positionen bleiben im Chart hervorgehoben. Zeige einzeln auf die Kreise; ein Klick öffnet die Trader-Karte. Ein Klick auf einen Balken der festgehaltenen Spur zeigt nur um diese Zeit eröffnete Positionen. Esc löst die Auswahl.",
+  "es": "Haz clic en un carril de Órdenes a mercado o en una fila de Por trader: sus posiciones PnL siguen iluminadas en el gráfico. Señala cada círculo; un clic abre la ficha del trader. Haz clic en una barra del carril fijado para ver solo las abiertas en torno a ese momento. Esc suelta la selección.",
+  "fr": "Un clic sur une voie d'Ordres au marché ou une ligne de Par trader garde ses positions PnL allumées sur le graphique. Pointez chaque cercle. Un clic ouvre la fiche du trader. Un clic sur une barre de la voie fixée ne montre que les positions ouvertes autour de ce moment. Échap relâche la sélection.",
+  "it": "Clicca una corsia di Ordini a mercato o una riga di Per trader: le posizioni PnL del gruppo restano accese sul grafico. Punta i cerchi uno a uno o cliccane uno per la scheda del trader. Clicca una barra della corsia selezionata per vedere solo le posizioni aperte verso quell'ora. Con Esc rilasci.",
+  "pt": "Clique numa faixa de Ordens a mercado ou numa linha de Por trader: as posições PnL desse grupo ficam acesas no gráfico. Aponte para os círculos um a um; um clique abre a ficha do trader. Clique numa barra da faixa selecionada para ver só as posições abertas por volta dessa hora. Esc solta.",
+  "tr": "Piyasa emirleri şeritlerinden ya da Trader'a göre satırlarından birine tıklayın: o grubun PnL pozisyonları grafikte vurgulu kalır. Dairelerin üzerine tek tek gelin ya da trader kartı için birine tıklayın. Seçili şeritte bir çubuğa tıklayıp sadece o sıralarda açılan pozisyonları görün. Esc bırakır.",
+  "ru": "Щёлкните полосу в «Рыночных ордерах» или строку в «По трейдерам»: позиции PnL этой группы останутся подсвеченными на графике. Наводите на кружки по одному; щелчок откроет карточку трейдера. Щёлкните бар закреплённой полосы: увидите только позиции, открытые примерно в то время. Esc снимает выбор.",
+  "uk": "Клацніть смугу в «Ринкових ордерах» або рядок у «За трейдерами»: позиції PnL цієї групи лишаться підсвіченими на графіку. Наводьте на кружки по одному; клацання відкриє картку трейдера. Клацніть бар закріпленої смуги: побачите тільки позиції, відкриті приблизно в той час. Esc знімає вибір.",
+  "ja": "成行注文のレーンやトレーダー別の行をクリックすると、そのグループの PnL ポジションがチャート上で強調されたままになります。円を1つずつ指したり、1つクリックしてトレーダーカードを開いたりできます。固定したレーンのバーをクリックすると、その時間帯の前後に建てられたポジションだけが表示されます。Esc で解除されます。",
+  "ko": "시장가 주문 레인이나 트레이더별 줄을 클릭하면 그 그룹의 PnL 포지션이 차트에서 강조된 채로 남습니다. 원을 하나씩 가리키거나 하나를 클릭해 트레이더 카드를 열 수 있습니다. 고정한 레인의 막대를 클릭하면 그 무렵에 열린 포지션만 볼 수 있습니다. Esc를 누르면 풀립니다.",
+  "zh": "点击“市价单”的一条通道，或“按交易者”的一行，该分组的 PnL 仓位就会在图表上保持高亮。逐个指向圆圈，或点击其中一个打开交易者卡片。点击已锁定通道的一根柱，即可只查看该时间前后开的仓位。按 Esc 即可松开。"
+ }
+}

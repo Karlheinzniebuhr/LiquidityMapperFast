@@ -194,7 +194,7 @@ export class NamedLink {
   }
   /** The pass changed: without one in force nothing stays held, nor the card opened from a circle. */
   accessChanged(): void { if (!this.d.allowed()) this.release(); }
-  letOrderGo(): void { if (this.#order) { this.#order = null; this.d.changed(); } }
+  letOrderGo(): void { if (this.#order || this.#step) { this.#order = this.#step = null; this.d.changed(); } }
 
   /** What the chart shows: the circle pointed at, over what is held. */
   now(): Named | null {

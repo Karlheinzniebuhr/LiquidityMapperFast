@@ -445,6 +445,8 @@ export class Positions {
   /** What the pane last said is pointed at and held there, and the group of the flow column's By trader row a mouse rests on: each says its own, and neither undoes the other's. */
   #pane: { at: LitAt | null; held: LitAt | null } = { at: null, held: null };
   #row: LiveFlowPick | null = null;
+  /** That row was clicked and no pointer is on it. */
+  #rowKept = false;
   /** The group named in the pane whose circles stand out, and the bar they are of (`GroupCircles.say`): the map draws again only for another group. */
   light(at: LitAt | null, held: LitAt | null = null): void {
     // A bar clicked in the pane takes the place of an order of the Tape held on the chart: one thing is held at a time.
@@ -453,11 +455,15 @@ export class Positions {
     this.#pane = { at, held }; this.#say();
   }
   onHeld: () => void = () => {};
-  /** The group of the By trader row pointed at (panes/cvd-pane.ts), said again at each of the column's drawings; null: none. Its circles stand out, over what the pane lights (`firstOf`). */
-  pointRow(pick: LiveFlowPick | null): void { if (!pick && !this.#row) return; this.#row = pick; this.#say(); }
-  #say(): void { const { at, held } = firstOf(this.#row, this.#pane, this); if (this.circles.say(at, held, this) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
-  /** Whether the circles lit are a By trader row's: a bar held in Flow history gives way to them, as to every row of the column. */
-  get rowLit(): boolean { return this.drawn && this.#lane !== null && circlesOf(this.#row, this) !== null; }
+  /** The group of the By trader row pointed at, or `kept` by a click (panes/cvd-pane.ts), said again at each of the column's drawings; null: none. Its circles stand out, over what the pane lights (`firstOf`). */
+  pointRow(pick: LiveFlowPick | null, kept = false): void { if (!pick && !this.#row) return; this.#row = pick; this.#rowKept = kept; this.#say(); }
+  #say(): void { const { at, held } = firstOf(this.#row, this.#pane, this, this.#rowKept); if (this.circles.say(at, held, this) || (this.#narrow !== null) !== this.#narrowed) this.#told(); }
+  /** Whether the circles lit are those of a By trader row pointed at: a bar held in Flow history gives way to them, as to every row of the column. A row kept by a click let go of that bar, and gives way to one pointed at. */
+  get rowLit(): boolean { return !this.#rowKept && this.rowShows; }
+  /** Whether the map shows circles of the By trader row pointed at or kept. */
+  get rowShows(): boolean { return this.drawn && this.#lane !== null && circlesOf(this.#row, this) !== null; }
+  /** Whether a By trader row has circles to light at all: they are drawn, and its group is one the files tell. */
+  canLight(pick: LiveFlowPick): boolean { return this.drawn && circlesOf(pick, this) !== null; }
   #rowHeld: { key: string; at: number; words: string } | null = null;
   /**
    * What the map shows of the By trader row pointed at, for the row's box: how many of its group's circles, or why none. '' where there is nothing to say of it: no row,
@@ -481,7 +487,9 @@ export class Positions {
   /** The group the pane lights, while nothing of the Range panel's is lit over it; null too where none of its circles is in view (`#blank`). */
   get #lane(): LitGroup | null { const group = this.#named; return group !== null && this.#anyInView(group) ? group : null; }
   /** The group named in the pane, whether or not it has a circle to light: none while the Range panel lights its own, a box's lines are drawn, or a flow row has its orders lit. */
-  get #named(): LitGroup | null { return this.#pick || this.#lined || this.#hushed || this.#oneLit ? null : this.circles.group; }
+  get #named(): LitGroup | null { return this.#pick || this.#lined || this.#hushed || this.#oneLit || this.#rowYields ? null : this.circles.group; }
+  /** A By trader row kept gives way to a block or a line of the New positions pane, for as long as that is pointed at. */
+  get #rowYields(): boolean { return this.#rowKept && !this.#pane.at && this.#active !== null; }
   #hushed = false;
   /** A group held in the pane gives way while a row of the flow column has its orders lit on the map, and a box's lines go quiet: one thing is lit at a time, the newest pointed at. */
   hush(on: boolean): void { if (on === this.#hushed) return; this.#hushed = on; if (this.circles.group || this.#lined) this.#told(); }
@@ -777,7 +785,7 @@ export class Positions {
     // As tall as at rest, so what stands under the legend keeps its place as lanes are pointed at; taller only where the words need it.
     // Named with no circle in view: the map is as at rest, so its rows are too, and the sentence says why nothing lit.
     const own = this.#own, note = !lane ? '' : !own ? this.#noteOf(lane) : this.#narrow ? '' : t('The whole group stays lit.');
-    const lit = positionsLegend(ctx, lane ? { ...o, group: lane, lanes: this.rowLit || this.prefs.value.view === 'flow', ...(own ? { bar: own } : {}), note }
+    const lit = positionsLegend(ctx, lane ? { ...o, group: lane, lanes: this.rowShows || this.prefs.value.view === 'flow', ...(own ? { bar: own } : {}), note }
       : { ...o, group: this.group, instead: [t('{group}: none of its positions is in this view.', { group: groupLabel(blank!) }), this.#unreadIn(blank!)].filter(Boolean).join(' ') });
     return { ...lit, height: Math.max(lit.height, rest.height) };
   }
