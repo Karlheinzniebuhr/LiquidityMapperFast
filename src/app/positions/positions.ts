@@ -22,7 +22,7 @@ import { GroupCircles, checksOf, circlesOf, firstOf, unlitWords, type LitAt } fr
 import type { LiveFlowPick } from '../live-flows.ts';
 import { DotRun, dotAt, dotKey, dotLines, othersLines, paintDotRun, traderOf, traderWords, type DotHit } from './hover.ts';
 import { RUN_MS, RUN_WAIT_MS, lifePath, lifeRun, paintLifeRun, runAt, runMsOf, type LifeRun, type Ringed, type Round } from './life-path.ts';
-import { PING_MS, edgeOf, entryAt, paintEdgePlate, paintOrderMark, paintWay, wayToStep, type Plate, type StepPoint } from './named.ts';
+import { PING_MS, edgeOf, entryAt, paintEdgePlate, paintOrderMark, paintPing, paintWay, wayToStep, type Plate, type StepPoint } from './named.ts';
 import type { Named } from './named-link.ts';
 import type { OpenOf } from './open-traders.ts';
 import { isStale, lifeLines, orderLines } from './life-words.ts';
@@ -859,6 +859,8 @@ export class Positions {
   /** Whether the map's last drawing dimmed the circles for it. */
   #oneLit = false;
   #oneSince: { key: string; at: number } | null = null;
+  /** Since when it is held: a click is answered by a ring that spreads from the position's circle, since pointing drew the rest already. */
+  #heldSince: { key: string; at: number } | null = null;
   #plate: (Plate & { life: Life }) | null = null;
   /** Where the map goes to a position's circle (main.ts). */
   onPlate: (life: Life) => void = () => {};
@@ -877,9 +879,10 @@ export class Positions {
   #paintOne(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number): void {
     const one = this.one(), p = this.#palette;
     this.#plate = null;
-    if (!one || pw < 2 || ph < 2) { this.#oneSince = null; return; }
+    if (!one || pw < 2 || ph < 2) { this.#oneSince = this.#heldSince = null; return; }
     const clock = performance.now(), rests = still(), { life, step, order } = one;
     if (this.#oneSince?.key !== one.key) this.#oneSince = { key: one.key, at: clock };
+    if (!one.held) this.#heldSince = null; else if (this.#heldSince?.key !== one.key) this.#heldSince = { key: one.key, at: clock };
     const gone = clock - this.#oneSince.at, yOf = (price: number): number => (view.p1 - price) / (view.p1 - view.p0) * ph, xOf = (t: number): number => (t - view.t0) / (view.t1 - view.t0) * pw;
     let moving = false;
     if (life) {
@@ -887,6 +890,8 @@ export class Positions {
       if (!out) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2); ctx.fillStyle = ring.ink; ctx.fill(); ctx.restore(); }
       paintLifeRun(ctx, ring, run, runAt(ms, rests, run.ms), pw, ph, p, t('added'), this.env.bubbles?.());
       moving = !rests && gone < run.ms;
+      const ping = this.#heldSince && !order && !out && !rests ? Math.min(1, (clock - this.#heldSince.at) / PING_MS) : 1;
+      if (ping < 1) { paintPing(ctx, ring, ping, pw, ph); moving = true; }
       if (step && !life.end) {
         const to = this.env.stepDrawn?.(step.key) ?? { x: pw, y: yOf(step.price) }, now = pageNow();
         const way = wayToStep({ now: { x: xOf(now), y: price === null ? null : yOf(price) }, step: to, pw, ph }), long = (way.up ? Math.abs(way.up.y1 - way.up.y0) : 0) + way.level.x1 - way.level.x0, takes = runMsOf(long);

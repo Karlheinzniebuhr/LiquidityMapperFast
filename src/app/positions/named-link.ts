@@ -3,7 +3,7 @@
  * columns by PnL. Pointing at a circle shows it, a click holds it with its trader's card; a click on an order holds the order and the position it opened,
  * changed or closed. One thing is held at a time, the newest: the card closed lets go of the circle, a card opened lets go of the order. Karl, 2026-12-29.
  */
-import { clockSeconds } from '../format.ts';
+import { clockSeconds, usd as usdText } from '../format.ts';
 import type { InfoLine } from '../infobox.ts';
 import { t } from '../i18n.ts';
 import type { StepWalletsSource } from '../step-wallets.ts';
@@ -22,7 +22,7 @@ export interface Named { key: string; life: Life | null; step: StepPoint | null;
 export interface HeldOrder { id: number; column: 0 | 1; words: string; buy: boolean; usd: number; coins: number }
 
 export interface NamedDeps {
-  wallets: Pick<StepWalletsSource, 'who' | 'known' | 'stands' | 'placeOf'>; opens: Pick<OpenTraders, 'of' | 'facts' | 'dig'>;
+  wallets: Pick<StepWalletsSource, 'who' | 'least' | 'stands' | 'placeOf'>; opens: Pick<OpenTraders, 'of' | 'facts' | 'dig'>;
   /** The orders told apart, and a position of theirs as its circle stands; `on`: the circles are drawn, so the orders are being read. */
   live: Pick<LiveOrders, 'labelOf' | 'floor'> | null; lifeOf: (position: number) => Life | null; on: () => boolean;
   /** Whether positions can be named at all: BTC, live, a pass in force. */
@@ -37,6 +37,8 @@ export interface NamedDeps {
   clock: () => number;
 }
 
+/** A circle clicked before its trader is known: the click is carried out when the answer comes within this long. */
+const CLICK_WAITS_MS = 10_000;
 const pairSide = (r: Pick<PairRow, 'buy'>): 'buy' | 'sell' => r.buy ? 'buy' : 'sell';
 
 export class NamedLink {
@@ -46,6 +48,8 @@ export class NamedLink {
   #point: StepPoint | null = null; #rested = '';
   #step: { point: StepPoint; who: string; card: string | null } | null = null;
   #order: { row: PairRow; column: 0 | 1 } | null = null;
+  /** The circle clicked last whose trader was not known then: its card says so, and the click waits for the answer. */
+  #clicked: { point: StepPoint; box: Clicked['box']; at: number } | null = null;
   /** What is known of each row, until more orders are told apart. */
   #told = new WeakMap<PairRow, { seq: number; count: number; found: { order: LiveOrder; at: OrderPoint } | null }>();
   #seq = 0;
@@ -70,20 +74,35 @@ export class NamedLink {
   /** What a circle's card says of the position beside the step, once the pointer has rested on it; none where the trader is not known: the card is then as it always was. Null for the circle held: its trader's card stands there and says it all. */
   card(s: StepPoint): InfoLine[] | null {
     if (this.d.allowed() && this.#step?.point.key === s.key && this.d.card.open) return null;
-    if (!this.d.allowed() || (this.#rested !== s.key && this.#step?.point.key !== s.key)) return [];
+    const clicked = this.#clicked?.point.key === s.key;
+    if (!this.d.allowed() || (this.#rested !== s.key && this.#step?.point.key !== s.key && !clicked)) return [];
     const got = this.#openOf(s), long = s.closes === 'long';
+    if (!got && clicked) return [{ label: t('Trader'), text: this.#why(s), rule: true }];
     if (!got || got.open === 'soon') return [];
     const { who, open } = got, step = { price: s.price, waiting: s.waiting };
     if (open) return stepLines({ long, position: { entry: open.life.entry, coins: open.life.coins }, opened: { t: open.life.t, price: open.life.first }, address: who }, step);
     const facts = this.d.opens.facts(who, long);
     return facts === 'soon' ? [] : stepLines({ long, position: facts, opened: null, address: who }, step);
   }
-  /** Whether a click on a circle leads to its trader, by what is held already: a pointer on its way past asks for nothing. */
-  leads(s: StepPoint): boolean { return this.d.allowed() && (this.#step?.point.key === s.key || this.d.wallets.known(s) !== null); }
-  /** A click on a circle: its trader's card, and the picture held while that is open; a second one lets go. False where the trader is not known. */
+  /** Whether a click on a circle is answered here: with its trader, or with why there is none. Nothing is asked for. */
+  leads(_: StepPoint): boolean { return this.d.allowed(); }
+  /** Why a circle clicked leads to nobody, or not yet. */
+  #why(s: StepPoint): string {
+    const { wallets } = this.d;
+    return wallets.who(s) === 'soon' ? t('Searching…') : s.usd < wallets.least ? t('Named from {usd}', { usd: `$${usdText(wallets.least)}` }) : t('Not known');
+  }
+  /** The file that names the traders came, or did not: a click that waited for it is carried out. */
+  answered(): void {
+    const c = this.#clicked;
+    if (c && this.d.allowed() && this.d.clock() - c.at < CLICK_WAITS_MS && this.#openOf(c.point)) this.click(c.point, c.box);
+    this.d.changed();
+  }
+  /** A click on a circle: its trader's card, and the picture held while that is open; a second one lets go. One whose trader is not known yet waits for the answer. False where nobody can be named at all. */
   click(s: StepPoint, box: Clicked['box']): boolean {
-    const got = this.d.allowed() ? this.#openOf(s) : null;
-    if (!got) return false;
+    if (!this.d.allowed()) return false;
+    const got = this.#openOf(s);
+    this.#clicked = got ? null : { point: s, box, at: this.d.clock() };
+    if (!got) { this.d.changed(); return true; }
     if (this.#step?.point.key === s.key) { this.release(); return true; }
     const { who, open } = got, { card } = this.d;
     let key: string | null = null;
@@ -99,6 +118,7 @@ export class NamedLink {
   }
   /** What the trader card rings on the map changed; null: it closed, and lets go of its circle. One opened, or moved to another position, takes the place of what was held. */
   cardSaid(r: TraderRings | null): void {
+    if (r !== null) this.#clicked = null;   // another card was opened since: a click that waits is not carried out over it
     const step = this.#step, other = !!step && r !== null && (r.address ? r.address !== step.who : false) || (!!step?.card && !!r?.selected && r.selected !== step.card);
     if ((step && (r === null || other)) || (this.#order && r !== null)) { this.#step = null; this.#order = r === null ? this.#order : null; this.d.changed(); }
   }
@@ -137,7 +157,7 @@ export class NamedLink {
   /** A click on a row: its order held and brought into view, with its position's circle where that is known; the same row again lets go. */
   hold(row: PairRow, column: 0 | 1): void {
     if (this.#order?.row.id === row.id) { this.release(); return; }
-    this.#step = null;
+    this.#step = null; this.#clicked = null;
     this.#order = { row, column };
     this.d.holding();
     if (this.d.card.open) this.d.card.close();
@@ -165,6 +185,7 @@ export class NamedLink {
 
   /** Whatever is held is let go, its trader's card with it. */
   release(): void {
+    this.#clicked = null;
     if (!this.#step && !this.#order) return;
     const step = this.#step;
     this.#step = null; this.#order = null;

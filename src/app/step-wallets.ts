@@ -17,6 +17,8 @@ export const STEP_WALLETS_FORMAT = 1;
 /** A file this old is asked for again when a circle is pointed at; one not there (a service from before it) after ten minutes, any other failure after one. */
 export const STEP_WALLETS_KEPT_MS = 60_000;
 const MISSING_MS = 10 * 60_000, FAILED_MS = 60_000;
+/** One that does not name the step asked about is asked for again this soon: the levels drawn may be of a newer snapshot. */
+const MISS_MS = 10_000;
 /** Where no newer one comes, it names nobody any more after this long. */
 const STALE_MS = 5 * 60_000;
 /** How far apart the dollars of one position in two snapshots may be. */
@@ -92,10 +94,12 @@ export class StepWalletsSource {
 
   /** Whose step it is, from what is held; asks for the file where it is needed. */
   who(q: StepAsked): StepWho {
-    const now = this.reads.now(), old = !this.#held || now - this.#held.at >= STEP_WALLETS_KEPT_MS;
-    if (old) this.#ask(now);
-    return this.known(q) ?? (this.#busy ? 'soon' : null);
+    const now = this.reads.now(), known = this.known(q), age = this.#held ? now - this.#held.at : Infinity;
+    if (age >= STEP_WALLETS_KEPT_MS || (known === null && age >= MISS_MS && q.usd >= this.least)) this.#ask(now);
+    return known ?? (this.#busy ? 'soon' : null);
   }
+  /** The dollars from which a step is named. */
+  get least(): number { return this.#held?.file.least ?? 50_000; }
   /** Whose step it is by what is held alone: nothing is asked for. */
   known(q: StepAsked): string | null { const held = this.#held; return held && this.reads.now() - held.at < STALE_MS ? walletOf(held.file, q) : null; }
   /** Whether `wallet` still makes the step it was found at, whatever its dollars are now; true while that cannot be told. */

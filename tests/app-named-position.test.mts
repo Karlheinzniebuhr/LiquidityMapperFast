@@ -147,10 +147,10 @@ test('the older days are read for a circle clicked alone, the newest first, unti
 
 /** The page as the link knows it: one open position of A, order 5 of the Tape its opening. */
 function page(o: { on?: boolean; open?: OpenOf | null; who?: string | null } = {}) {
-  let clock = 0; const did: string[] = [], state = { on: o.on ?? true, allowed: true, stands: true, open: false, selected: null as string | null, asked: 0 /* times another pane was told to let go */ };
+  let clock = 0; const did: string[] = [], state = { on: o.on ?? true, allowed: true, stands: true, open: false, selected: null as string | null, who: o.who, asked: 0 /* times another pane was told to let go */ };
   const order: LiveOrder = { t: NOW, side: 1, usd: 60_000, price: 50_000, did: 'opened', long: true, band: 0, position: 7, traders: 1 };
   const link = new NamedLink({
-    wallets: { who: () => o.who === undefined ? A : o.who, known: () => o.who === undefined ? A : o.who === 'soon' ? null : o.who, stands: () => state.stands, placeOf: () => null }, opens: { of: () => o.open === undefined ? { life: life(), group: 'g', key: { day: DAY, id: 3 }, live: null } : o.open, facts: () => null, dig: a => { did.push(`dig ${a}`); } },
+    wallets: { who: () => state.who === undefined ? A : state.who, least: 50_000, stands: () => state.stands, placeOf: () => null }, opens: { of: () => o.open === undefined ? { life: life(), group: 'g', key: { day: DAY, id: 3 }, live: null } : o.open, facts: () => null, dig: a => { did.push(`dig ${a}`); } },
     live: { floor: 25_000, labelOf: (q: { usd: number }) => q.usd === 60_000 ? order : null } as unknown as NamedDeps['live'], lifeOf: id => id === 7 ? life() : null, on: () => state.on, allowed: () => state.allowed,
     card: { get open() { return state.open; }, get selected() { return state.selected; }, show: c => { did.push(`show ${c.key.id}`); state.open = true; state.selected = lifeKey(c.key); link.cardSaid({ keys: new Set(), selected: state.selected, only: false, address: null }); },
       showWallet: a => { did.push(`wallet ${a}`); state.open = true; link.cardSaid({ keys: new Set(), selected: null, only: false, address: a }); }, close: () => { state.open = false; did.push('close'); link.cardSaid(null); } },
@@ -179,7 +179,7 @@ test('the card closed lets go of its circle, and so does another trader\'s card;
 });
 
 test('nobody is named where the trader is not known, without a pass, in replay or off Bitcoin: the circle is as it was', () => {
-  const n = page({ who: null }); assert.equal(n.link.click(step(), BOX), false); assert.equal(n.link.leads(step()), false); n.link.point(step()); n.tick(200); n.link.point(step()); assert.deepEqual(n.link.card(step()), []); assert.equal(n.link.now(), null);
+  const n = page({ who: null }); n.link.point(step()); n.tick(200); n.link.point(step()); assert.deepEqual(n.link.card(step()), []); assert.equal(n.link.now(), null);
   const p = page(); p.link.click(step(), BOX); p.state.allowed = false; assert.equal(p.link.now(), null); assert.equal(p.link.leads(step()), false); assert.equal(p.link.click(step(), BOX), false); assert.equal(p.link.marks, false);
 });
 
@@ -263,4 +263,33 @@ test('the older days stop being read once the circle is let go', async () => {
   const opens = new OpenTraders({ source: { ask: async () => answer, day: async d => { read.push(d); wanted = false; return 'failed' as const; }, account: async () => null }, lives: { life: () => null, version: 0 } as never, live: () => null, now: () => NOW });
   opens.of(A, true); await new Promise(r => setTimeout(r, 0)); opens.dig(A, true, null, () => wanted); await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(read, ['2026-12-20']);
+});
+
+test('a circle clicked before its trader is known says so, and the click is carried out when the answer comes', () => {
+  const p = page({ who: 'soon' }), s = step(), said = () => p.link.card(s)!.map(l => l.text);
+  assert.equal(p.link.leads(s), true, 'the press is the circle\'s'); assert.equal(p.link.click(s, BOX), true); assert.equal(p.state.open, false);
+  assert.deepEqual(said(), ['Searching…']);
+  p.state.who = A; p.link.answered(); assert.equal(p.state.open, true); assert.equal(p.link.now()!.held, true);
+  p.link.release(); p.link.answered(); assert.equal(p.state.open, false, 'once');
+});
+
+test('a click whose answer never names anybody says why; one long past, or followed by another, opens nothing', () => {
+  const p = page({ who: null }), s = step(); p.link.click(s, BOX); assert.deepEqual(p.link.card(s)!.map(l => l.text), ['Not known']);
+  const small = step({ key: 'liq|all|long|1', usd: 20_000 }); p.link.click(small, BOX); assert.deepEqual(p.link.card(small)!.map(l => l.text), ['Named from $50K']);
+  p.tick(11_000); p.state.who = A; p.link.answered(); assert.equal(p.state.open, false, 'too long ago');
+  const q = page({ who: 'soon' }); q.link.click(s, BOX); q.link.hold(tape(1), 0); q.state.who = A; q.link.answered(); assert.equal(q.state.open, false, 'an order was held since');
+  for (const since of ['card', 'release'] as const) {
+    const r = page({ who: 'soon' }); r.link.click(s, BOX);
+    if (since === 'card') r.link.cardSaid({ address: B, selected: null } as unknown as Parameters<typeof r.link.cardSaid>[0]); else r.link.release();
+    r.state.who = A; r.link.answered(); assert.equal(r.state.open, false, since);
+  }
+  const plain = page({ who: null }); plain.link.point(s); plain.tick(200); plain.link.point(s); assert.deepEqual(plain.link.card(s), [], 'pointing alone says nothing');
+});
+
+test('a step the file does not name is looked for in a newer one after ten seconds, one under the least never', async () => {
+  let now = NOW, reads = 0; const rest = () => new Promise(r => setTimeout(r, 0));
+  const source = new StepWalletsSource({ pass: () => 'p', now: () => now, read: async () => { reads++; return { status: 200, body: FILE } as LiqAnswer; } }, () => 'u');
+  source.who(asked()); await rest(); assert.equal(reads, 1);
+  source.who(asked({ k: 1 })); assert.equal(reads, 1); now += 11_000;
+  source.who(asked()); source.who(asked({ k: 1, usd: 20_000 })); assert.equal(reads, 1); source.who(asked({ k: 1 })); assert.equal(reads, 2);
 });

@@ -118,6 +118,11 @@ export function paintWay(ctx: CanvasRenderingContext2D, way: ReturnType<typeof w
 
 /** How long the circle that draws the eye to an order just clicked opens. */
 export const PING_MS = 700;
+/** A ring that spreads once from a position's circle: the answer to a click that leads to it. `k` from 0 to 1. */
+export function paintPing(ctx: CanvasRenderingContext2D, at: { x: number; y: number; r: number; ink: string }, k: number, pw: number, ph: number): void {
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip(); ctx.setLineDash([]); ctx.strokeStyle = at.ink; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(at.x, at.y, at.r + 4 + 30 * k, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+}
 /** An order at its own moment and price: a triangle, up for a buy and down for a sell, whose tip is the place; `ping` (0 to 1): a circle opening round it. `from`: the height of its position's entry there, joined to it where they are apart. */
 export function paintOrderMark(ctx: CanvasRenderingContext2D, x: number, y: number, buy: boolean, color: string, p: Palette, ping: number, from: number | null = null): void {
   const way = buy ? 1 : -1, tip = y + way * 2, foot = tip + way * 12;

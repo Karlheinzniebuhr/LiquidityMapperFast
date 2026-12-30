@@ -455,7 +455,7 @@ async function main(): Promise<void> {
         allowed: () => currentCoin().coin === 'BTC' && !replaying() && plusPass(Date.now()) !== null,
         bringIn: (at, from) => { heat.bringIn(at, from); }, holding: () => { sizes.letGo(); positionsPane?.letGo(); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
       });
-      wallets.onChange = opens.onChange = () => { heat.invalidate(); };
+      wallets.onChange = () => { link.answered(); }; opens.onChange = () => { heat.invalidate(); };
       positions.live?.listen(said => { if (said) { link.heard(); column?.trades.pair.linkChanged(); } });
       plus().subscribe(() => { wallets.clear(); opens.clear(); link.accessChanged(); });
       store.subscribe((_, changed) => { if (changed.has('marketId') || changed.has('replay')) link.release(); });
