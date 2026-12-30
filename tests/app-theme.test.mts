@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { DEFAULTS_REV, DEFAULT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
+import { DEFAULTS_REV, DEFAULT_THEME, LIGHT_THEME, PHONE_DARK_THEME, autoTheme, flippedTheme, initialState, themeChange } from '../src/app/store.ts';
 import { customPalette, newTheme, themeWarnings } from '../src/app/custom-themes.ts';
 import { CAUTION, FRAMES, FRAME_STRENGTH, PALETTES, THEME_ORDER, chromeFor, hueGap, hueOf, mixHex, plusTone, resolveThemeId, rgb, textOn, themeColorOf, themeVars, type Palette } from '../src/app/theme.ts';
 import { WEAK_ALPHA, emphasisRamps } from '../src/app/traded/emphasis.ts';
@@ -180,7 +180,7 @@ test(`the browser's own bars take the page's colour, and in the bevel frame the 
   assert.equal(themeColorOf(PALETTES.terminal!), PALETTES.terminal!.bg);
 });
 
-test('a page opens in Colour-blind safe, light; a saved Light or Terminal that was never picked (written while it was the default) follows it', () => {
+test('a page opens in Dark; a save from before that (revision 12 or older) that never picked a theme keeps Colour-blind safe, light, the default it showed', () => {
   const real = (globalThis as { window?: unknown }).window;
   const load = (saved: Record<string, unknown> | null): { theme: string; themePicked: boolean } => {
     (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => saved ? JSON.stringify(saved) : null, setItem: () => {} } };
@@ -188,18 +188,18 @@ test('a page opens in Colour-blind safe, light; a saved Light or Terminal that w
     return { theme: state.theme, themePicked: state.themePicked };
   };
   try {
-    assert.equal(DEFAULT_THEME, 'daylight');
-    assert.equal(PALETTES[DEFAULT_THEME]!.dark, false);
-    assert.equal(PALETTES[DEFAULT_THEME]!.colourSafe, true);
-    assert.deepEqual(load(null), { theme: 'daylight', themePicked: false });
-    assert.deepEqual(load({ theme: 'terminal' }), { theme: 'daylight', themePicked: false });
-    // Light, the default until 2026-11-21, was written down by every save: one that never picked it follows today's default, flag or no flag,
-    // and so does a save of today's default written from revision 7 (neither counts as a pick).
-    assert.deepEqual(load({ theme: 'light' }), { theme: 'daylight', themePicked: false });
-    assert.deepEqual(load({ theme: 'light', themePicked: false }), { theme: 'daylight', themePicked: false });
-    assert.deepEqual(load({ theme: 'light', themePicked: false, defaultsRev: 6 }), { theme: 'daylight', themePicked: false });
-    assert.deepEqual(load({ theme: 'legacyLight' }), { theme: 'daylight', themePicked: false });
-    assert.deepEqual(load({ theme: 'daylight', themePicked: false, defaultsRev: 7 }), { theme: 'daylight', themePicked: false });
+    assert.equal(DEFAULT_THEME, 'dark'); assert.equal(LIGHT_THEME, 'daylight');
+    assert.equal(PALETTES[DEFAULT_THEME]!.dark, true);
+    assert.equal(PALETTES[LIGHT_THEME]!.dark, false); assert.equal(PALETTES[LIGHT_THEME]!.colourSafe, true);
+    assert.deepEqual(load(null), { theme: 'dark', themePicked: false });
+    assert.deepEqual(load({ theme: 'terminal' }), { theme: 'daylight', themePicked: true });
+    // Light, the default until 2026-11-21, was written down by every save: one that never picked it showed Colour-blind safe, light since, flag or
+    // no flag, and holds it as a pick from revision 13 on; so does a save of that default written from revision 7.
+    assert.deepEqual(load({ theme: 'light' }), { theme: 'daylight', themePicked: true });
+    assert.deepEqual(load({ theme: 'light', themePicked: false }), { theme: 'daylight', themePicked: true });
+    assert.deepEqual(load({ theme: 'light', themePicked: false, defaultsRev: 6 }), { theme: 'daylight', themePicked: true });
+    assert.deepEqual(load({ theme: 'legacyLight' }), { theme: 'daylight', themePicked: true });
+    assert.deepEqual(load({ theme: 'daylight', themePicked: false, defaultsRev: 7 }), { theme: 'daylight', themePicked: true });
     // A pick stays, Light too.
     assert.deepEqual(load({ theme: 'light', themePicked: true }), { theme: 'light', themePicked: true });
     assert.deepEqual(load({ theme: 'terminal', themePicked: true }), { theme: 'terminal', themePicked: true });
@@ -207,20 +207,23 @@ test('a page opens in Colour-blind safe, light; a saved Light or Terminal that w
     // too: it came hours before the flag, as a theme to pick.
     assert.deepEqual(load({ theme: 'dark' }), { theme: 'dark', themePicked: true });
     assert.deepEqual(load({ theme: 'daylight' }), { theme: 'daylight', themePicked: true });
-    assert.deepEqual(load({ theme: 'no-such-theme' }), { theme: 'daylight', themePicked: false });
+    assert.deepEqual(load({ theme: 'no-such-theme' }), { theme: 'daylight', themePicked: true });
     // An older save cannot be taken at its word: from 2026-10-17 to 11-01 the page kept an earlier pick on the screen but saved it as not
     // picked. Another theme in it, flag or no flag, stays picked.
     assert.deepEqual(load({ theme: 'midnight', themePicked: false }), { theme: 'midnight', themePicked: true });
     assert.deepEqual(load({ theme: 'midnight', themePicked: false, defaultsRev: 4 }), { theme: 'midnight', themePicked: true });
     assert.deepEqual(load({ theme: 'midnight', themePicked: false, defaultsRev: 6 }), { theme: 'midnight', themePicked: true });
     // From revision 7 a save says itself, whatever theme it wrote down: so a default that is replaced one day needs no list of former ones.
-    assert.deepEqual(load({ theme: 'midnight', themePicked: false, defaultsRev: 7 }), { theme: 'daylight', themePicked: false });
+    assert.deepEqual(load({ theme: 'midnight', themePicked: false, defaultsRev: 7 }), { theme: 'daylight', themePicked: true });
+    assert.deepEqual(load({ theme: 'daylight', themePicked: false, defaultsRev: 12 }), { theme: 'daylight', themePicked: true });
+    // From revision 13 an unpicked theme follows the default again.
+    assert.deepEqual(load({ theme: 'daylight', themePicked: false, defaultsRev: 13 }), { theme: 'dark', themePicked: false });
   } finally {
     if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;
   }
 });
 
-test('a phone follows its own light or dark setting until a theme is picked, dark being Dark (Terminal before 2026-11-30); a desktop opens in Colour-blind safe, light', () => {
+test('a phone follows its own light or dark setting until a theme is picked, dark being Dark (Terminal before 2026-11-30); a desktop opens in Dark whatever it is set to', () => {
   const real = { window: (globalThis as { window?: unknown }).window, matchMedia: (globalThis as { matchMedia?: unknown }).matchMedia };
   const load = (saved: Record<string, unknown> | null, phone: boolean, dark: boolean): { theme: string; themePicked: boolean; slots: { light: string; dark: string } } => {
     (globalThis as { window?: unknown }).window = { innerWidth: phone ? 390 : 1600, localStorage: { getItem: () => saved ? JSON.stringify(saved) : null, setItem: () => {} } };
@@ -229,12 +232,12 @@ test('a phone follows its own light or dark setting until a theme is picked, dar
     return { theme: state.theme, themePicked: state.themePicked, slots: state.themeSlots };
   };
   try {
-    assert.equal(autoTheme(true, true), 'dark'); assert.equal(autoTheme(true, false), 'daylight'); assert.equal(autoTheme(false, true), 'daylight');
+    assert.equal(autoTheme(true, true), 'dark'); assert.equal(autoTheme(true, false), 'daylight'); assert.equal(autoTheme(false, true), 'dark'); assert.equal(autoTheme(false, false), 'dark');
     assert.equal(PHONE_DARK_THEME, 'dark');
     assert.equal(PALETTES[PHONE_DARK_THEME]!.dark, true);
     assert.deepEqual(load(null, true, true), { theme: 'dark', themePicked: false, slots: { light: 'daylight', dark: 'dark' } });
     assert.deepEqual(load(null, true, false), { theme: 'daylight', themePicked: false, slots: { light: 'daylight', dark: 'dark' } });
-    assert.equal(load(null, false, true).theme, 'daylight');
+    assert.equal(load(null, false, true).theme, 'dark'); assert.equal(load(null, false, false).theme, 'dark');
     // The default written down with everything else follows the phone again (Light, the default until 2026-11-21, too); a pick of this
     // revision stays whatever the phone says.
     assert.equal(load({ theme: 'light' }, true, true).theme, 'dark');

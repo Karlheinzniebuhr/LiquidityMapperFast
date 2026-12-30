@@ -17,7 +17,7 @@ import { menuBoxWidth } from '../src/app/menu.ts';
 import { dismissToast } from '../src/app/toast.ts';
 
 test('readLook validates every field and defaults to Machined Cockpit with live-stream FPS', () => {
-  assert.deepEqual(DEFAULT_LOOK, { design: 'machined', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
+  assert.deepEqual(DEFAULT_LOOK, { design: 'softmatte', led: 'auto', ledGlow: 'auto', focus: 'auto', cap: 'auto', finish: 'auto', fps: 'stream', backlight: 'off' });
   assert.deepEqual(readLook(undefined), DEFAULT_LOOK);
   assert.deepEqual(readLook(null), DEFAULT_LOOK);
   assert.deepEqual(readLook([]), DEFAULT_LOOK);
@@ -97,9 +97,9 @@ test('LookSession hover preview never mutates staged or committed state, and Can
   const hoveredDesign = s.previewLook({ design: 'vellum', led: 'badge' });
   assert.equal(hoveredDesign.look.design, 'vellum');
   assert.equal(hoveredDesign.look.led, 'badge');
-  assert.equal(s.staged.look.design, 'machined');
+  assert.equal(s.staged.look.design, DEFAULT_LOOK.design);
   assert.equal(s.dirty(), false);
-  assert.equal(s.previewLook(null).look.design, 'machined');
+  assert.equal(s.previewLook(null).look.design, DEFAULT_LOOK.design);
 
   // Staging changes marks dirty, and Cancel restores committed snapshot byte-for-byte.
   s.stageTheme('nightfall', true);
@@ -557,7 +557,7 @@ test('Design Studio runtime behavior: three tabs, Top-3 curated themes stability
     const state = initialState();
     state.theme = th.id;
     state.themePicked = true;
-    state.look = { ...DEFAULT_LOOK };
+    state.look = { ...DEFAULT_LOOK, design: 'machined' };
     state.material = 'solid';
     const store = new Store(state);
     const calls: string[] = [];

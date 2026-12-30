@@ -59,8 +59,11 @@ export const stripeOf = (look: LookSettings): StripeStyle => look.stripe ?? STRI
 /** A saved look says all there is to it: where it names no stripe it means the usual one, not the one worn just now. */
 export const wholeLook = (look: LookSettings): LookSettings => ({ ...look, stripe: stripeOf(look) });
 
+/** The design a first visit opened in until 2026-12-30: a save from before then that names none keeps it (store.ts, revision 13). */
+export const FORMER_DESIGN: DesignId = 'machined';
+/** What a first visit wears, with the theme Dark (theme.ts `DEFAULT_THEME`): Soft Matte (Karl, 2026-12-30). */
 export const DEFAULT_LOOK: Readonly<LookSettings> = {
-  design: 'machined',
+  design: 'softmatte',
   led: 'auto',
   ledGlow: 'auto',
   focus: 'auto',

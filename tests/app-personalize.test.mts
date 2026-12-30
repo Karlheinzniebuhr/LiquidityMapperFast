@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PALETTES, THEME_ORDER, chromeFor, contrastRatio, isThemeId, paletteOf, resolveThemeId, setCustomPalettes, themeKey, themeVars } from '../src/app/theme.ts';
 import { COLOR_KEYS, MAX_FILE_CHARS, MAX_THEMES, MUTED_RATIO, TEXT_RATIO, customPalette, exportThemes, importThemes, isDarkBackground, loadCustomThemes, mergeThemes, newTheme, putTheme, readCustomTheme, readCustomThemes, readable, registerCustomThemes, storeCustomThemes, themeWarnings, type CustomTheme } from '../src/app/custom-themes.ts';
+import { DEFAULT_LOOK } from '../src/app/look.ts';
 import { BACKUP_FORMAT, MAX_BACKUP_CHARS, PENDING_KEY, backupFile, collectItems, queueRestore, readBackup, replaceAll, restoreResult, takeRestore } from '../src/app/backup.ts';
 import { flippedTheme, initialState, slotsFor, themeChange } from '../src/app/store.ts';
 import { laneColors } from '../src/app/cvd/colors.ts';
@@ -210,7 +211,7 @@ test('a themes file: refused when it is something else or newer; read by name, a
   assert.equal(styledRead.themes[0]!.material, 'glass');
   // Malformed look / material in an untrusted theme file falls back cleanly to validated defaults; empty look object is ignored.
   const untrusted = readCustomTheme({ id: 'custom-safe1234', name: 'Untrusted', colors: styled.colors, look: { design: 'evil', led: 'bogus', ledGlow: 'off', backlight: 'amber' }, material: 'liquid' })!;
-  assert.equal(untrusted.look?.design, 'machined');
+  assert.equal(untrusted.look?.design, DEFAULT_LOOK.design);
   assert.equal(untrusted.look?.led, 'auto');
   assert.equal(untrusted.look?.ledGlow, 'off');
   assert.equal(untrusted.look?.backlight, 'amber');
@@ -344,7 +345,7 @@ test('saved settings of any shape open the page: only saved keys, from an object
       (globalThis as { window?: unknown }).window = { innerWidth: 1600, localStorage: { getItem: () => text, setItem: () => {} } };
       const state = initialState(false, false);
       assert.equal(typeof state.heat.contrast, 'number', text);
-      assert.equal(state.theme, 'daylight', text);
+      assert.equal(state.theme, text.startsWith('{') ? 'daylight' : 'dark', `${text}: nothing saved is a first visit, a save however damaged is not`);
     }
   } finally {
     if (real === undefined) delete (globalThis as { window?: unknown }).window; else (globalThis as { window?: unknown }).window = real;

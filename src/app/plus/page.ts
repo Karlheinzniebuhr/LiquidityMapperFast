@@ -21,7 +21,7 @@ import { el } from '../dom.ts';
 import { language, t } from '../i18n.ts';
 import { historyUrls, readIndex } from '../liq-history.ts';
 import { LIQ_LEVELS_URL } from '../liq-url.ts';
-import { DEFAULT_THEME, PHONE_DARK_THEME, applyTheme } from '../theme.ts';
+import { DEFAULT_THEME, LIGHT_THEME, PHONE_DARK_THEME, applyTheme } from '../theme.ts';
 import { LEGAL, PADDLE, PLUS_CONTACT, offersReceipt, plusApi, plusFree, plusOnSale, plusTiers, type PlusPrice } from './config.ts';
 import { PLUS_NAME } from './name.ts';
 import { plus, plusChannel, webPost } from './pass.ts';
@@ -60,16 +60,17 @@ const day = (time: number): string => new Intl.DateTimeFormat(language(), { date
 
 /**
  * The app's theme, as this browser wears it there (the app saves the one in use, picked or its own choice for the device). A visitor who
- * never opened the app gets the app's choice for a first visit: Terminal on a phone set to dark, else Colour-blind safe, light (theme.ts).
+ * never opened the app gets the app's choice for a first visit: Dark, on a phone set to light Colour-blind safe, light (theme.ts);
+ * one who was there before Dark became the default, and never picked a theme, keeps the light one (store.ts, revision 13).
  */
 function wearTheme(): boolean {
-  let name: string | null = null;
+  let name: string | null = null, before = false;
   // A theme counts only where it was picked; the app works out its own choice afresh on every visit (store.ts), and so does this page.
-  try { const saved = JSON.parse(localStorage.getItem('hlm-app-v2') ?? 'null') as { theme?: unknown; themePicked?: unknown } | null; if (saved && saved.themePicked === true && typeof saved.theme === 'string') name = saved.theme; } catch { /* no saved theme */ }
+  try { const saved = JSON.parse(localStorage.getItem('hlm-app-v2') ?? 'null') as { theme?: unknown; themePicked?: unknown; defaultsRev?: unknown } | null; if (saved && saved.themePicked === true && typeof saved.theme === 'string') name = saved.theme; before = saved !== null && !(Number(saved.defaultsRev) >= 13); } catch { /* no saved theme */ }
   if (name === null) {
-    let phoneDark = false;
-    try { phoneDark = matchMedia('(prefers-color-scheme: dark)').matches && matchMedia('(pointer: coarse)').matches; } catch { /* the light default */ }
-    name = phoneDark ? PHONE_DARK_THEME : DEFAULT_THEME;
+    let phone = false, night = false;
+    try { phone = matchMedia('(pointer: coarse)').matches; night = matchMedia('(prefers-color-scheme: dark)').matches; } catch { /* a desktop */ }
+    name = phone ? night ? PHONE_DARK_THEME : LIGHT_THEME : before ? LIGHT_THEME : DEFAULT_THEME;
   }
   return applyTheme(name, false).dark;
 }

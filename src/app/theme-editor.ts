@@ -2,7 +2,7 @@ import { el } from './dom.ts';
 import { t, tn } from './i18n.ts';
 import { button, heading, note, selectRow } from './ui.ts';
 import { toast } from './toast.ts';
-import { DEFAULT_THEME, PHONE_DARK_THEME, slotsFor, themeChange, type Store } from './store.ts';
+import { LIGHT_THEME, PHONE_DARK_THEME, slotsFor, themeChange, type Store } from './store.ts';
 import { readLook } from './look.ts';
 import { readGlass } from './glass/surface.ts';
 import { paletteOf, type Frame } from './theme.ts';
@@ -197,7 +197,7 @@ export function buildThemeEditor(store: Store, body: HTMLElement, redraw: () => 
     if (!gone || !storeCustomThemes(before.filter(x => x.id !== gone.id))) { say(t('This browser did not let the page keep it.'), true); return; }
     // The page goes to the built-in theme of its kind; the light-or-dark key forgets the deleted one.
     const dark = customPalette(gone).palette.dark, s = store.state;
-    const slots = { light: s.themeSlots.light === gone.id ? DEFAULT_THEME : s.themeSlots.light, dark: s.themeSlots.dark === gone.id ? PHONE_DARK_THEME : s.themeSlots.dark };
+    const slots = { light: s.themeSlots.light === gone.id ? LIGHT_THEME : s.themeSlots.light, dark: s.themeSlots.dark === gone.id ? PHONE_DARK_THEME : s.themeSlots.dark };
     store.set({ ...themeChange({ themeSlots: slots }, dark ? 'dark' : 'light', true) });
     ui.message = null; redraw();
     toast(t('Deleted “{name}”.', { name: gone.name }), { action: { label: t('Undo'), run: () => {

@@ -266,3 +266,12 @@ test('revision 12: the order book opens without its venue lines on every screen 
   saved({ defaultsRev: 5 }, () => assert.equal(initialState(false, false).ladderCurves, 0));
   saved({ defaultsRev: DEFAULTS_REV, ladderCurves: 5 }, () => assert.equal(initialState(false, false).ladderCurves, 5, 'five chosen under the new revision: kept'));
 });
+
+test('revision 13 (Karl, 2026-12-30): a first visit wears Soft Matte, on any screen; whoever came before keeps their design', () => {
+  assert.ok(DEFAULTS_REV >= 13);
+  saved(null, () => { for (const [phone, touch] of [[false, false], [true, true]] as const) assert.equal(initialState(phone, touch).look.design, 'softmatte'); });
+  saved({ defaultsRev: 12, look: { design: 'machined' } }, () => assert.equal(initialState(false, false).look.design, 'machined'));
+  saved({ defaultsRev: 12, look: { design: 'linear', fps: 'scope' } }, () => assert.deepEqual([initialState(true, true).look.design, initialState(true, true).look.fps], ['linear', 'scope'], 'chosen: kept'));
+  saved({ defaultsRev: 11 }, () => assert.equal(initialState(false, false).look.design, 'machined', 'a save from before the designs: the default of its time'));
+  saved({ defaultsRev: DEFAULTS_REV, look: { design: 'machined' } }, () => assert.equal(initialState(false, false).look.design, 'machined', 'chosen since: kept'));
+});
