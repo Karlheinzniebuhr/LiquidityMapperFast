@@ -115,6 +115,8 @@ export abstract class TimePane {
    * the maximized chart (review r1).
    */
   #covered = false;
+  /** Whether another pane stands maximized over this one. */
+  protected get isCovered(): boolean { return this.#covered; }
   cover(on: boolean): void {
     if (on === this.#covered) return;
     this.#covered = on;

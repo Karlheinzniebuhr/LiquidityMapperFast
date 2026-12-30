@@ -224,12 +224,15 @@ test('the flow column says whose row is pointed at in one place, and lets go of 
   const pane = source('src/app/panes/cvd-pane.ts'), part = (from: string, to: string): string => pane.slice(pane.indexOf(from), pane.indexOf(to, pane.indexOf(from)));
   assert.equal(pane.match(/circles\?\.pointRow\(this\.#group, kept\)/g)?.length, 1); assert.equal(pane.match(/pointRow\(this/g)?.length, 1);
   assert.match(part('  #pointTrader(', '\n  }'), /this\.#beside = false; this\.#point\(null\);/, 'never a trade bubble');
-  assert.match(part('  #pauseTraders(): void {', '\n  }'), /^  #pauseTraders\(\): void \{\n    this\.#kept = null; this\.#pointGroup\(null\);\n    if \(!this\.#tradersRead\) return;/);
+  // A row kept outlives the column only while a pane stands maximized (its chart is what the row was kept for), and the drawing before the column is measured again.
+  assert.match(part('  #pauseTraders(', '\n  }'), /^  #pauseTraders\(keep = this\.aside\(\)\): void \{\n    if \(this\.#kept === null \|\| this\.#view\(\) !== 'traders' \|\| !keep\) \{ this\.#kept = null; this\.#pointGroup\(null\); \}\n    else if [^\n]*this\.#pointGroup\([^\n]*r\.key === this\.#kept\) \?\? null, true\);\n    if \(!this\.#tradersRead\) return;/);
+  assert.match(pane, /if \(!this\.#flowOn\(\) \|\| this\.#w < 60 \|\| this\.#h < 60\) \{ this\.#point\(null\); this\.#pauseTraders\(this\.#flowOn\(\) \|\| this\.aside\(\)\); return; \}/);
   assert.match(part('  viewChanged(', '\n  }'), /if \(!flow \|\| !visible\) \{ this\.#point\(null\); this\.#pauseTraders\(\); \}\n    if \(view === this\.#shownView\)/, 'a column folded on the same view too');
   assert.match(part('  dispose(): void {', '\n'), /this\.#pointGroup\(null\);/);
   // Never a finger, nor a phone: the pointer's row is asked of one place for the three views.
   assert.match(part('  #pointedAt(', '\n  }'), /this\.#moving \|\| isPhone\(\) \? null : this\.#hover/); assert.equal(pane.match(/this\.#pointedAt\(layout\)/g)?.length, 2);
   const main = source('src/app/main.ts');
+  assert.match(main, /cvd\.aside = \(\) => arrange\.maximized !== null;/);
   assert.match(main, /column\?\.pick \?\? \(positions\?\.rowLit \? null : sizes\.pick\)/, 'a bar held in Flow history gives way'); assert.match(main, /if \(positions\?\.rowLit\) return null; const bar = sizes\.pick/); assert.match(main, /cvd\.circles = positions;/);
 });
 
@@ -314,7 +317,10 @@ test('what is let go of with what: a clicked bar with its lane, a lane alone wit
   assert.match(pane, /if \(this\.#moCell !== null && !lanes\.some\(l => l\.id === this\.#moCell\)\) \{ this\.#moPin = null; this\.#moCell = null; \}/, 'All 8 on or off: the lane is gone, the bar with it');
   assert.match(pane, /const only = clicked !== null/, 'a bar without its lane never narrows what is pointed at');
   assert.match(pane, /this\.#pinned = null;\n\s*this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null;/);
-  assert.match(pane, /this\.#solo = null; this\.#pinned = null; \/\/ a hidden pane takes no arrow keys or Esc/);
+  assert.match(pane, /this\.#moShown = false; this\.#pinned = null; \/\/ a hidden pane takes no arrow keys or Esc\n    if \(!this\.#keptAway\) \{ this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null; \}/);
+  // Only a maximized pane over this one leaves what was kept lit; let go of meanwhile, it goes out on the chart.
+  assert.match(pane, /this\.#keptAway = this\.isCovered && this\.#inFlowView && this\.#keeps \? this\.#lit\?\.held \?\? null : null;/);
+  assert.match(pane, /const held = !this\.#keeps \? null : this\.#moPin === null && this\.#keptAway\.bar \? \{ pick: this\.#keptAway\.pick \} : this\.#keptAway;/);
   assert.match(pane, /this\.#moPin = null; this\.#moCell = null; if \(!shown\) this\.#moLock = null;/, 'a bar out of view takes no Esc of its own');
   assert.match(pane, /if \(e\.detail > 0\) target\.blur\(\);/, 'a name pressed by hand keeps no ring');
   assert.match(pane, /this\.#rowLights = read \? \[\{ side: 1 \}, \{ side: -1 \}\] : \[\];/, 'dashes light nothing');
@@ -333,9 +339,10 @@ test('a block or a size whose circles stand only past the plot\'s edges lights n
 
 test('what is held goes with what is drawn (Neon, round 3)', () => {
   const pane = fs.readFileSync('src/app/panes/positions-pane.ts', 'utf8').replace(/\r\n/g, '\n');
-  // What is held and not drawn takes no key at all (Neon's fourth round): no Esc, no arrow, in either view.
-  assert.match(pane, /if \(!this\.#inFlowView \|\| this\.#laneLayer\.hidden \|\| \(this\.#moPin === null && this\.#moLock === null\)/, 'a group locked');
-  assert.match(pane, /if \(!this\.#inFlowView \|\| this\.#laneLayer\.hidden \|\| this\.#solo === null \|\| e\.key !== 'Escape'/, 'a lane shown alone');
+  // What is held and not drawn takes no key at all (Neon's fourth round): no Esc, no arrow, in either view. But for Esc on what still lights an enlarged chart.
+  assert.match(pane, /get #takesEsc\(\): boolean \{ return !this\.#laneLayer\.hidden \|\| \(this\.isCovered && this\.#keptAway !== null\); \}/);
+  assert.match(pane, /if \(!this\.#inFlowView \|\| !this\.#takesEsc \|\| \(this\.#moPin === null && this\.#moLock === null\)/, 'a group locked');
+  assert.match(pane, /if \(!this\.#inFlowView \|\| !this\.#takesEsc \|\| this\.#solo === null \|\| e\.key !== 'Escape'/, 'a lane shown alone');
   assert.match(pane, /this\.#moPin === null \|\| !this\.#moShown \|\| this\.#moStep === null\) return;/, 'the arrows, from a bar the view has left');
   // A block pinned and out of view is no more read than a bar is (Neon's fifth round): one rule draws it and gives it its keys.
   assert.match(pane, /if \(this\.#inFlowView \|\| !this\.#bars\.some\(b => b\.start === this\.#pinned && blockIn\(b, this\.view, pageNow\(\)\)\)/, 'a block out of view');

@@ -995,6 +995,7 @@ async function main(): Promise<void> {
   const coverPanes = (): void => { const covered = mapCovered(); heat.setSuspended(covered); hub.mapCovered = covered; ladder.setSuspended(inMacro() || (isPhone() && dock.tab !== 'book')); };
   // A phone shows one tab at a time: the flow column shows only on the Flow tab (its lines) and the Tape tab (its list), and draws nothing and
   // asks nothing behind another. Its view is the tab's, never the saved one.
+  cvd.aside = () => arrange.maximized !== null;
   cvd.covered = () => inMacro() || (isPhone() && !(dock.tab === 'flow' || tapeList()));
   // A phone's Tape tab is the Tape; its Flow tab is By venue, By size or By trader, as its three keys choose (`phoneFlow`; Karl, 2026-11-29 and 2026-12-23).
   cvd.phoneView = () => isPhone() ? (dock.tab === 'candle' ? 'trades' : store.state.phoneFlow) : null;

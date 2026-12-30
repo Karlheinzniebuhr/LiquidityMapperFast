@@ -224,6 +224,8 @@ export class CvdPane {
   #kept: string | null = null;
   /** A row was clicked: whatever else is held on the chart lets go (set by the page). */
   onKeep: (() => void) | null = null;
+  /** Whether the column is folded away only for as long as a pane of the map's column stands maximized (set by the page): a row kept goes on lighting the chart then. */
+  aside: () => boolean = () => false;
   /** Whether a row is kept and shown so: while the view has no rows (before the recording) it waits, unlit, and takes no key. */
   get rowKept(): boolean { return this.#kept !== null && !this.#empty; }
   letGoRow(): void { if (this.#kept === null) return; this.#kept = null; this.invalidate(); }
@@ -961,8 +963,9 @@ export class CvdPane {
     return this.#traderModel;
   }
   /** The By trader view is off the screen: its reader asks nothing more (it would go on reading its last window), and its next frame starts anew. */
-  #pauseTraders(): void {
-    this.#kept = null; this.#pointGroup(null);
+  #pauseTraders(keep = this.aside()): void {
+    if (this.#kept === null || this.#view() !== 'traders' || !keep) { this.#kept = null; this.#pointGroup(null); }
+    else if (this.#traderModel && this.#groupKey !== this.#kept) this.#pointGroup([this.#traderModel.everyone, ...this.#traderModel.rows].find(r => r.key === this.#kept) ?? null, true);
     if (!this.#tradersRead) return;
     this.#tradersRead = false; this.#traderModel = null; this.#traderKey = '';
     this.#traders?.flows.ensure({ t0: 0, t1: 0, tfMs: 60_000, now: Date.now(), visible: false, replayAt: null, active: false, coin: currentCoin().coin });
@@ -982,7 +985,8 @@ export class CvdPane {
   // ---- drawing --------------------------------------------------------------------------------------------------------------------
 
   #render(): void {
-    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) { this.#point(null); this.#pauseTraders(); return; }
+    // Back on the page, it is asked to draw once before it is measured: a row kept waits for that.
+    if (!this.#flowOn() || this.#w < 60 || this.#h < 60) { this.#point(null); this.#pauseTraders(this.#flowOn() || this.aside()); return; }
     const s = this.store.state, cfg = s.cvd, now = pageNow(), p = this.#palette, ctx = this.#ctx;
     this.#ranker.refreshMs = cfg.refreshMin * 60_000; this.#ranker.auto = cfg.auto;
     const span = this.#span(), phone = isPhone();
