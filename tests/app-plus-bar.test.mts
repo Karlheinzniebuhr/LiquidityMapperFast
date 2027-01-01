@@ -26,7 +26,7 @@ test('Plus ends the compact bar\'s row and keeps one width, on or off', () => {
 
 test('the key shows which plan is on, the same on both bars: plain without one, solid with Plus, a plate of its own with Pro', () => {
   const styles = read('src/app/styles.css'), rule = (sel: string): string => { const i = styles.indexOf(`\n${sel} {`); assert.ok(i >= 0, sel); return styles.slice(i, styles.indexOf('}', i)); };
-  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = pro \? 'pro' : on \? 'plus' : 'none';/);
+  assert.match(button, /key\.classList\.toggle\('on', on\); key\.dataset\.tier = tier;/); assert.match(read('src/app/plus/tiers.ts'), /tierLit = \(\): TierLit => proLit\(\) \? 'pro' : plusLit\(\) \? 'plus' : 'none';/);
   assert.match(button, /key\.dataset\.light = on \? 'on' : m\.state === 'checking' && !m\.unverified \? 'checking' : 'off';/);
   const key = '.toolbar .plus-btn.plus-btn.plus-btn.on'; assert.match(rule(key), /background: linear-gradient\(var\(--ui\), var\(--ui\)\)/); assert.match(rule(`${key}[data-tier="pro"]`), /color: #fff;.*background: linear-gradient\(#0a0e16/s);
   // The light that rises when it comes on stands still where motion is not wanted, and nothing of a member's look is left to a visitor's key.

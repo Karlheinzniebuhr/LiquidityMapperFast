@@ -21,9 +21,11 @@ import { DAY_MS, closedAt, dayStartOf, type Life } from '../format.ts';
 import { lastedText } from '../life-words.ts';
 import { lifeOf, rowOf, type LifeRows } from '../lives.ts';
 import { normalizeAddress, type FavouriteStore } from './favourites.ts';
-import { allTimePnl, curvePoint, fromHigh, closeProfit, closeRange, lifeKey, liveKey, missingWhy, recordRows, shortAddress, stance, type Account, type Curve, type CurveSpan, type LifeKey, type RecordRow, type TraderAnswer } from './model.ts';
+import { allTimePnl, curvePoint, fromHigh, closeProfit, closeRange, lifeKey, liveKey, missingWhy, recordRows, shortAddress, stance, underWay, type Account, type Curve, type CurveSpan, type LifeKey, type RecordRow, type TraderAnswer } from './model.ts';
 import { MORE_DAYS, type TraderSource } from './source.ts';
 
+/** How wide the card is, for whoever places it (main.ts). */
+export const CARD_WIDTH = 440;
 /** The rows drawn at first; the rest a press away (a trader can have hundreds). */
 const ROWS_AT_FIRST = 120;
 /** Hyperliquid's answers: "Waiting for Hyperliquid" after this long. */
@@ -53,9 +55,9 @@ export interface TraderCardDeps {
   /** The chart market's minute bars [t, o, h, l, c] from `from` to `to`: null while they are read (`loaded` is called once they are), false where they cannot be. */
   minutes: (from: number, to: number, loaded: () => void) => readonly (readonly (number | undefined)[])[] | null | false;
   palette: () => Palette;
-  /** The map is told what to ring (positions.ts), and to go to a position ("Show on map": centred on its circle, the zoom kept). */
+  /** The map is told what to ring (positions.ts), and to go to a position and mark it ("Show on map": centred on its circle, the zoom kept). `key`: as `TraderRings` has it. */
   rings: (r: TraderRings | null) => void;
-  show: (life: Life) => void;
+  show: (key: string, life: Life) => void;
   /** Whether "Only this trader" was left on (kept in this browser). */
   only: { get(): boolean; set(on: boolean): void };
   /** Optional panel factory override (tests); defaults to `openPanel`. */
@@ -135,24 +137,24 @@ export class TraderCard {
     this.#tell();
     void this.#load(norm ?? c.key, serial);
   }
-  /** Open the card for a trader picked from the favourites list (no clicked circle). */
-  showWallet(address: string): void {
+  /** Open the card for a trader alone: one of the favourites (`by`: the button their list opens by, whose place the card takes), or one whose position is not known (`box`: the circle clicked). */
+  showWallet(address: string, at: { box?: Clicked['box']; by?: HTMLElement } = {}): void {
     const norm = normalizeAddress(address);
     if (!norm) return;
-    if (this.#panel && !this.#failed && (this.#answer?.address === norm || this.#wallet === norm)) { this.#panel.reposition(); return; }
+    if (this.#panel && !this.#failed && (this.#answer?.address === norm || this.#wallet === norm)) { if (at.box) this.#panel.placeNear(boxOf(at.box)); else this.#panel.reposition(); return; }
     const serial = ++this.#serial;
     this.#stopWhy(); this.#stopTimers();
     this.#clicked = null; this.#wallet = norm; this.#selected = null; this.#answer = null; this.#files.clear(); this.#reading.clear(); this.#failedDays.clear(); this.#rowsMemo = null;
     this.#tab = 'record'; this.#shown = ROWS_AT_FIRST; this.#account = 'waiting'; this.#curves = 'waiting'; this.#curveAt = null; this.#failed = null; this.#waited = false; this.#scrolledTo = null;
-    this.#open({ box: null });
+    this.#open({ box: at.box ?? null, by: at.by });
     this.#tell();
     void this.#load(norm, serial);
   }
   close(): void { this.#panel?.close(); }
 
-  #open(c: { box: Clicked['box'] }): void {
+  #open(c: { box: Clicked['box']; by?: HTMLElement | undefined }): void {
     if (this.#panel) { this.#render(); if (c.box) this.#panel.placeNear(boxOf(c.box)); return; }
-    this.#panel = (this.deps.panel ?? openPanel)(this.deps.anchor(), { title: t('Trader'), width: 440, stays: true, onClose: () => {
+    this.#panel = (this.deps.panel ?? openPanel)(c.by ?? this.deps.anchor(), { title: t('Trader'), width: CARD_WIDTH, stays: true, onClose: () => {
       this.#panel = null; this.#serial++; this.#stopWhy(); this.#stopTimers(); this.#selected = null; this.#failed = null; this.#rowsMemo = null;
       this.#offFavs?.(); this.#offFavs = null;
       // Nothing of a closed card is held: its days' files are tens of megabytes (the source keeps its own).
@@ -173,20 +175,22 @@ export class TraderCard {
     if (serial !== this.#serial) return;
     if (typeof asked === 'string') { this.#failed = asked; this.#render(); return; }
     this.#failed = null; this.#answer = asked; this.#rowsMemo = null;
-    // Only auto-select a check row or stop on an empty record when opened from favourites (no clicked circle);
+    // Only auto-select a check row or stop on an empty record when opened by its address (no clicked circle);
     // a live circle click keeps its own live selection and still loads the wallet's Hyperliquid account and curves.
-    if (typeof who === 'string' && !this.#clicked) {
-      for (let k = asked.lives.length - 1; k >= 0; k--) {
-        const key = asked.lives[k]!, own = this.held(key);
-        const rows = own ? null : asked.days.get(key.day), i = rows ? rowOf(rows, key.id) : -1;
-        const life = own ? own.life : rows && i >= 0 ? lifeOf(rows, i, dayStartOf(key.day)! + DAY_MS) : null;
-        if (life) { this.#clicked = { key, life, group: '', box: null }; this.#selected = lifeKey(key); break; }
-      }
-      if (!this.#clicked && asked.lives.length) this.#selected = lifeKey(asked.lives[asked.lives.length - 1]!);
-      if (!asked.lives.length) { this.#render(); this.#tell(); return; }
-    }
+    const alone = typeof who === 'string' && !this.#clicked;
+    if (alone && !asked.lives.length) { this.#render(); this.#tell(); return; }
     const address = asked.address ?? (typeof who === 'string' ? who : null);
     if (address) this.#askHyperliquid(address, true);
+    // The day under way is in no answer: its positions are in the page's own file of today, read here where the map does not hold it (the layer off).
+    const today = underWay(asked), coming = today === null ? null : this.deps.source.lives.readToday(today);
+    if (today !== null && coming) {
+      this.#reading.add(today); this.#render(); this.#tell();
+      await coming;
+      if (serial !== this.#serial) return;
+      this.#reading.delete(today); this.#rowsMemo = null;
+      if (!this.deps.source.lives.holds(today)) this.#failedDays.add(today);
+    }
+    if (alone && this.#selected === null) this.#pickNewest(asked);
     // The older days, read by the page itself, newest first: none the page holds already, none the answer brought, at most MORE_DAYS.
     const days = asked.more.filter(d => !asked.days.has(d) && !this.deps.source.lives.holds(d)).slice(-MORE_DAYS).reverse();
     for (const d of days) this.#reading.add(d);
@@ -203,6 +207,16 @@ export class TraderCard {
       if (file === 'failed') this.#failedDays.add(day); else { this.#files.set(day, file); this.#rowsMemo = null; }
       this.#soon();
     }
+  }
+  /** Opened by its address: the newest position a file tells of is the one the card is about. */
+  #pickNewest(a: TraderAnswer): void {
+    for (let k = a.lives.length - 1; k >= 0; k--) {
+      const key = a.lives[k]!, own = this.held(key);
+      const rows = own ? null : a.days.get(key.day), i = rows ? rowOf(rows, key.id) : -1;
+      const life = own ? own.life : rows && i >= 0 ? lifeOf(rows, i, dayStartOf(key.day)! + DAY_MS) : null;
+      if (life) { this.#clicked = { key, life, group: '', box: null }; this.#selected = lifeKey(key); return; }
+    }
+    this.#selected = lifeKey(a.lives[a.lives.length - 1]!);
   }
   /** Ask Hyperliquid for the account (and the curves, at first or where they were not answered), saying it is waited for after a while. */
   #askHyperliquid(address: string, curves: boolean): void {
@@ -386,7 +400,7 @@ export class TraderCard {
       row.append(grid);
       const actions = el('div', { class: 'trader-actions' });
       const go = el('button', { type: 'button', textContent: t('Show on map') });
-      go.onclick = () => { this.deps.show(life); };
+      go.onclick = () => { this.deps.show(key, life); };
       actions.append(go);
       row.append(actions);
     } else {
@@ -418,7 +432,7 @@ export class TraderCard {
       for (const [k, v] of facts) grid.append(el('dt', { textContent: k }), el('dd', { textContent: v }));
       row.append(grid);
       const actions = el('div', { class: 'trader-actions' });
-      const go = el('button', { type: 'button', textContent: t('Show on map') }); go.onclick = () => { this.deps.show(life); };
+      const go = el('button', { type: 'button', textContent: t('Show on map') }); go.onclick = () => { this.deps.show(key, life); };
       actions.append(go);
       if (end && end.price !== null) { const why = el('button', { type: 'button', textContent: t('Why ≈?') }); why.onclick = () => { this.#startWhy(key, life, row); }; actions.append(why); }
       row.append(actions);

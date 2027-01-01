@@ -76,6 +76,12 @@ export const DRAG_MIN_PX = 4;
 export const selects = (armed: boolean, e: { ctrlKey: boolean; metaKey: boolean; button: number }): boolean => e.button === 0 && (armed || e.ctrlKey || e.metaKey);
 
 /**
+ * Whether a click adds to what is picked instead of replacing it (Karl, 2026-12-31): Ctrl on Windows and Linux, Cmd on a Mac, or Shift. On a Mac Ctrl and a
+ * click is the right click, so it picks nothing (Macro's chart keeps the same rule: `macMenuClick`).
+ */
+export const addsPick = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, mac: boolean): boolean => e.shiftKey || e.metaKey || (e.ctrlKey && !mac);
+
+/**
  * How often a live selection is asked about again: twenty times as long as the last answer took, between two and thirty seconds, and no
  * more often than every ten seconds for one of four hours or more (a long one walks every row of its minutes on the server's one thread).
  */

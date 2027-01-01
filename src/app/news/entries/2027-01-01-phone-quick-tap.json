@@ -1,0 +1,19 @@
+{
+ "id": "2027-01-01-phone-quick-tap",
+ "date": "2027-01-01",
+ "kind": "fixed",
+ "text": {
+  "en": "On a phone, a quick tap now counts as a tap even while the page is busy, for example right after you open it. Before, it could bring up a button's explanation instead of pressing it.",
+  "de": "Auf dem Handy zählt kurzes Tippen jetzt auch dann, wenn die Seite gerade beschäftigt ist, zum Beispiel direkt nach dem Öffnen. Vorher konnte die Erklärung einer Taste erscheinen, statt dass die Taste gedrückt wurde.",
+  "es": "En el móvil, un toque breve ahora cuenta como toque aunque la página esté ocupada, por ejemplo justo después de abrirla. Antes podía mostrar la explicación de un botón en lugar de pulsarlo.",
+  "fr": "Sur téléphone, un appui bref fonctionne désormais même quand la page est occupée, par exemple juste après son ouverture. Avant, il pouvait afficher l’explication d’un bouton au lieu de l’activer.",
+  "it": "Sul telefono, un tocco breve ora vale come tocco anche mentre la pagina è occupata, per esempio appena aperta. Prima poteva mostrare la spiegazione di un pulsante invece di premerlo.",
+  "ja": "スマートフォンで、開いた直後などページが処理中のときも、短いタップが正しく認識されるようになりました。これまでは、ボタンが押されず、代わりにその説明が表示されることがありました。",
+  "ko": "스마트폰에서 페이지를 막 열었을 때처럼 페이지가 바쁜 동안에도 이제 짧은 탭도 제대로 인식됩니다. 전에는 버튼이 눌리지 않고 대신 버튼 설명이 뜰 때가 있었습니다.",
+  "pt": "No celular, um toque rápido agora conta como toque mesmo com a página ocupada, por exemplo logo depois de abri-la. Antes, ele podia mostrar a explicação de um botão em vez de acioná-lo.",
+  "ru": "На телефоне короткое нажатие теперь срабатывает, даже когда страница занята, например сразу после открытия. Раньше вместо нажатия кнопки могло появиться её описание.",
+  "tr": "Telefonda kısa bir dokunuş, sayfa meşgulken de, örneğin yeni açıldığında, artık dokunuş sayılıyor. Önceden düğmeye basılmayıp düğmenin açıklaması çıkabiliyordu.",
+  "uk": "На телефоні короткий дотик тепер спрацьовує, навіть коли сторінка зайнята, наприклад одразу після відкриття. Раніше замість натискання кнопки міг з’явитися її опис.",
+  "zh": "在手机上，即使页面正忙（比如刚打开时），轻点现在也能正常生效。以前有时按钮没有按下，反而弹出了它的说明。"
+ }
+}

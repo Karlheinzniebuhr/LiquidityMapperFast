@@ -9,7 +9,7 @@
 import { isPhone } from '../device.ts';
 import { makeDraggable, type Draggable } from '../drag.ts';
 import { el } from '../dom.ts';
-import { language, t } from '../i18n.ts';
+import { language, t, tn } from '../i18n.ts';
 import { fixedFormat, usd as usdText } from '../format.ts';
 import { amount, inCoins } from '../units.ts';
 import type { Palette } from '../theme.ts';
@@ -31,13 +31,18 @@ export function utcDay(t: number): string {
 }
 /** "Mon, Nov 30 · 18:00–00:00 UTC". */
 export const blockTime = (b: Pick<BlockBar, 'start' | 'end'>): string => `${utcDay(b.start)} · ${hhmm(b.start)}–${hhmm(b.end)} UTC`;
+/** Several blocks chosen together: how many. */
+export const blocksText = (n: number): string => tn(n, '{n} block', '{n} blocks');
+/** How several are picked, with the key each system has for it. */
+export const pickWords = (): string => t('Click to pin. Hold Ctrl (⌘ on a Mac) and click to pick several blocks.');
 export const countText = (n: number): string => fixedFormat(0).format(Math.round(n));
 
 /**
  * Where "still open" is counted for a block: at the snapshot its day's files are of, with its own date and time (a sealed day's is taken
- * some minutes after its midnight, so a position closed before then is not among them), or today at the latest snapshot (its time, UTC).
+ * some minutes after its midnight, so a position closed before then is not among them), or today at the latest snapshot (its time, UTC). Blocks of several days added up are each counted at their own day's.
  */
-export function cutoffNote(b: Pick<BlockBar, 'provisional' | 'anchor'>): string {
+export function cutoffNote(b: Pick<BlockBar, 'provisional' | 'anchor' | 'several'>): string {
+  if (b.several && b.several.of.some(o => o.day !== b.several!.last.day)) return t('Still open: each block at its own day\'s snapshot.');
   return b.provisional ? t('Still open: at the latest snapshot, {time} UTC.', { time: hhmm(b.anchor.asOf) }) : t('Still open: at the snapshot of {day}, {time} UTC.', { day: utcDay(b.anchor.asOf), time: hhmm(b.anchor.asOf) });
 }
 /** What a block of the day under way lights that its counts do not have in them yet, or null: the large trades tell of a position within seconds, the checks within the hour. */
@@ -97,7 +102,7 @@ export function blockCard(b: BlockBar): InfoLine[] {
     return { label: `${long ? '▲' : '▼'} ${long ? t('Longs') : t('Shorts')}`, text: inCoins() ? said : `${said} · ${amount(s.usd)}`, color: long ? 'below' : 'above' };
   };
   const value = valueLine(b);
-  return [{ text: blockTime(b), bold: true }, leadLine(b), ...(value ? [value] : []), side(true), side(false), ...notesOf(b), { text: t('Click to pin.'), color: 'muted' }];
+  return [{ text: blockTime(b), bold: true }, leadLine(b), ...(value ? [value] : []), side(true), side(false), ...notesOf(b), { text: pickWords(), color: 'muted', wrap: true }];
 }
 
 /**
@@ -166,7 +171,7 @@ export class PositionsInspector {
    */
   show(v: InspectorView, x0: number, x1: number, plot: { x: number; w: number }, pane: { top: number; canvas: number }, p: Palette): void {
     const coins = inCoins();
-    const key = [v.bar.start, v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.bar.newer?.long ?? 0, v.bar.newer?.short ?? 0, v.bar.newer?.floor ?? 0, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
+    const key = [v.bar.start, v.bar.several?.of.map(o => o.start).join('+') ?? '', v.bar.provisional, v.bar.anchor.asOf, v.bar.long.seen, v.bar.long.open, v.bar.long.usd, v.bar.short.seen, v.bar.short.open, v.bar.short.usd, v.bar.newer?.long ?? 0, v.bar.newer?.short ?? 0, v.bar.newer?.floor ?? 0, v.lead.text, v.hist?.n ?? 0, v.hist?.lo ?? 0, Math.round(v.price), v.unlabelled, coins, p.bid, p.ask, p.text, language()].join('|');
     if (key !== this.#key) { this.#key = key; this.#build(v, p, coins); this.#size = null; }
     if (!this.#shown) { this.#shown = true; if (this.#popover && !this.root.matches(':popover-open')) this.root.showPopover(); this.root.classList.add('on'); }
     if (this.#drag.moved()) return;
@@ -192,7 +197,7 @@ export class PositionsInspector {
     };
     const table = el('table', { class: 'pi-table' }, el('thead', {}, head), el('tbody', {}, row(true), row(false)));
     const parts: HTMLElement[] = [
-      el('div', { class: 'pi-time' }, blockTime(b), ...(b.provisional ? [el('span', { class: 'pi-muted', textContent: ` · ${t('today')}` })] : [])),
+      el('div', { class: 'pi-time' }, b.several ? blocksText(b.several.of.length) : blockTime(b), ...(b.provisional && !b.several ? [el('span', { class: 'pi-muted', textContent: ` · ${t('today')}` })] : [])),
       lead, ...byValue, table, el('div', { class: 'pi-note', textContent: coins ? cutoffNote(b) : `${cutoffNote(b)} ${t('USD value: what those were worth then.')}` }),
     ];
     const newer = newerNote(b);

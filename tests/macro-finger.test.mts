@@ -1,14 +1,16 @@
 /** A finger on the strips under the Macro view's price: what it moves there, what it leaves alone, and how it leads a place right of today (macro/chart.ts). */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
+import { pageClock } from './page-clock.mts';
 import { DAY, type Days } from '../src/app/macro/candles.ts';
 import { MacroChart, type ChartGuest, type ChartHost, type ChartStrip } from '../src/app/macro/chart.ts';
 import { PALETTES } from '../src/app/theme.ts';
 
 const N = 400, FROM = Date.UTC(2020, 0, 1), W = 360, H = 700, flat = (v: number): Float64Array => new Float64Array(N).fill(v), days: Days = { from: FROM, n: N, o: flat(100), h: flat(104), l: flat(97), c: flat(101), v: flat(1) };
 const strip = (id: string): ChartStrip => ({ id, name: id, color: '#888', data: flat(1), log: false, place: flat(0.5), marks: [], since: 0, say: String });
-type Hand = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave', x: number, y: number, kind?: { id?: number; mouse?: boolean }) => void;
+type Hand = (type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointerleave' | 'lostpointercapture', x: number, y: number, kind?: { id?: number; mouse?: boolean; at?: number; /** The moves the browser made this one of. */ way?: readonly { x: number; at: number }[] }) => void;
 /** A phone's chart with two strips and room for a year to come, and a hand on it; the guest writes down what it is told. */
 async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { all: boolean }, touched: (what: unknown) => void) => void | Promise<void>): Promise<void> {
   const pg = new FakePage(), done = pg.install(), proto = FakeElement.prototype as unknown as Record<string, unknown>, g = globalThis as Record<string, unknown>, had = new Map(['ResizeObserver', 'Path2D', 'cancelAnimationFrame', 'requestAnimationFrame'].map(k => [k, g[k]])); let change = (): void => { /* once it is observed */ };
@@ -25,22 +27,24 @@ async function chart(run: (c: MacroChart, hand: Hand, told: string[], takes: { a
     // A guest that answers a finger right of today, and nothing else.
     c.guest = { ahead: 365, edge: 0, behind() { /* - */ }, over() { /* - */ }, grab: (x, y, touch) => { const mine = takes.all && touch && c.regionAt(x, y) === 'strip'; if (mine) told.push('grab'); return mine; }, pull: (x, y) => { told.push(`pull ${at(x, y)}`); }, drop: () => { told.push('drop'); }, click: (x, y) => { told.push(`click ${at(x, y)}`); return true; }, cursor: () => '', untap: () => { told.push('untap'); } } satisfies ChartGuest;
     c.days = days; c.strips = [strip('compass'), strip('together')]; change(); c.view.t0 = FROM; c.view.t1 = FROM + 600 * DAY; c.view.p0 = 40; c.view.p1 = 250; c.auto = true;
-    const hand: Hand = (type, x, y, { id = 1, mouse = false } = {}) => { const e = new FakeEvent(type); Object.assign(e, { clientX: x, clientY: y, pointerId: id, pointerType: mouse ? 'mouse' : 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, altKey: false }); (c.over as unknown as FakeElement).dispatchEvent(e); };
+    const hand: Hand = (type, x, y, { id = 1, mouse = false, at = performance.now(), way } = {}) => { const e = new FakeEvent(type); Object.assign(e, { ...(way ? { getCoalescedEvents: () => way.map(o => ({ clientX: o.x, clientY: y, timeStamp: o.at })) } : {}), clientX: x, clientY: y, timeStamp: at, pointerId: id, pointerType: mouse ? 'mouse' : 'touch', button: 0, buttons: type === 'pointerup' ? 0 : 1, altKey: false }); (c.over as unknown as FakeElement).dispatchEvent(e); };
     // A touch anywhere on the page, as what listens to all of it hears it.
     const touched = (target: unknown): void => { for (const fn of [...(pg.listeners.get('pointerdown') ?? [])]) fn(Object.assign(new FakeEvent('pointerdown'), { target }) as never); };
     await run(c, hand, told, takes, touched); c.done();
   } finally { for (const [k, v] of had) if (v === undefined) delete g[k]; else g[k] = v; delete proto.getContext; done(); }
 }
-test('the ring where a line’s rule was published and the days a strip marks along its edges tell what they are, before anything that lies under them', () => chart(async (c, hand) => {
-  const told: string[] = [], asked: string[] = [], frame = (): Promise<void> => new Promise(done => { setTimeout(done, 30); }), place = flat(0.5); place.fill(0.97, 100, 120); place.fill(0.02, 200, 203); c.onMark = q => { told.push(`${q.kind} ${q.id} ${q.day}${q.early ? ' early' : ''} ${q.said}`.trim()); }; c.onAsk = q => { if (q) asked.push(q.id); else told.push('-'); };
+test('the ring where a line’s rule was published and the days a strip marks along its edges tell what they are, before anything that lies under them', t => { const { awake } = pageClock(t); return chart((c, hand) => {
+  const told: string[] = [], asked: string[] = [], place = flat(0.5); place.fill(0.97, 100, 120); place.fill(0.02, 200, 203); c.onMark = q => { told.push(`${q.kind} ${q.id} ${q.day}${q.early ? ' early' : ''} ${q.said}`.trim()); }; c.onAsk = q => { if (q) asked.push(q.id); else told.push('-'); };
   c.strips = [{ ...strip('mvrv'), place, since: 110, data: Float64Array.from({ length: N }, (_, i) => i / 100) }, strip('other')]; c.lines = [{ id: 'avg', name: 'Average', by: 1, color: '#aa7700', width: 2, data: flat(140), since: 250, home: 1 } as unknown as MacroChart['lines'][number]];
-  const move = async (x: number, y: number, rests = 30): Promise<string> => { told.length = 0; hand('pointermove', x, y, { mouse: true }); await new Promise(done => { setTimeout(done, rests); }); c.invalidateOver(); await frame(); return told.at(-1) ?? ''; }, top = c.stripTop(0), foot = top + c.stripTall(0);
-  assert.equal(await move(on(c, 103), top + 3), '', 'not before the pointer has rested there a moment'); assert.equal(await move(on(c, 103), top + 3, 220), 'high mvrv 103 early 1.03');
-  assert.equal(await move(on(c, 115), top + 3), 'high mvrv 115 1.15'); assert.equal(await move(on(c, 201), foot - 4), 'low mvrv 201 2.01'); assert.equal(await move(on(c, 201), top + 3), '-', 'nothing is marked there'); assert.equal(await move(on(c, 300), foot - 4), '');
+  const move = (x: number, y: number, rests = 30): string => { told.length = 0; hand('pointermove', x, y, { mouse: true }); awake(rests); c.invalidateOver(); awake(30); return told.at(-1) ?? ''; }, top = c.stripTop(0), foot = top + c.stripTall(0);
+  assert.equal(move(on(c, 103), top + 3), '', 'not before the pointer has rested there a moment'); assert.equal(move(on(c, 103), top + 3, 220), 'high mvrv 103 early 1.03');
+  assert.equal(move(on(c, 115), top + 3), 'high mvrv 115 1.15'); assert.equal(move(on(c, 201), foot - 4), 'low mvrv 201 2.01'); assert.equal(move(on(c, 201), top + 3), '-', 'nothing is marked there'); assert.equal(move(on(c, 300), foot - 4), '');
   // A finger there means the reading beside them, or the strip's own edge.
-  const tap = async (x: number, y: number): Promise<string> => { told.length = 0; hand('pointerdown', x, y); hand('pointerup', x, y); c.invalidateOver(); await frame(); return told.at(-1) ?? ''; }; for (const [x, y] of [[on(c, 115), top + 4], [on(c, 201), foot - 3], [on(c, 201), foot - 12]] as const) assert.ok(!/high|low/.test(await tap(x, y)));
-  asked.length = 0; const ring = c.view.yOf(140, c.plotH); assert.equal(await move(on(c, 250), ring, 220), 'born avg 250'); assert.deepEqual(asked, [], 'the line under the ring is not told of as well'); assert.equal(c.asks(on(c, 250), ring, false), null, 'nor what a press on it is about: that opens its card'); assert.equal(c.asks(on(c, 270), ring, false)?.id, 'avg'); assert.equal(await move(on(c, 250) + 20, c.view.yOf(200, c.plotH)), '-');
-}));
+  const tap = (x: number, y: number): string => { told.length = 0; hand('pointerdown', x, y); hand('pointerup', x, y); c.invalidateOver(); awake(30); return told.at(-1) ?? ''; }; for (const [x, y] of [[on(c, 115), top + 4], [on(c, 201), foot - 3], [on(c, 201), foot - 12]] as const) assert.ok(!/high|low/.test(tap(x, y)));
+  asked.length = 0; const ring = c.view.yOf(140, c.plotH); assert.equal(move(on(c, 250), ring, 220), 'born avg 250'); assert.deepEqual(asked, [], 'the line under the ring is not told of as well'); assert.equal(c.asks(on(c, 250), ring, false), null, 'nor what a press on it is about: that opens its card'); assert.equal(c.asks(on(c, 270), ring, false)?.id, 'avg'); assert.equal(move(on(c, 250) + 20, c.view.yOf(200, c.plotH)), '-');
+}); });
+/** How long a finger lies still until it is taken to be held. */
+const HELD = 240;
 const stands = (c: MacroChart): string => [c.view.p0, c.view.p1, c.view.t0, c.view.t1, c.auto, ...c.strips.map((_, i) => c.stripTall(i))].join(' ');
 /** The middle of a strip, and a day of the past or to come on the chart. */
 const mid = (c: MacroChart, i: number): number => c.stripTop(i) + c.stripTall(i) / 2, on = (c: MacroChart, day: number): number => c.view.xOf(FROM + (day + 0.5) * DAY, c.plotW);
@@ -85,12 +89,68 @@ test('right of today a finger leads the guest’s place about, kept inside the s
   hand('pointerup', x, y); assert.deepEqual(told, ['drop'], 'let go where it was led, not pressed anew'); assert.equal(stands(c), was);
 }));
 
-test('resting there shows it at once, a tap is a tap, and a second finger takes both for the zoom', async () => chart(async (c, hand, told, takes) => {
-  takes.all = true; const x = on(c, N + 80), y = mid(c, 0); hand('pointerdown', x, y); await new Promise(go => setTimeout(go, 280)); assert.deepEqual(told.splice(0), ['grab', `pull ${Math.round(x)},${Math.round(y)}`]); hand('pointerup', x, y); assert.deepEqual(told.splice(0), ['drop']);
+test('resting there shows it at once, a tap is a tap, and a second finger takes both for the zoom', t => { const { awake } = pageClock(t); return chart((c, hand, told, takes) => {
+  takes.all = true; const x = on(c, N + 80), y = mid(c, 0); hand('pointerdown', x, y); awake(HELD - 1); assert.deepEqual(told, ['grab']); awake(1); assert.deepEqual(told.splice(0), ['grab', `pull ${Math.round(x)},${Math.round(y)}`]); hand('pointerup', x, y); assert.deepEqual(told.splice(0), ['drop']);
   hand('pointerdown', x, y); hand('pointerup', x, y); assert.deepEqual(told.splice(0), ['grab', 'drop', `click ${Math.round(x)},${Math.round(y)}`]);
   hand('pointerdown', x, y); hand('pointerdown', x - 90, y, { id: 2 }); assert.ok(told.includes('drop')); told.length = 0; const span = c.view.t1 - c.view.t0; hand('pointermove', x - 150, y, { id: 2 }); assert.ok(c.view.t1 - c.view.t0 < span, 'zoomed in'); assert.ok(!told.some(w => w.startsWith('pull')));
   hand('pointerup', x - 150, y, { id: 2 }); hand('pointerup', x, y);
-}));
+}); });
+
+test('a page at work hears late of what a finger did: a tap is a tap, and a quick swipe still moves the days', t => { const { awake, busy } = pageClock(t); return chart((c, hand, told, takes) => {
+  const work = (): void => { busy(300); awake(80); };
+  // Down for 90 ms, whenever the page is told of it.
+  takes.all = true; const ahead = on(c, N + 80), y = mid(c, 0), there = `${Math.round(ahead)},${Math.round(y)}`; hand('pointerdown', ahead, y, { at: 1000 }); work(); hand('pointerup', ahead, y, { at: 1090 }); assert.deepEqual(told, ['grab', 'drop', `click ${there}`]);
+  // Told of later still, when it has been taken to rest there: what that showed goes again, and then it is a tap. A guest that cannot say what it was before keeps it: a tap on top would put it away.
+  const late = (): string[] => { told.length = 0; hand('pointerdown', ahead, y, { at: 2000 }); awake(HELD); hand('pointerup', ahead, y, { at: 2090 }); return told; }; assert.deepEqual(late(), ['grab', `pull ${there}`, 'drop']);
+  c.guest = { ...c.guest!, keeps: () => { told.push('as it was'); return () => { told.push('put back'); }; } }; assert.deepEqual(late(), ['grab', 'as it was', `pull ${there}`, 'put back', 'drop', `click ${there}`]);
+  // One that rested there while the page was at work, told of as it lifts.
+  told.length = 0; hand('pointerdown', ahead, y, { at: 3000 }); hand('pointerup', ahead, y, { at: 3240 }); assert.deepEqual(told, ['grab', 'as it was', `pull ${there}`, 'drop']);
+  const x = on(c, 250), from = c.view.t0, span = c.view.t1 - from; hand('pointerdown', x, 200); work(); for (const far of [30, 60, 90]) hand('pointermove', x + far, 200); assert.ok(from - c.view.t0 > span * 0.1, 'the days went along with it');
+  awake(80); hand('pointerup', x + 90, 200); // Let go at rest: nothing glides on.
+}); });
+
+test('over the days a finger that lay there reads and one that tapped presses, by its own times, whatever the page took it for', t => { const { awake } = pageClock(t); return chart((c, hand) => {
+  const heard: string[] = []; c.guest = { ...c.guest!, click: () => { heard.push('press'); return true; } }; const x = on(c, 200), dim = { mouse: false }; let at = 1000;
+  const down = (): void => { at += 1000; hand('pointerdown', x, 200, { ...dim, at }); }, up = (after: number, far = 0): string => { hand('pointerup', x + far, 200, { ...dim, at: at + after }); return heard.splice(0).join(' ') || 'read'; };
+  down(); assert.equal(up(239), 'press'); down(); assert.equal(up(240), 'read', 'missed by the page'); assert.ok(c.pointer, 'and told of after the finger is gone');
+  down(); awake(HELD); assert.equal(up(90), 'press', 'taken to rest there'); down(); awake(HELD); assert.equal(up(700), 'read');
+  // One that went on before it had lain there long enough moves the days, one that did so after reads them.
+  for (const [after, moves] of [[120, true], [900, false]] as const) { const was = c.view.t0; down(); awake(HELD); for (const far of [30, 60, 90]) hand('pointermove', x + far, 200, { at: at + after + far }); hand('pointerup', x + 90, 200, { at: at + after + 400 }); assert.equal(c.view.t0 < was, moves, String(after)); }
+  // The same, told of only when it has gone on: the first of the moves made one that went anywhere says it; a browser that does not tell them apart has it move the days.
+  for (const [first, moves] of [[120, true], [400, false], [null, true]] as const) {
+    const was = c.view.t0; down(); hand('pointermove', x + 60, 200, { at: at + 700, ...(first === null ? {} : { way: [{ x: x + 3, at: at + 60 }, { x: x + 30, at: at + first }, { x: x + 60, at: at + 700 }] }) });
+    hand('pointermove', x + 90, 200, { at: at + 720 }); hand('pointerup', x + 90, 200, { at: at + 1100 }); assert.equal(c.view.t0 < was, moves, `went on after ${first}`);
+  }
+}); });
+
+test('with a tool in hand a tap puts the point under the finger, also one the page took for a rest that aims, and one it missed as that', t => { const { awake, busy } = pageClock(t); return chart((c, hand) => {
+  const did: string[] = [], to = (x: number, y: number): string => `${Math.round(x)},${Math.round(y)}`; let glass = false, armed = true;
+  c.tools = { down: () => false, move: () => true, up: () => false, click: (x, y) => { did.push(to(x, y)); return true; }, cancel() { /* none */ }, leave: () => { did.push('left'); }, cursor: () => armed ? 'crosshair' : '', aim: on => { glass = on; } };
+  const x = on(c, 200), tap = (at: number, after: number, waits: boolean): string[] => { did.length = 0; hand('pointerdown', x, 200, { at }); if (waits) { awake(HELD); assert.equal(glass, true, 'it aims'); } hand('pointerup', x, 200, { at: at + after }); assert.equal(glass, false); return did; };
+  assert.deepEqual(tap(1000, 90, false), [to(x, 200)]); assert.deepEqual(tap(2000, 90, true), ['left', to(x, 200)]); assert.deepEqual(tap(3000, 700, false), [to(x, 200)]);
+  const [aimed, left] = tap(4000, 700, true); assert.equal(left, 'left'); assert.ok(Number(aimed!.split(',')[1]) < 180, `where the glass showed it, over the finger: ${aimed}`);
+  // A mouse button let go over the chart that went down elsewhere is none of the chart's: the finger aims on.
+  did.length = 0; hand('pointerdown', x, 200); awake(HELD); assert.equal(glass, true); hand('pointerup', x + 90, 120, { id: 9, mouse: true }); assert.equal(glass, true); hand('pointerup', x, 200); assert.equal(glass, false); assert.equal(did.length, 2, 'the point, and the tool is left');
+  // The tool put away while a finger lies there: it reads the day, as without one, whether the page saw it rest or hears of it as it lifts.
+  for (const seen of [true, false]) { did.length = 0; armed = true; hand('pointerdown', x, 200); armed = false; if (seen) awake(HELD); else busy(700); hand('pointerup', x, 200); assert.equal(glass, false); assert.deepEqual(did, []); assert.ok(c.pointer, 'told of after the finger is gone'); hand('pointerdown', x, 200); hand('pointerup', x, 200); }
+  // And once the glass is up: as the finger goes on, or as it lifts.
+  for (const goes of [true, false]) { armed = true; hand('pointerdown', x, 200); awake(HELD); assert.equal(glass, true); armed = false; did.length = 0; if (goes) { hand('pointermove', x + 20, 200); assert.equal(glass, false); } hand('pointerup', x + (goes ? 20 : 0), 200); assert.equal(glass, false); assert.deepEqual(did, []); assert.ok(c.pointer, 'the day is told of'); hand('pointerdown', x, 200); hand('pointerup', x, 200); }
+}); });
+
+test('a finger taken away without a lift, or lifted elsewhere with no move told of, presses nothing and is not counted with the next', t => { const { awake } = pageClock(t); return chart((c, hand) => {
+  const heard: string[] = []; c.guest = { ...c.guest!, click: () => { heard.push('press'); return true; } }; const x = on(c, 200), span = c.view.t1 - c.view.t0;
+  hand('pointerdown', x, 200, { id: 1 }); hand('lostpointercapture', x, 200, { id: 1 }); assert.deepEqual(heard, []); hand('pointerdown', x + 60, 200, { id: 2 }); hand('pointermove', x + 120, 200, { id: 2 }); assert.ok(Math.abs(c.view.t1 - c.view.t0 - span) < 1, 'no pinch'); hand('pointerup', x + 120, 200, { id: 2 });
+  awake(1000); hand('pointerdown', x, 200, { id: 3 }); hand('pointerup', x + 90, 200, { id: 3 }); assert.deepEqual(heard, []); hand('pointerdown', x, 200, { id: 4 }); hand('pointerup', x, 200, { id: 4 }); hand('lostpointercapture', x, 200, { id: 4 }); assert.deepEqual(heard, ['press']);
+}); });
+
+test('with the view left nothing is waited for any more, and no finger is held', t => { const { awake } = pageClock(t); return chart((c, hand, told, takes) => {
+  const x = on(c, 200), ahead = on(c, N + 80), y = mid(c, 0); takes.all = true;
+  hand('pointerdown', x, 200); c.leave(); assert.equal(c.pointer, null); awake(1000); assert.equal(c.pointer, null); hand('pointerdown', ahead, y); c.leave(); awake(1000); assert.deepEqual(told, ['grab', 'drop'], 'what lay under it is not asked for');
+  // The lifts were told to nobody. The next finger is the first again: it moves the days, and does not stretch them.
+  const from = c.view.t0, span = c.view.t1 - from; hand('pointerdown', x, 200, { id: 5 }); for (const far of [30, 60, 90]) hand('pointermove', x + far, 200, { id: 5 }); assert.ok(c.view.t0 < from); assert.ok(Math.abs(c.view.t1 - c.view.t0 - span) < 1); awake(80); hand('pointerup', x + 90, 200, { id: 5 });
+  // Which is what leaving it does (page.ts).
+  assert.match(fs.readFileSync('src/app/macro/page.ts', 'utf8'), /\n  hide\(\): void \{[^\n]* this\.chart\.leave\(\);/);
+}); });
 
 test('the edge between two strips is a finger’s from a little beside it over the days there are, and right on it over those to come', () => chart((c, hand, _told, takes) => {
   takes.all = true; const pulled: string[] = []; c.onTall = (id, share) => { pulled.push(`${id} ${share === null ? 'none' : 'to'}`); }; const edge = c.stripTop(1);
@@ -102,18 +162,18 @@ test('what a finger was told of stays while it touches the chart, and goes when 
   c.guest = { ...c.guest!, click: () => false }; const x = on(c, 200), tap = (): void => { hand('pointerdown', x, 200); hand('pointerup', x, 200); }; tap(); assert.ok(c.pointer, 'told of after the finger is gone'); touched(c.over); assert.ok(c.pointer); assert.deepEqual(told, []); touched(document.body); assert.equal(c.pointer, null); assert.deepEqual(told, ['untap'], 'and what its guest told of');
 }));
 
-test('where a finger was held the guest hears of with the next tap: it has been told of that place', async () => chart(async (c, hand) => {
+test('where a finger was held the guest hears of with the next tap: it has been told of that place', t => { const { awake } = pageClock(t); return chart((c, hand) => {
   const heard: string[] = []; c.guest = { ...c.guest!, click: (_x, _y, _touch, before) => { heard.push(before ? `${Math.round(before.x)},${Math.round(before.y)}` : '-'); return true; } }; const x = on(c, 200), tap = (dx = 0): void => { hand('pointerdown', x + dx, 200); hand('pointerup', x + dx, 200); };
-  tap(); tap(); assert.deepEqual(heard.splice(0), ['-', '-'], 'what a tap told of is the guest’s own to know'); hand('pointerdown', x, 200); await new Promise(go => setTimeout(go, 280)); hand('pointerup', x, 200); assert.deepEqual(heard, [], 'held is not tapped'); tap(5); tap(5); assert.deepEqual(heard, [`${Math.round(x)},200`, '-']);
-}));
+  tap(); tap(); assert.deepEqual(heard.splice(0), ['-', '-'], 'what a tap told of is the guest’s own to know'); hand('pointerdown', x, 200); awake(HELD); hand('pointerup', x, 200); assert.deepEqual(heard, [], 'held is not tapped'); tap(5); tap(5); assert.deepEqual(heard, [`${Math.round(x)},200`, '-']);
+}); });
 
-test('the guest hears whether the pointer moves the chart: nothing is told of what goes along with it, and a finger held still reads', async () => chart(async (c, hand) => {
-  const heard: string[] = [], drawn = (): Promise<void> => new Promise(done => { setTimeout(done, 40); }), last = async (): Promise<string> => { heard.length = 0; c.invalidateOver(); await drawn(); return heard.at(-1) ?? ''; }; c.guest = { ...c.guest!, click: () => false, heed: (q, moving) => { heard.push(`${q ? 'on' : 'off'}${moving ? ' moving' : ''}`); } }; const x = on(c, 300);
+test('the guest hears whether the pointer moves the chart: nothing is told of what goes along with it, and a finger held still reads', t => { const { awake } = pageClock(t); return chart((c, hand) => {
+  const heard: string[] = [], last = (): string => { heard.length = 0; c.invalidateOver(); awake(40); return heard.at(-1) ?? ''; }; c.guest = { ...c.guest!, click: () => false, heed: (q, moving) => { heard.push(`${q ? 'on' : 'off'}${moving ? ' moving' : ''}`); } }; const x = on(c, 300);
   for (const mouse of [true, false]) {
-    if (mouse) hand('pointermove', x, 200, { mouse }); hand('pointerdown', x, 200, { mouse }); assert.equal(await last(), 'on'); for (let k = 1; k <= 4; k++) hand('pointermove', x + 9 * k, 200, { mouse }); assert.equal(await last(), 'on moving'); hand('pointerup', x + 36, 200, { mouse }); if (!mouse) hand('pointerleave', x + 36, 200); assert.equal(await last(), mouse ? 'on' : 'off');
+    if (mouse) hand('pointermove', x, 200, { mouse }); hand('pointerdown', x, 200, { mouse }); assert.equal(last(), 'on'); for (let k = 1; k <= 4; k++) hand('pointermove', x + 9 * k, 200, { mouse }); assert.equal(last(), 'on moving'); hand('pointerup', x + 36, 200, { mouse }); if (!mouse) hand('pointerleave', x + 36, 200); assert.equal(last(), mouse ? 'on' : 'off');
   }
-  hand('pointerdown', x, 200); await new Promise(go => setTimeout(go, 280)); hand('pointermove', x + 30, 200); assert.equal(await last(), 'on', 'led along the days, which stand still'); hand('pointerup', x + 30, 200);
-}));
+  hand('pointerdown', x, 200); awake(HELD); hand('pointermove', x + 30, 200); assert.equal(last(), 'on', 'led along the days, which stand still'); hand('pointerup', x + 30, 200);
+}); });
 
 test('a line that has something of the guest’s on it is not taken hold of there', () => chart((c, hand) => {
   const pulled: string[] = []; c.onPull = id => { pulled.push(id); }; c.lines = [{ id: 'avg', name: 'Average', color: '#888', width: 1.5, data: flat(101), by: 1, home: 1 } as unknown as MacroChart['lines'][number]]; const x = on(c, 200), y = c.view.yOf(101, c.plotH);
@@ -140,7 +200,8 @@ const spans = (c: MacroChart): { days: number; prices: number } => ({ days: (c.v
 test('the wheel over the plot zooms days and prices together, by the same factor, about the place pointed at, and the chart glides after it', () => chart(async c => {
   c.invalidate(); await rest(60); const was = spans(c), x = on(c, 200), y = c.view.yOf(101, c.plotH), day = c.view.tOf(x, c.plotW); assert.equal(c.auto, true);
   wheel(c, x, y); assert.deepEqual(spans(c), was, 'not at once'); await rest(40); const some = spans(c); assert.ok(some.days < was.days && some.days >= was.days * Math.exp(-0.16) - 1e-6); close(some.days / was.days, some.prices / was.prices); assert.equal(c.auto, false);
-  await still(c); close(spans(c).days, was.days * Math.exp(-0.16)); close(spans(c).prices, was.prices * Math.exp(-0.16)); assert.ok(!c.moving); close(c.view.tOf(x, c.plotW), day, 1e-9); close(c.view.yOf(101, c.plotH), y);
+  // On its way the window of prices moves a little to keep a candle in sight that is about to leave, by a pixel or two as the frames come: so the price pointed at is as good as still.
+  await still(c); close(spans(c).days, was.days * Math.exp(-0.16)); close(spans(c).prices, was.prices * Math.exp(-0.16)); assert.ok(!c.moving); close(c.view.tOf(x, c.plotW), day, 1e-9); assert.ok(Math.abs(c.view.yOf(101, c.plotH) - y) < 4, `${c.view.yOf(101, c.plotH)} is not ${y}`);
   // Turned on before it is there: all of it is done. Back out, the candles have what they ask for and lead the prices again.
   wheel(c, x, y); await rest(30); wheel(c, x, y); await still(c); close(spans(c).days, was.days * Math.exp(-0.48)); close(spans(c).prices, was.prices * Math.exp(-0.48)); wheel(c, x, y, { deltaY: 150 }); wheel(c, x, y, { deltaY: 150 }); await still(c); await rest(300); await still(c); close(spans(c).days, was.days); close(spans(c).prices, was.prices); assert.equal(c.auto, true);
 }));

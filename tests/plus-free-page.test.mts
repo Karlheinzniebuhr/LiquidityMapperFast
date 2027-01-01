@@ -15,6 +15,18 @@ const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), 
 const visible = (html: string): string => html.replace(/<!--[\s\S]*?-->/g, '');
 const LEGAL = ['src/app/public/terms/index.html', 'src/app/public/privacy/index.html', 'src/app/public/refunds/index.html'];
 
+test('the MIT licence is said of the open edition alone, and every place that says so leads to what it does not cover', () => {
+  const terms = visible(read(LEGAL[0]!)), link = 'https://liquiditymapper.com/terms/#not-open';
+  assert.match(terms, /<h2 id="not-open">What is not open source<\/h2>/);
+  assert.match(terms, /It gives no permission to reverse engineer or rebuild the servers behind the page, or what they make for Plus and Pro\./);
+  assert.match(terms, /Rights the law gives you that cannot be waived stay as they are\./);
+  assert.ok(!/(?:page's code|its code) is open source/.test(terms), 'not all of the page is open source');
+  assert.equal(terms.match(/MIT licence/g)?.length, 3);
+  for (const file of ['README.md', 'AGENTS.md', 'src/app/public/llms.txt', 'vite.config.mts']) assert.ok(read(file).includes(link), file);
+  // A claim that is not true everywhere would weaken the ones that are.
+  for (const file of [LEGAL[0]!, 'README.md', 'src/app/public/llms.txt', 'vite.config.mts']) assert.ok(!/illegal|unlawful/i.test(read(file)), file);
+});
+
 test('the pages a visitor reads say Plus is a membership on Patreon, which takes its payments and refunds, and name no other seller', { skip: !PLUS_FREE }, () => {
   for (const file of [...LEGAL, 'src/app/plus/index.html']) {
     const html = visible(read(file));

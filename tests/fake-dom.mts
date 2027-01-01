@@ -9,6 +9,8 @@ export class FakeEvent {
   defaultPrevented = false;
   propagationStopped = false;
   target: FakeElement | null = null;
+  /** When it happened, by the page's clock, as a browser's event says. */
+  timeStamp = performance.now();
   constructor(readonly type: string, readonly init: { bubbles?: boolean; key?: string; shiftKey?: boolean } = {}) {}
   get key(): string { return this.init.key ?? ''; }
   get shiftKey(): boolean { return this.init.shiftKey ?? false; }

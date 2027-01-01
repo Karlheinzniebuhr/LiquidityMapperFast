@@ -1,16 +1,16 @@
-import { loadKernels, type Kernels } from '../kernels.ts';
+import { loadKernels, type Kernels, type RasterArgs } from '../kernels.ts';
 import { gridStepFor } from '../../shared/grid.ts';
 import { STALE_MS } from '../../shared/recorder.ts';
 import type { ColumnSet, LiveBook } from '../wire.ts';
 import { ltSeries, type LtParams, type LtParts, type LtStore } from '../lt.ts';
 import { LT_FIELDS } from '../../shared/lt-sample.ts';
 import { cellReach, reachInCell, shareInCell, type CellShare, type CellReach, type Reach } from '../cell-sources.ts';
-import { depthBands, depthNow, freshBooks, pixelMids, touchOf, type DepthNow, type DepthStore } from '../depth-series.ts';
+import { depthBands, depthNow, freshBooks, pixelMids, type DepthNow, type DepthStore } from '../depth-series.ts';
 import { dropAbsent } from './membership.ts';
 import { RecordedColumns, type ColumnStore as Store } from './column-store.ts';
 import { gridInCoins } from '../heatmap/coins.ts';
 import { nextBaseline, type Baseline } from '../heatmap/window.ts';
-import { GAP_COLUMNS, GAP_MAX_ROWS, SCORE_SENTINEL, apartScores, decombColumn, gapGeometry, hasCombBins, mergeScores, pickGapColumns, sumPairs, wallsBox, wallsScores, type HeatScale, type WallsGap } from '../heatmap/scales.ts';
+import { GAP_COLUMNS, GAP_MAX_ROWS, SCORE_SENTINEL, apartInto, gapGeometry, mergeScores, pickGapColumns, sumPairs, wallsBox, wallsScores, type HeatScale, type WallsGap } from '../heatmap/scales.ts';
 
 export type WorkerIn =
   /** These instruments' columns at this step, each replacing what was held for it (the other instruments, and the other steps, are kept). */
@@ -25,7 +25,7 @@ export type WorkerIn =
   | { type: 'columnsDrop'; stepMs: number; ids: string[] | null }
   | { type: 'live'; books: LiveBook[]; now: number; asOf?: number }
   /** `coins`: the grid in coins (app/units.ts), each row over its own price before the percentiles (`gridInCoins`); dollars without. */
-  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; /** The view on screen, inside the raster's bounds (Walls counts its lit share there). */ view?: { t0: number; t1: number; p0: number; p1: number }; /** Warm or hover-preview raster: keep `apartBaselines` and `fixedColumns` intact. */ preview?: boolean }
+  | { type: 'raster'; id: number; enabled: string[]; t0: number; t1: number; p0: number; p1: number; w: number; h: number; smooth: boolean; coins?: boolean; scale?: HeatScale; lit?: number; spot?: string[]; auto?: boolean; force?: boolean; spanP?: number; /** The view on screen, inside the raster's bounds (Walls counts its lit share there). */ view?: { t0: number; t1: number; p0: number; p1: number }; /** Warm or hover-preview raster: keep `apartBaselines` intact. */ preview?: boolean }
   | { type: 'depth'; id: number; enabled: string[]; t0: number; t1: number; w: number; radii: number[] }
   | { type: 'lt'; id: number; enabled: string[]; t0: number; t1: number; params: LtParams; /** Read the lane's trackers (`ltLane`) in place of the columns'. */ lane?: boolean; /** Each market's own part too (`LtParts`, in the order of `enabled`). */ parts?: boolean }
   /** The trackers the lane holds, whole (a replacement): per market its windows' starts and LT_FIELDS numbers each, at this step. */
@@ -82,46 +82,27 @@ function liveColumnFor(id: string): (Store & { minute: number }) | undefined {
 }
 /** Held per-group baselines in dollars for 'apart' (dropped when a group disappears or the scale leaves 'apart'). */
 const apartBaselines = new Map<'spot' | 'perp', Baseline>();
-/** A held column with the merge's comb undone (`fixedColumn`), kept with what it was made from: its length and a fingerprint. */
-interface FixedColumn { n: number; print: number; fixed: { bins: Int32Array; bid: Float32Array; ask: Float32Array } | null; used: number }
 /**
- * The comb fix by instrument, step and price step, then column time. Every 30 s refresh replaces an instrument's store whole, so a cache
- * on the store object worked every held column out again (about 1 s a refresh on 8787, 2026-12-10): a column that comes again unchanged
- * is taken from here, and only the columns a raster reads are worked out. One no raster has read for `FIXED_KEEP` rasters is let go.
+ * The columns one call of the raster kernel reads, gathered book by book: which book each is of, its time and how many entries it has, and
+ * the entries themselves, kept as the stretches of the stores they lie in (a book's columns stand one after the other there, so a view over
+ * days is a stretch or two a book, not one for each of ten thousand columns) and joined at the end.
  */
-const fixedColumns = new Map<string, Map<number, FixedColumn>>();
-const FIXED_KEEP = 6;
-let fixedGen = 0;
-
-/**
- * A fingerprint of one column: every bin and its dollars, weighted by place, so a column that changed anywhere (the live minute, a minute
- * written again) is worked out again. Linear in the column, as the kernel's own read of it is.
- */
-function columnPrint(store: Store, at: number, n: number): number {
-  let print = n;
-  for (let i = 0; i < n; i++) print += (i + 1) * (store.bins[at + i]! + 3 * store.bid[at + i]! + 7 * store.ask[at + i]!);
-  return print;
-}
-
-/** One column of a store as the kernel reads it under the new scales: far buckets wider than a step spread over their bins (`decombColumn`). */
-function fixedColumn(key: string, store: Store, time: number, at: number, n: number): { bins: Int32Array; bid: Float32Array; ask: Float32Array } {
-  const raw = { bins: store.bins.subarray(at, at + n), bid: store.bid.subarray(at, at + n), ask: store.ask.subarray(at, at + n) };
-  if (n <= 0 || !(store.step > 0)) return raw;
-  let byTime = fixedColumns.get(key);
-  if (!byTime) { byTime = new Map(); fixedColumns.set(key, byTime); }
-  const print = columnPrint(store, at, n), had = byTime.get(time);
-  if (had && had.n === n && had.print === print) { had.used = fixedGen; return had.fixed ?? raw; }
-  const mid = touchOf(store, at, n);
-  const fixed = mid > 0 && hasCombBins(raw.bins, store.step, mid) ? decombColumn(raw.bins, raw.bid, raw.ask, store.step, mid) : null;
-  byTime.set(time, { n, print, fixed, used: fixedGen });
-  return fixed ?? raw;
-}
-
-/** Let go of the fixed columns no raster has read for `FIXED_KEEP` rasters. */
-function pruneFixed(): void {
-  for (const [key, byTime] of fixedColumns) {
-    for (const [time, entry] of byTime) if (entry.used < fixedGen - FIXED_KEEP) byTime.delete(time);
-    if (!byTime.size) fixedColumns.delete(key);
+class Gathered {
+  #inst: number[] = []; #time: number[] = []; #count: number[] = [];
+  #stretches: { store: Store; from: number; to: number }[] = [];
+  /** A column of book `k`: `n` entries of `store` from `at` on. */
+  add(k: number, store: Store, time: number, at: number, n: number): void {
+    this.#inst.push(k); this.#time.push(time); this.#count.push(n);
+    const last = this.#stretches.at(-1);
+    if (last && last.store === store && last.to === at) last.to = at + n; else this.#stretches.push({ store, from: at, to: at + n });
+  }
+  get size(): number { return this.#inst.length; }
+  /** As the kernel takes them (`RasterArgs`). */
+  columns(): Pick<RasterArgs, 'colInst' | 'colTime' | 'colCount' | 'bins' | 'bid' | 'ask'> {
+    const total = this.#stretches.reduce((sum, s) => sum + s.to - s.from, 0), bins = new Int32Array(total), bid = new Float32Array(total), ask = new Float32Array(total);
+    let at = 0;
+    for (const { store, from, to } of this.#stretches) { bins.set(store.bins.subarray(from, to), at); bid.set(store.bid.subarray(from, to), at); ask.set(store.ask.subarray(from, to), at); at += to - from; }
+    return { colInst: Uint32Array.from(this.#inst), colTime: Float64Array.from(this.#time), colCount: Uint32Array.from(this.#count), bins, bid, ask };
   }
 }
 
@@ -158,10 +139,7 @@ function quantiles(grid: Float32Array): RasterStats {
 
 function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   const scale: HeatScale = message.scale ?? 'classic';
-  if (!message.preview) {
-    if (scale !== 'apart' && apartBaselines.size) apartBaselines.clear();
-    if (scale === 'classic' && fixedColumns.size) fixedColumns.clear();
-  }
+  if (!message.preview && scale !== 'apart' && apartBaselines.size) apartBaselines.clear();
   if (scale !== 'classic') { rasterScaled(message, scale); return; }
   const started = performance.now();
   let mark = started;
@@ -169,9 +147,7 @@ function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
   const held = recorded.current, recordedStepMs = recorded.stepMs;
   const useLive = recordedStepMs === COLUMN_MS;
   const ids = message.enabled.filter(id => held.has(id) || (useLive && liveBooks.has(id)));
-  const stepArr = new Float64Array(ids.length);
-  const colInst: number[] = [], colTime: number[] = [], colCount: number[] = [];
-  const bins: Int32Array[] = [], bid: Float32Array[] = [], ask: Float32Array[] = [];
+  const stepArr = new Float64Array(ids.length), gathered = new Gathered();
   ids.forEach((id, k) => {
     const rec = held.get(id), lv = useLive ? liveColumnFor(id) : undefined;
     stepArr[k] = (rec && rec.step > 0 ? rec.step : undefined) ?? lv?.step ?? 1;
@@ -179,32 +155,19 @@ function raster(message: Extract<WorkerIn, { type: 'raster' }>): void {
       let at = 0;
       for (let c = 0; c < rec.times.length; c++) {
         const n = rec.counts[c]!, t = rec.times[c]!;
-        if (!(lv && t >= lv.minute) && t + recordedStepMs > message.t0 && t < message.t1) {
-          colInst.push(k); colTime.push(t); colCount.push(n);
-          bins.push(rec.bins.subarray(at, at + n)); bid.push(rec.bid.subarray(at, at + n)); ask.push(rec.ask.subarray(at, at + n));
-        }
+        if (!(lv && t >= lv.minute) && t + recordedStepMs > message.t0 && t < message.t1) gathered.add(k, rec, t, at, n);
         at += n;
       }
     }
-    if (lv && lv.minute + COLUMN_MS > message.t0 && lv.minute < message.t1) {
-      colInst.push(k); colTime.push(lv.minute); colCount.push(lv.counts[0]!);
-      bins.push(lv.bins); bid.push(lv.bid); ask.push(lv.ask);
-    }
+    if (lv && lv.minute + COLUMN_MS > message.t0 && lv.minute < message.t1) gathered.add(k, lv, lv.minute, 0, lv.counts[0]!);
   });
-  const concat = <T extends Int32Array | Float32Array>(parts: T[], make: (n: number) => T): T => {
-    const out = make(parts.reduce((s, p) => s + p.length, 0)); let o = 0;
-    for (const p of parts) { out.set(p as never, o); o += p.length; }
-    return out;
-  };
   // Zoomed out, thin bins are a pixel or less and the walls in them vanish: smooth vertically once rows get under
   // 15 px tall (a Gaussian about 5 px wide). The raster has about one row per screen pixel, so sigma in rows is sigma in pixels.
   const finest = ids.length ? Math.min(...stepArr) : 0;
   const rowsPerBin = finest > 0 ? finest / ((message.p1 - message.p0) / message.h) : Infinity;
   const sigma = message.smooth && rowsPerBin < SMOOTH_BELOW_ROWS ? SMOOTH_SIGMA_ROWS : 0;
   const prep = lap();
-  const data = kernels!.rasterColumns({ steps: stepArr, colInst: Uint32Array.from(colInst), colTime: Float64Array.from(colTime), colCount: Uint32Array.from(colCount),
-    bins: concat(bins, n => new Int32Array(n)), bid: concat(bid, n => new Float32Array(n)), ask: concat(ask, n => new Float32Array(n)),
-    stepMs: recordedStepMs, t0: message.t0, t1: message.t1, p0: message.p0, p1: message.p1, w: message.w, h: message.h, sigma });
+  const data = kernels!.rasterColumns({ steps: stepArr, ...gathered.columns(), stepMs: recordedStepMs, t0: message.t0, t1: message.t1, p0: message.p0, p1: message.p1, w: message.w, h: message.h, sigma, spreadFar: false });
   // In coins, the kernel's dollars (and its dollar cut of faint smoothed cells) each over the price of its row, before the percentiles.
   const coins = message.coins === true;
   if (coins) gridInCoins(data, message.w, message.h, message.p0, message.p1);
@@ -222,13 +185,12 @@ interface GroupPrepared {
 }
 
 /**
- * Non-classic raster ('apart' and 'walls'): splits enabled instruments into spot and perpetual groups, applies the comb fix (`fixedColumn`),
+ * Non-classic raster ('apart' and 'walls'): splits enabled instruments into spot and perpetual groups, has the kernel undo the merge's comb (`spreadFar`),
  * runs the existing WASM kernel once per group with the shared sigma, scores each group in dollars before any coins conversion,
  * merges group scores by max, sums the group grids into `data`, and returns per-group legend bounds in dollars.
  */
 function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'apart' | 'walls'): void {
   const started = performance.now();
-  fixedGen++;
   let mark = started;
   const lap = (): number => { const now = performance.now(), took = now - mark; mark = now; return took; };
   const held = recorded.current, recordedStepMs = recorded.stepMs, useLive = recordedStepMs === COLUMN_MS;
@@ -260,40 +222,21 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   if (spotIds.length) groupList.push(prepare('spot', spotIds));
   if (perpIds.length) groupList.push(prepare('perp', perpIds));
 
-  const concat = <T extends Int32Array | Float32Array>(parts: T[], make: (n: number) => T): T => {
-    const out = make(parts.reduce((s, p) => s + p.length, 0)); let o = 0;
-    for (const p of parts) { out.set(p as never, o); o += p.length; }
-    return out;
-  };
   const runGroup = (group: GroupPrepared, t0: number, t1: number, p0: number, p1: number, w: number, h: number, skipEmpty: boolean): Float32Array | null => {
-    const colInst: number[] = [], colTime: number[] = [], colCount: number[] = [];
-    const bins: Int32Array[] = [], bid: Float32Array[] = [], ask: Float32Array[] = [];
-    group.entries.forEach(({ id, rec, lvMinute, lv }, k) => {
+    const gathered = new Gathered();
+    group.entries.forEach(({ rec, lvMinute, lv }, k) => {
       if (rec) {
-        const key = `${id}|${recordedStepMs}|${rec.step}`;
         let at = 0;
         for (let c = 0; c < rec.times.length; c++) {
           const n = rec.counts[c]!, t = rec.times[c]!;
-          if (!(lv && t >= lvMinute) && t + recordedStepMs > t0 && t < t1) {
-            const col = fixedColumn(key, rec, t, at, n);
-            colInst.push(k); colTime.push(t); colCount.push(col.bins.length);
-            bins.push(col.bins); bid.push(col.bid); ask.push(col.ask);
-          }
+          if (!(lv && t >= lvMinute) && t + recordedStepMs > t0 && t < t1) gathered.add(k, rec, t, at, n);
           at += n;
         }
       }
-      if (lv && lvMinute + COLUMN_MS > t0 && lvMinute < t1) {
-        const col = fixedColumn(`live|${id}|${lv.step}`, lv, lvMinute, 0, lv.counts[0]!);
-        colInst.push(k); colTime.push(lvMinute); colCount.push(col.bins.length);
-        bins.push(col.bins); bid.push(col.bid); ask.push(col.ask);
-      }
+      if (lv && lvMinute + COLUMN_MS > t0 && lvMinute < t1) gathered.add(k, lv, lvMinute, 0, lv.counts[0]!);
     });
-    if (skipEmpty && colInst.length === 0) return null;
-    return kernels!.rasterColumns({
-      steps: group.steps, colInst: Uint32Array.from(colInst), colTime: Float64Array.from(colTime), colCount: Uint32Array.from(colCount),
-      bins: concat(bins, n => new Int32Array(n)), bid: concat(bid, n => new Float32Array(n)), ask: concat(ask, n => new Float32Array(n)),
-      stepMs: recordedStepMs, t0, t1, p0, p1, w, h, sigma,
-    });
+    if (skipEmpty && gathered.size === 0) return null;
+    return kernels!.rasterColumns({ steps: group.steps, ...gathered.columns(), stepMs: recordedStepMs, t0, t1, p0, p1, w, h, sigma, spreadFar: true });
   };
 
   // For 'walls', compute pixel mids once across all active instruments (recorded trimmed before live + live) and the widened gap plan.
@@ -332,7 +275,7 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
   const groups: RasterGroup[] = [];
   let data: Float32Array | null = null;
   let score: Float32Array | null = null;
-  const pairBuf = groupList.length ? new Float32Array(cells) : null;
+  const pairBuf = scale === 'walls' && groupList.length ? new Float32Array(cells) : null;
   const now = performance.now();
   const auto = message.auto !== false, force = message.force === true, spanP = message.spanP ?? (message.p1 - message.p0);
   const lit = message.lit ?? 0.01;
@@ -341,20 +284,15 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
 
   for (const group of groupList) {
     const gGrid = runGroup(group, message.t0, message.t1, message.p0, message.p1, message.w, message.h, false)!;
-    const v = sumPairs(gGrid, pairBuf!);
-    let gScore: Float32Array;
     if (scale === 'apart') {
-      const q = quantiles(gGrid);
-      const b = nextBaseline(apartBaselines.get(group.kind) ?? null, q, { auto, force, spanP, now, coins: false, floor: 1 });
-      if (b) {
-        if (!message.preview) apartBaselines.set(group.kind, b);
-        groups.push({ kind: group.kind, lo: b.lo, hi: b.hi });
-        gScore = apartScores(v, b.lo, b.hi);
-      } else {
-        if (!message.preview) apartBaselines.delete(group.kind);
-        gScore = new Float32Array(cells).fill(SCORE_SENTINEL);
-      }
+      const b = nextBaseline(apartBaselines.get(group.kind) ?? null, quantiles(gGrid), { auto, force, spanP, now, coins: false, floor: 1 });
+      if (!message.preview) { if (b) apartBaselines.set(group.kind, b); else apartBaselines.delete(group.kind); }
+      score ??= new Float32Array(cells).fill(SCORE_SENTINEL);
+      if (b) { groups.push({ kind: group.kind, lo: b.lo, hi: b.hi }); apartInto(gGrid, b.lo, b.hi, score, data); }
+      else if (data) for (let i = 0; i < data.length; i++) data[i]! += gGrid[i]!;
+      data ??= gGrid;
     } else {
+      const v = sumPairs(gGrid, pairBuf!);
       let gap: WallsGap | null = null;
       if (geom && mids && stripDraws.size > 0) {
         const sv: number[] = [], sd: number[] = [], sx: number[] = [], sy: number[] = [];
@@ -391,17 +329,15 @@ function rasterScaled(message: Extract<WorkerIn, { type: 'raster' }>, scale: 'ap
         gap = { sv, sd, sx, sy, n: geom.n };
       }
       const res = wallsScores(v, message.w, message.h, { p0: message.p0, p1: message.p1 }, mids!, lit, gap, box, sigma);
-      gScore = res.s;
       if (res.info) groups.push({ kind: group.kind, lo: res.info.m, hi: res.info.Hfar });
-    }
-    if (!data) { data = gGrid; score = gScore; }
-    else {
-      for (let i = 0; i < data.length; i++) data[i]! += gGrid[i]!;
-      score = mergeScores(score!, gScore, score!);
+      if (!data) { data = gGrid; score = res.s; }
+      else {
+        for (let i = 0; i < data.length; i++) data[i]! += gGrid[i]!;
+        score = mergeScores(score!, res.s, score!);
+      }
     }
   }
   if (!data) { data = new Float32Array(cells * 2); score = new Float32Array(cells).fill(SCORE_SENTINEL); }
-  pruneFixed();
   const coins = message.coins === true;
   if (coins) gridInCoins(data, message.w, message.h, message.p0, message.p1);
   const kernel = lap();

@@ -21,7 +21,7 @@ The panel shows the whole prompt before you copy it: read it first.
 - **Git**: [git-scm.com/downloads](https://git-scm.com/downloads).
 - **Node.js 22.13 or later on the 22 line, or 23.4 or later**; the current LTS is best: [nodejs.org/en/download](https://nodejs.org/en/download).
   Older versions cannot load the database module the server keeps its history in.
-- **About 2 GB of disk** for a week of history across some 25 markets (it stays about that size: the oldest day goes as a new one comes).
+- **About 3 GB of disk** for a week of history across some 25 markets (it stays about that size: the oldest day goes as a new one comes).
 - A few minutes for the first build.
 
 ## By hand

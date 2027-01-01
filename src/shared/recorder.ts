@@ -58,6 +58,18 @@ export interface ColumnStore {
   /** Insert missing columns atomically with `INSERT OR IGNORE`, returning the minute timestamps SQLite accepted. */
   saveMissing?(instrumentId: string, columns: readonly Column[], step: number): number[];
 }
+/**
+ * Windows of several minutes merged once and kept on disk (the server's, `server/v2/rolls.mts`): each as `query` merges it from its minutes,
+ * for the instrument's price step `grid`.
+ */
+export interface KeptWindows {
+  has(instrumentId: string, stepMs: number, t: number, grid: number): boolean;
+  /** The window `t` (`n` 0: it has no minutes), or undefined where it is not kept. */
+  window(instrumentId: string, stepMs: number, t: number, grid: number): Column | undefined;
+  /** These minutes are about to be written: what holds them is let go. */
+  forget(instrumentId: string, minutes: readonly number[]): void;
+  prune(beforeMs: number): void;
+}
 /** A minute's bins put on another step (shared/history-hour.ts `rebin`). */
 export type Rebin = (c: { bins: Int32Array; bid: Float32Array; ask: Float32Array; step: number }, step: number) => { bins: Int32Array; bid: Float32Array; ask: Float32Array };
 /** An open minute: the USD per bin summed over its `n` samples, and the tracker summed over its `ltN` samples (null until the first). */
@@ -193,6 +205,9 @@ function mergeDepth(columns: readonly Column[], start: number, end: number, t: n
   return finish(t, n, bins, bidSum, askSum, minBinUsd);
 }
 
+/** A window that was looked at and has no minutes. */
+export const emptyWindow = (t: number): Column => ({ t, n: 0, bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) });
+
 /** The index of the first column at or after `t` (columns oldest first). */
 function firstFrom(list: readonly Column[], t: number): number {
   let lo = 0, hi = list.length;
@@ -236,6 +251,8 @@ export interface RecorderOptions {
   coldCacheBins?: number;
   /** How many minutes of trackers read back from the store are kept for the next question (COLD_LT_MINUTES). */
   coldLtMinutes?: number;
+  /** Merged windows kept on disk (a server that reads back). */
+  rolls?: KeptWindows | null;
   /** Leave the store's columns to `loading` (the server reads them in turns, `server/v2/start.mts`) rather than read them in the constructor. */
   defer?: boolean;
 }
@@ -279,6 +296,8 @@ export class DepthRecorder {
   readonly #minBinUsd: number;
   /** Merged windows that have ended, by instrument, step and start, weighed in bins. */
   readonly #merged: KeptCache<Column>;
+  /** The windows kept on disk: what `#merged` does not hold is looked for there before its minutes are read. */
+  readonly #rolls: KeptWindows | null;
   /** How long reading columns back from the store has taken since the start (ms): the columns route logs each slice's share (`SLOW_LOG`). */
   #readMs = 0;
 
@@ -288,11 +307,11 @@ export class DepthRecorder {
    */
   readonly loading: Loading<{ instrumentId: string; column: Column; step: number }> | null = null;
 
-  constructor({ store = null, now = Date.now, steps = new Map(), retentionMs = RETENTION_MS, memoryMs = retentionMs, minBinUsd = MIN_BIN_USD, mergedCacheBins = MERGED_CACHE_BINS, coldCacheBins = COLD_CACHE_BINS, coldLtMinutes = COLD_LT_MINUTES, defer = false }: RecorderOptions = {}) {
+  constructor({ store = null, now = Date.now, steps = new Map(), retentionMs = RETENTION_MS, memoryMs = retentionMs, minBinUsd = MIN_BIN_USD, mergedCacheBins = MERGED_CACHE_BINS, coldCacheBins = COLD_CACHE_BINS, coldLtMinutes = COLD_LT_MINUTES, rolls = null, defer = false }: RecorderOptions = {}) {
     this.#merged = new KeptCache(mergedCacheBins, now); this.#coldHours = new KeptCache(coldCacheBins, now); this.#coldLt = new KeptCache(coldLtMinutes, now);
     this.#store = store; this.#now = now; this.steps = steps; this.#retentionMs = retentionMs; this.#minBinUsd = minBinUsd;
     this.#readsBack = store !== null && typeof store.range === 'function' && typeof store.extent === 'function' && memoryMs < retentionMs;
-    this.#memoryMs = this.#readsBack ? memoryMs : retentionMs;
+    this.#memoryMs = this.#readsBack ? memoryMs : retentionMs; this.#rolls = this.#readsBack ? rolls : null;
     const start = now();
     this.#cutoff = start - retentionMs;
     if (store) {
@@ -374,6 +393,8 @@ export class DepthRecorder {
     const last = list[list.length - 1];
     if (last && last.t >= column.t) return;
     list.push(column);
+    // Hours old where the machine slept: its block may have been merged without it. Before it is written, as in `heal`.
+    this.#rolls?.forget(id, [column.t]);
     this.#persist(id, column, pending.step);
   }
 
@@ -482,6 +503,8 @@ export class DepthRecorder {
     let acceptedTimes: number[];
     if (this.#store) {
       if (!this.#store.saveMissing) return [];
+      // First, as the two are two files: stopped between them, a block is merged once more, and none stays that lacks a minute.
+      this.#rolls?.forget(instrumentId, prepared.map(c => c.t));
       acceptedTimes = this.#store.saveMissing(instrumentId, prepared, localStep);
     } else {
       acceptedTimes = prepared.map(c => c.t);
@@ -615,7 +638,7 @@ export class DepthRecorder {
     this.#coldHours.deleteWhere(key => hourOf(key) < cutoff);
     this.#coldLt.deleteWhere(key => hourOf(key) < cutoff);
     if (extent) { this.#extent = extent; this.#heldFrom = Math.max(this.#heldFrom, held); }
-    this.#store?.prune(cutoff);
+    this.#store?.prune(cutoff); this.#rolls?.prune(cutoff);
   }
 
   /**
@@ -625,13 +648,40 @@ export class DepthRecorder {
    * and nothing for a time far outside the recording (near 4e23 ms an hour added to a time leaves it as it was, and the hours never end).
    * The store's extent is read again at every prune, before memory lets go of anything, so it holds every minute that memory does not.
    */
-  #columnsIn(instrumentId: string, from: number, to: number): Column[] {
+  #columnsIn(instrumentId: string, from: number, to: number, keep = true): Column[] {
     const list = this.columns.get(instrumentId) ?? [], held = Math.min(list[0]?.t ?? Infinity, this.#pending.get(instrumentId)?.t ?? Infinity);
     const inMemory = list.slice(firstFrom(list, from), firstFrom(list, to));
     const stored = this.#readsBack ? this.#extent.get(instrumentId) : undefined;
     if (!stored || from >= held) return inMemory;
-    const back = this.#readBack(instrumentId, Math.max(from, this.#cutoff, stored.first), Math.min(to, held, stored.last + COLUMN_MS), held);
+    const lo = Math.max(from, this.#cutoff, stored.first), hi = Math.min(to, held, stored.last + COLUMN_MS);
+    const back = keep ? this.#readBack(instrumentId, lo, hi, held) : this.#store!.range!(instrumentId, lo, hi);
     return back.length ? [...back, ...inMemory] : inMemory;
+  }
+
+  /** The minutes of [from, to), from memory and the store, which are read once and not kept for a question (`rolls.mts`). */
+  minutes(instrumentId: string, from: number, to: number): Column[] { return this.#columnsIn(instrumentId, from, to, false); }
+  /** Every window of `stepMs` in [from, to) (each on a window's start) as `query` merges it from `minutes` (oldest first); one without any has `n` 0. */
+  windowsOf(minutes: readonly Column[], from: number, to: number, stepMs: number): Column[] {
+    const out: Column[] = [];
+    for (let t = from, at = firstFrom(minutes, from); t < to; t += stepMs) {
+      let stop = at; while (stop < minutes.length && minutes[stop]!.t < t + stepMs) stop++;
+      out.push(stop > at ? mergeWindow(minutes, at, stop, t, this.#minBinUsd) : emptyWindow(t));
+      at = stop;
+    }
+    return out;
+  }
+
+  /** The ended window `t` where it is kept: in memory, or on disk, from where it is taken into memory. */
+  #keptWindow(id: string, stepMs: number, t: number, close: boolean): Column | undefined {
+    const key = windowKey(id, stepMs, t, close), held = this.#merged.get(key);
+    if (held || !this.#onDisk(id, stepMs, t, close)) return held;
+    const kept = this.#rolls!.window(id, stepMs, t, this.steps.get(id)!);
+    if (kept) this.#merged.set(key, kept, weight(kept));
+    return kept;
+  }
+  /** Whether the ended window `t` is kept on disk. One that began before the retention has lost minutes since. */
+  #onDisk(id: string, stepMs: number, t: number, close: boolean): boolean {
+    return this.#rolls !== null && !close && t >= this.#cutoff && this.#rolls.has(id, stepMs, t, this.steps.get(id) ?? 0);
   }
 
   /**
@@ -740,7 +790,7 @@ export class DepthRecorder {
     const settled = Math.min(Math.floor(this.#now() / COLUMN_MS) * COLUMN_MS, open ? open.t : Infinity);
     const whole = (t: number): boolean => t >= from && t + stepMs <= to && t + stepMs <= settled;
     const keyOf = (t: number): string => windowKey(instrumentId, stepMs, t, close);
-    const isKept = (t: number): boolean => whole(t) && this.#merged.has(keyOf(t));
+    const isKept = (t: number): boolean => whole(t) && (this.#merged.has(keyOf(t)) || this.#onDisk(instrumentId, stepMs, t, close));
     // Only the windows between the first minute held (in memory or the store) and the last have any.
     const list = this.columns.get(instrumentId) ?? [], stored = this.#extent.get(instrumentId);
     const earliest = Math.min(list[0]?.t ?? Infinity, stored?.first ?? Infinity, openColumn?.t ?? Infinity);
@@ -749,7 +799,7 @@ export class DepthRecorder {
     // Window by window: a kept one as it was (a window found to have no minutes is kept too, as an empty column that is not answered, so
     // a sparse instrument does not send every frame back to the store); a run of the others is merged from its minutes, read in one pass.
     for (let t = Math.floor(Math.max(from, earliest) / stepMs) * stepMs; t < last;) {
-      const hit = whole(t) ? this.#merged.get(keyOf(t)) : undefined;
+      const hit = whole(t) ? this.#keptWindow(instrumentId, stepMs, t, close) : undefined;
       if (hit) { if (hit.n > 0) out.push(hit); t += stepMs; continue; }
       let end = t + stepMs;
       while (end < last && !isKept(end)) end += stepMs;
@@ -759,7 +809,7 @@ export class DepthRecorder {
         let stop = at; while (stop < columns.length && columns[stop]!.t < w + stepMs) stop++;
         const column = stop > at ? close ? closeOf(columns[stop - 1]!, w) : mergeWindow(columns, at, stop, w, this.#minBinUsd) : null;
         if (column) out.push(column);
-        if (whole(w)) { const kept = column ?? { t: w, n: 0, bins: new Int32Array(0), bid: new Float32Array(0), ask: new Float32Array(0) }; this.#merged.set(keyOf(w), kept, weight(kept)); }
+        if (whole(w)) { const kept = column ?? emptyWindow(w); this.#merged.set(keyOf(w), kept, weight(kept)); }
         at = stop;
       }
       t = end;
@@ -803,8 +853,15 @@ export class DepthRecorder {
     const last = Math.min(to, Math.max(list[list.length - 1]?.t ?? -Infinity, stored?.last ?? -Infinity, openT ?? -Infinity) + COLUMN_MS);
     for (let t = Math.floor(Math.max(from, earliest) / stepMs) * stepMs; t < last;) {
       if (!keeps(t)) { t += stepMs; continue; }
+      // One kept on disk is read from there, with those around it (`rolls.mts` keeps some hours of them in a piece).
+      if (this.#keptWindow(instrumentId, stepMs, t, close)) {
+        if (!this.#merged.has(windowKey(instrumentId, stepMs, t, close))) return true;
+        t += stepMs;
+        if (t < last && spent()) return false;
+        continue;
+      }
       let end = t + stepMs;
-      while (end < last && end - t < COLD_CHUNK_MS && keeps(end)) end += stepMs;
+      while (end < last && end - t < COLD_CHUNK_MS && keeps(end) && !this.#onDisk(instrumentId, stepMs, end, close)) end += stepMs;
       this.query(instrumentId, t, end, stepMs, close);
       if (!this.#merged.has(windowKey(instrumentId, stepMs, t, close))) return true;
       t = end;

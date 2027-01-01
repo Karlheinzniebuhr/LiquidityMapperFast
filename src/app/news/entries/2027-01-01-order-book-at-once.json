@@ -1,0 +1,19 @@
+{
+ "id": "2027-01-01-order-book-at-once",
+ "date": "2027-01-01",
+ "kind": "better",
+ "text": {
+  "en": "Switching the heat map from Liquidations to Order book no longer takes seconds: the page gets it ready in the background while Liquidations is shown. On large screens the Order book heat map is also drawn several times faster.",
+  "de": "Der Wechsel der Heatmap von Liquidationen zu Orderbuch dauert nicht mehr sekundenlang: Die Seite bereitet sie im Hintergrund vor, während Liquidationen zu sehen ist. Auf großen Bildschirmen wird die Orderbuch-Heatmap außerdem um ein Vielfaches schneller gezeichnet.",
+  "es": "Cambiar el mapa de calor de Liquidaciones a Libro de órdenes ya no tarda segundos: la página lo prepara en segundo plano mientras se muestra Liquidaciones. En pantallas grandes, el mapa de calor del Libro de órdenes también se dibuja varias veces más rápido.",
+  "fr": "Passer la heatmap de Liquidations à Carnet d'ordres ne prend plus plusieurs secondes : la page la prépare en arrière-plan pendant que Liquidations est affiché. Sur les grands écrans, la heatmap Carnet d'ordres se dessine aussi plusieurs fois plus vite.",
+  "it": "Passare da Liquidazioni a Libro degli ordini nella heatmap non richiede più diversi secondi: la pagina la prepara in background mentre è mostrato Liquidazioni. Sugli schermi grandi la heatmap Libro degli ordini viene anche disegnata diverse volte più velocemente.",
+  "ja": "ヒートマップを清算からオーダーブックに切り替えるとき、何秒も待たなくてよくなりました。清算を表示しているあいだに、ページがバックグラウンドで準備しておきます。大きな画面では、オーダーブックのヒートマップの描画も数倍速くなりました。",
+  "ko": "히트맵을 청산에서 호가창으로 바꿀 때 더 이상 몇 초씩 걸리지 않습니다. 청산이 표시되는 동안 페이지가 백그라운드에서 미리 준비합니다. 큰 화면에서는 호가창 히트맵도 몇 배 더 빠르게 그려집니다.",
+  "pt": "Trocar o mapa de calor de Liquidações para Livro de ofertas não leva mais vários segundos: a página o prepara em segundo plano enquanto Liquidações está na tela. Em telas grandes, o mapa de calor do Livro de ofertas também é desenhado várias vezes mais rápido.",
+  "ru": "Переключение тепловой карты с «Ликвидаций» на «Стакан заявок» больше не занимает несколько секунд: страница готовит её в фоне, пока показаны «Ликвидации». На больших экранах тепловая карта «Стакан заявок» к тому же рисуется в несколько раз быстрее.",
+  "tr": "Isı haritasında Tasfiyeler'den Emir defteri'ne geçmek artık saniyeler sürmüyor: Tasfiyeler gösterilirken sayfa onu arka planda hazırlıyor. Büyük ekranlarda Emir defteri ısı haritası ayrıca birkaç kat daha hızlı çiziliyor.",
+  "uk": "Перемикання теплової карти з «Ліквідацій» на «Стакан заявок» більше не триває кілька секунд: сторінка готує її у фоні, поки показано «Ліквідації». На великих екранах теплова карта «Стакан заявок» до того ж малюється в кілька разів швидше.",
+  "zh": "将热力图从“强平”切换到“订单簿”不再需要等待数秒：显示“强平”时，页面会在后台提前准备好。在大屏幕上，订单簿热力图的绘制速度也快了数倍。"
+ }
+}

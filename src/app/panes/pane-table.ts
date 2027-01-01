@@ -556,6 +556,8 @@ export class PaneTable {
 
   /** Let go of the row lit here, held by a finger's tap or under the pointer (the pane no longer drawn, or the reading taken elsewhere). */
   release(): void { this.#held = false; this.#light(-1); }
+  /** How to light the row again that is lit now, or none. */
+  keeps(): () => void { const row = this.#hover, col = this.#hoverCol, held = this.#held; return () => { this.#held = held; this.#light(row, col); }; }
 
   /**
    * Draw it where it fits; where it went, or null where it does not. The card's bold lines are measured in the font's heavier face. At rest its lines

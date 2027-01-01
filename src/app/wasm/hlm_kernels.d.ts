@@ -24,15 +24,18 @@ export function merge_by_distance(lo: Float64Array, usd: Float64Array, mid: numb
  * that falls inside the row's price band. `steps[i]` is instrument `i`'s grid step; `col_inst[c]` names a
  * column's instrument; `bins/bid/ask` hold every column's entries back to back (`col_count[c]` each).
  *
- * A pixel column that lies wholly inside one recorded column takes that column's value with weight exactly 1, so
- * the sum over instruments is computed once per recorded time slot and written to all of the slot's interior
- * pixel columns; only the (at most two) pixel columns that straddle a slot boundary need per-instrument weights.
- * Zoomed out, a slot spans dozens of pixel columns, which is where the time used to go.
+ * The recorded columns of one time are a slot. Where a slot is wider than a pixel column, the sum over its instruments is worked out and
+ * smoothed once and goes to all the pixel columns it touches, to the two it only partly fills by the time it has in them. Where slots are
+ * narrower, a pixel column adds up the ones that fall in it.
  *
- * `sigma` (rows; 0 for none) smooths the result vertically as `blur_rows` would, but on the per-slot sums and the few boundary
- * columns instead of on every pixel column: identical pixel columns are blurred once.
+ * The sums are made `LANES` at a time in a small buffer whose rows lie side by side as the raster's do, and the raster is written row by
+ * row. Written straight into it, each value of a pixel column is a row (some 20 KB) away from the last one, and a raster of four million
+ * cells spent most of its time waiting for memory (2026-12-30).
+ *
+ * `sigma` (rows; 0 for none) smooths the result vertically as `blur_rows` would. `spread_far` gives each entry of the far book back to all the
+ * bins the merge took it from (`Bins::add`).
  */
-export function raster_columns(steps: Float64Array, col_inst: Uint32Array, col_time: Float64Array, col_count: Uint32Array, bins: Int32Array, bid: Float32Array, ask: Float32Array, step_ms: number, t0: number, t1: number, p0: number, p1: number, w: number, h: number, sigma: number): Float32Array;
+export function raster_columns(steps: Float64Array, col_inst: Uint32Array, col_time: Float64Array, col_count: Uint32Array, bins: Int32Array, bid: Float32Array, ask: Float32Array, step_ms: number, t0: number, t1: number, p0: number, p1: number, w: number, h: number, sigma: number, spread_far: boolean): Float32Array;
 
 /**
  * Spread USD levels over a fixed price grid, one output row of `nbins` bins per instrument.
@@ -50,7 +53,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly blur_rows: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly merge_by_distance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => void;
-    readonly raster_columns: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number) => void;
+    readonly raster_columns: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number) => void;
     readonly spread_levels: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;

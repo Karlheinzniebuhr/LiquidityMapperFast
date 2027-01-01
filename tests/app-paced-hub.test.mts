@@ -138,6 +138,27 @@ test('on the server\'s page open interest and the bubbles wait for the map\'s fi
   } finally { h.restore(); }
 });
 
+test('the hub says whether all that a view wants is in: not while it is asked for, nor before a zoom has rested', async () => {
+  const h = await harness(true);
+  try {
+    let go: () => void = () => {};
+    h.source.hold = new Promise<void>(resolve => { go = resolve; });
+    const first = h.hub.loadColumns(h.live(24), 180);
+    assert.equal(h.hub.columnsIn, false, 'asked for');
+    await h.hub.loadColumns(h.live(24), 180);
+    assert.equal(h.hub.columnsIn, false, 'under way');
+    go(); await first;
+    assert.equal(h.source.asked.length, 1);
+    await wait(320);
+    await h.hub.loadColumns(h.live(24), 180);
+    assert.equal(h.hub.columnsIn, true);
+    assert.equal(h.source.asked.length, 1, 'and that asks for nothing');
+    // Another step: the view is asked for once it has rested, and is not in before.
+    await h.hub.loadColumns(h.live(48), 180);
+    assert.equal(h.hub.columnsIn, false);
+  } finally { h.restore(); }
+});
+
 test('a map covered by a phone\'s tab asks for no columns, so nothing waits for them', async () => {
   const h = await harness(true);
   try {
@@ -147,6 +168,19 @@ test('a map covered by a phone\'s tab asks for no columns, so nothing waits for 
     assert.equal(h.hub.mapFirst(), false, 'covered: nothing waits');
     await h.hub.loadOi();
     assert.ok(h.source.oiAsked > 0, 'open interest is read at once');
+  } finally { h.restore(); }
+});
+
+test('under the liquidation levels nothing waits for the book\'s columns, which are read later there; with a Depth pane it does', async () => {
+  const h = await harness(true);
+  try {
+    h.store.set({ oiMarkets: 'chart', layer: 'liquidation' });
+    assert.equal(h.hub.mapFirst(), false);
+    assert.equal(h.hub.firstColumnsPending(), false);
+    await h.hub.loadOi();
+    assert.ok(h.source.oiAsked > 0, 'open interest is read at once');
+    h.store.set({ show: { ...h.store.state.show, depth: true } });
+    assert.equal(h.hub.mapFirst(), true, 'the Depth pane draws from the columns');
   } finally { h.restore(); }
 });
 

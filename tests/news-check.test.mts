@@ -15,6 +15,12 @@ test('a change of the page needs an entry, and one entry is enough for what is p
   assert.deepEqual(left(commit(A, 'fix: the kernels', 'crates/hlm-kernels/src/lib.rs')), [A]);
 });
 
+test('a part of the page that not every edition has is a change like any other, and its entry may lie beside it', () => {
+  assert.deepEqual(left(commit(A, 'feat: a part', 'src/app/closed/index.ts')), [A]);
+  assert.deepEqual(left(commit(A, 'feat: a part', 'src/app/closed/index.ts', 'src/app/closed/news/entries/2026-12-17-a-part.json')), []);
+  assert.deepEqual(left(commit(A, 'fix: its entry', '-src/app/closed/news/entries/2026-12-17-a-part.json')), []);
+});
+
 test('what is not in the published page needs none', () => {
   assert.deepEqual(left(commit(A, 'fix: x', 'src/server/v2/api.mts', 'docs/reference.md', 'tests/a.test.mts', 'AGENTS.md', '.github/workflows/pages.yml')), []);
   assert.deepEqual(left(commit(A, 'fix: the list itself', 'src/app/news/panel.ts')), []);

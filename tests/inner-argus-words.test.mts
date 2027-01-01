@@ -1,13 +1,17 @@
 // What Argus says (src/app/inner/argus-words.ts), in English. Every figure is invented.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeZone } from '../src/app/format.ts';
+import { ArgusKey } from '../src/app/inner/argus-clock.ts';
 import { argusHelp } from '../src/app/inner/argus-help.ts';
 import { legendLines } from '../src/app/inner/argus-paint.ts';
 import { argusNow, countFor } from '../src/app/inner/argus-state.ts';
-import { clockWords, countWords, endWords, kindCount, kindName, kindPhrase, kindShort, legendWords, markWords, moveText, neverSays, noticeWords, sinceWords, type Says } from '../src/app/inner/argus-words.ts';
+import { clockWords, countWords, endWords, kindCount, kindName, kindPhrase, kindShort, legendWords, lookedAt, markWords, moveText, neverSays, noticeWords, rowParts, rowWords, sinceWords, type Says } from '../src/app/inner/argus-words.ts';
 import type { ArgusFile, ArgusKind, ArgusWarning } from '../src/app/inner/files.ts';
+import { FakePage, type FakeElement } from './fake-dom.mts';
 
+// A day in the middle of a year: a date of last year is written with its year.
+mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 5, 17, 15) });
 setTimeZone('utc');
 const MIN = 60_000, HOUR = 60 * MIN, NOW = Date.now(), T = Math.floor(NOW / (24 * HOUR)) * 24 * HOUR + 10 * HOUR, KINDS: ArgusKind[] = ['bigger', 'wakes', 'storm'];
 const warning = (t: number, kind: ArgusKind = 'bigger', came: boolean | null = null): ArgusWarning => ({ t, kind, before: 0.41, after: came === null ? null : 1.32, open: 50_000, high: 50_600, low: 49_800, came });
@@ -17,6 +21,14 @@ test('the legend speaks only while a warning runs or Argus is overdue, and a run
   assert.equal(legendWords(says([], T)), ''); for (const s of ['replay', 'loading', 'missing'] as const) assert.equal(legendWords(s), '');
   assert.equal(legendWords(says([warning(T)], T + 18 * MIN)), 'Argus · bigger move than the last hour · 42 min left');
   assert.equal(legendWords(says([], T + 22 * MIN, T + MIN)), 'Argus last checked at 10:01'); assert.equal(legendWords(says([warning(T)], T + 30 * MIN, T + MIN)), 'Argus · bigger move than the last hour · 30 min left');
+});
+test('until it has been read, its row in a phone\'s Settings takes the room of what it says as a rule, and no longer', () => {
+  const page = new FakePage(), done = page.install();
+  try {
+    const key = new ArgusKey(() => { /* not pressed */ }), row = (key.root as unknown as FakeElement).querySelector('.ar-says')!, room = (): string | undefined => row.querySelector('.ar-room')?.textContent;
+    key.say('loading'); assert.equal(room(), 'No warning. Checked 00:00'); assert.ok(row.classList.contains('waits')); assert.equal(row.querySelectorAll('span')[1]!.textContent, 'Loading…');
+    for (const [says_, words] of [[says([], T), 'No warning. Checked 10:00'], ['missing', 'Argus cannot be reached right now.']] as const) { key.say(says_); assert.equal(room(), undefined); assert.ok(!row.classList.contains('waits')); assert.equal(row.textContent, words); }
+  } finally { done(); }
 });
 test('two that overlap are both named, with the minutes of the one that ends last; two of a kind once', () => {
   assert.equal(legendWords(says([warning(T), warning(T + 20 * MIN, 'storm')], T + 30 * MIN)), 'Argus · one of the biggest hours in recent weeks · bigger move than the last hour · 50 min left');
@@ -31,6 +43,16 @@ test('too long for the room beside the chart\'s keys, the legend goes on in a ne
 test('the clock says its state in full, to the pointer and to a screen reader', () => {
   assert.equal(clockWords(says([], T, T - MIN)), 'No warning. Checked 09:59'); assert.equal(clockWords(says([warning(T, 'wakes')], T + 18 * MIN)), 'Unusually big hour after a calm one. 42 min left, until 11:00');
   assert.equal(clockWords(says([], T + HOUR, T)), 'Argus last checked at 10:00'); assert.equal(clockWords('replay'), 'Argus is paused during a replay.'); assert.equal(clockWords('missing'), 'Argus cannot be reached right now.'); assert.equal(clockWords('loading'), 'Loading…');
+});
+test('its row in a phone\'s Settings says a running warning in the few words it has room for, and anything else as the clock does', () => {
+  assert.equal(rowWords(says([warning(T)], T + 18 * MIN)), 'Bigger move · 42 min left'); assert.equal(rowWords(says([warning(T, 'wakes')], T + 18 * MIN)), 'Big after a calm hour · 42 min left');
+  assert.equal(rowWords(says([warning(T), warning(T + 20 * MIN, 'storm')], T + 30 * MIN)), 'One of the biggest · Bigger move · 50 min left');
+  for (const s of [says([], T, T - MIN), says([], T + HOUR, T), 'replay', 'loading', 'missing'] as Says[]) assert.equal(rowWords(s), clockWords(s));
+  // Its lines end between the parts, never within one: a language that says "of warnings, none" would read "warnings" at a glance.
+  for (const parts of [['Предупреждений нет. ', 'Проверено 20:38'], ['警告なし。', '20:38 に確認'], ['One of the biggest · ', 'Bigger move · ', '50 min left'], ['Argus last checked at 10:01'], ['Noch 42 Min.']]) assert.deepEqual(rowParts(parts.join('')), parts);
+  assert.deepEqual(rowParts(''), []);
+  // The date of an earlier day is one piece, whatever dots a language puts in it.
+  assert.match(lookedAt(T - 24 * HOUR, T), /^\w{3}\u00a0\d+\u00a010:00$/); for (const date of ['30. Dez. 20:38', '30 дек. 20:38', '30 de dez. 20:38'].map(s => s.replaceAll(' ', '\u00a0'))) assert.deepEqual(rowParts(`Keine Warnung. Geprüft um ${date}`), ['Keine Warnung. ', `Geprüft um ${date}`]);
 });
 test('a mark says its kind and its moment, several in one how many they are and from when to when', () => {
   const day = (t: number): string => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(t);

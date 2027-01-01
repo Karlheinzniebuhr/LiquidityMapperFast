@@ -18,6 +18,7 @@ import { TOUCH_HINT_MS } from '../../shared/levels.ts';
 import { COLUMNS_PER_REQUEST } from '../../shared/columns.ts';
 import { DepthRecorder, COLUMN_MS, COLD_CACHE_BINS, HOT_MS, MERGED_CACHE_BINS, RETENTION_MS, SAMPLE_MS, STALE_MS } from './recorder.mts';
 import { SqliteColumnStore } from './store.mts';
+import { RolledColumns } from './rolls.mts';
 import { encodeColumns, encodeLevels, encodeLt, encodeTape } from './wire.mts';
 import { validHalf } from '../../shared/lt-windows.ts';
 import { TAPE_BATCH_MAX, packTape } from '../../shared/tape.ts';
@@ -106,6 +107,8 @@ const FILL_STEP_MS = 10 * 60_000;
 const SUMS_FILL_TURN_MS = 25;
 /** How long after starting the server's own jobs begin (`lane.run`), and how long one of their turns works before it waits for the next. */
 const JOBS_AFTER_MS = 3_000, JOB_TURN_MS = 10;
+/** How often the merged order books are brought up to date after that, and how many blocks of a book one job of it makes. */
+const ROLL_EVERY_MS = 10 * 60_000, ROLL_BLOCKS = 24;
 /** The most flow history one request may ask for: what the recorder keeps in memory, and a few thousand seconds per instrument cost 8 bytes each. */
 const MAX_FLOW_SPAN_MS = 36 * 3_600_000, MAX_FLOW_INSTRUMENTS = 40;
 /** The most a minute-totals request may span: everything the store keeps (a week), at 20 bytes a minute per instrument. */
@@ -172,7 +175,7 @@ const BAD_LS_PERIOD = 'period must be milliseconds, more than 0';
 
 /** The data plane's recordings: its stores, and the recorders that hold what they keep. */
 interface V2Recordings {
-  store: SqliteColumnStore | null; recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream;
+  store: SqliteColumnStore | null; rolls: RolledColumns | null; recorder: DepthRecorder; footprint: FootprintRecorder; prints: PrintStream; liquidations: LiquidationStream;
   flow: FlowRecorder; coverage: TradeCoverage; absorption: AbsorptionRecorder;
 }
 
@@ -186,8 +189,11 @@ function openRecordings({ dataDir, persist = true }: V2Options, defer: boolean):
   const db = persist ? path.join(dataDir, 'depth-v2.sqlite') : null;
   // Each opened on its own clock in the slow log (`open <recording>`): what a constructor reads before its turns begin holds the start.
   const opened = <T,>(name: string, open: () => T): T => { const t0 = performance.now(), made = open(); slow.slice(`open ${name}`, t0); return made; };
+  // The columns merged into wider windows, each once (rolls.mts). They are derived from the store: without them the server merges as it goes.
+  let rolls: RolledColumns | null = null;
+  if (persist) try { rolls = opened('rolls', () => new RolledColumns(path.join(dataDir, 'depth-rolls.sqlite'))); } catch (error) { console.error('v2: the merged order books cannot be kept:', error); }
   // A day of columns in memory; older ones are read back from the store when a question reaches them, and kept (COLD_COLUMN_BINS).
-  const recorder = opened('depth', () => new DepthRecorder({ store, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS, defer }));
+  const recorder = opened('depth', () => new DepthRecorder({ store, rolls, memoryMs: HOT_MS, coldCacheBins: COLD_COLUMN_BINS, mergedCacheBins: MERGED_COLUMN_BINS, defer }));
   const footprint = opened('footprint', () => new FootprintRecorder(db, Date.now, HOT_MS, defer));
   const prints = opened('prints', () => new PrintStream(db, Date.now, defer));
   /** Liquidations from the venues that publish them (shared/liquidations.ts). */
@@ -197,7 +203,7 @@ function openRecordings({ dataDir, persist = true }: V2Options, defer: boolean):
   const coverage = opened('coverage', () => new TradeCoverage(db, Date.now, defer));
   /** Absorption candidates (see shared/absorption.ts): every fill the builder took, once each. */
   const absorption = opened('absorption', () => new AbsorptionRecorder(db));
-  return { store, recorder, footprint, prints, liquidations, flow, coverage, absorption };
+  return { store, rolls, recorder, footprint, prints, liquidations, flow, coverage, absorption };
 }
 
 /** What is left of each recording to read, in the order the start reads them, with the name the log gives each. */
@@ -210,7 +216,7 @@ const loadingsOf = (r: V2Recordings) => [['depth', r.recorder.loading], ['covera
  */
 export function attachV2(app: App, options: V2Options, recordings: V2Recordings = openRecordings(options, false), ownUpgrade = true): V2Handle {
   const { dataDir, liveMs = 250, persist = true, heartbeatMs = HEARTBEAT_MS, oiSampling = false, priceHistoryGet = webGet, fullDepthMake, mcp = process.env.HLM_MCP !== '0' } = options;
-  const { store, recorder, footprint, prints, liquidations, flow, coverage, absorption } = recordings;
+  const { store, rolls, recorder, footprint, prints, liquidations, flow, coverage, absorption } = recordings;
   const defaults = process.env.HLM_DEFAULT_VENUES;
   // The coin list for the page's coin picker, rebuilt here daily (the server itself records BTC only).
   const coins = persist ? new CoinList(path.join(dataDir, 'coins.json'), path.join(process.cwd(), 'dist', 'coins.json')) : null;
@@ -261,6 +267,14 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
         if (performance.now() - t0 >= JOB_TURN_MS) { await turn(); t0 = performance.now(); }
       }
     }
+  };
+  // The merged order books: what has ended since, or minutes came to later, some blocks a job, so another job waits for no more than those.
+  let rolling = false, lastRoll = Date.now();
+  const roll = async (): Promise<void> => {
+    if (!rolls || rolling) return;
+    rolling = true; lastRoll = Date.now();
+    for (let made = 1; made > 0;) { made = 0; await lane.enqueue('rolls', async turn => { made = await rolls.build(recorder, turn, ROLL_BLOCKS); }); }
+    rolling = false;
   };
   /** Every order completed since the last dust batch, for the clients that asked for it (`tapeClients`), at most a batch's worth. */
   let tapeOut: MarketOrder[] = [], tapeSeq = 0;
@@ -487,6 +501,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       }
     }
     if (now - lastPrune >= 3_600_000) { lastPrune = now; const t0 = performance.now(); recorder.prune(now); slow.slice('prune depth', t0); }
+    if (now - lastRoll >= ROLL_EVERY_MS) void roll();
     const fresh = prints.takeFresh(), found = absorption.takeFresh(), forced = liquidations.takeFresh();
     // Taken whether or not anyone listens, so the changed seconds do not pile up while nobody is connected.
     const flowItems = now - lastFlowPush >= FLOW_SEC ? flow.take() : [];
@@ -1165,7 +1180,8 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     if (footprint.sumsFilled) console.log(`footprint: sums kept for ${footprint.sumsFilled} stored minutes in ${((performance.now() - began) / 1000).toFixed(1)} s`);
   };
   // The jobs, from JOBS_AFTER_MS after the start, in this order: the lists (a size line through a minute without its list is drawn from the
-  // boxes), the absorption hours (the column's first question packs what it needs itself meanwhile), the tracker's days, the sums (once a build).
+  // boxes), the absorption hours (the column's first question packs what it needs itself meanwhile), the tracker's days, the sums (once a build), the
+  // merged order books (a week of them once, about a minute's work).
   let resolveHealReady!: () => void;
   const healReady = new Promise<void>(resolve => { resolveHealReady = resolve; });
   const jobsDelay = options.healReadyDelayMs ?? JOBS_AFTER_MS;
@@ -1175,6 +1191,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
     list.push(['absorption', turn => absorption.warm(turn)], ['tracker', warmLt]);
     if (persist) list.push(['sums', fillSums]);
     void lane.run(list);
+    void roll();
     resolveHealReady();
   }, jobsDelay);
   jobs.unref();
@@ -1310,7 +1327,7 @@ export function attachV2(app: App, options: V2Options, recordings: V2Recordings 
       clearInterval(loop); clearTimeout(jobs); resolveHealReady(); lane.close(); healer.close(); syncFar([]); fullDepth.close(); oiSampler?.close(); coins?.close(); (app.server as Server).off('upgrade', onUpgrade);
       for (const client of wss.clients) client.terminate();
       // Each part gets its turn even when one of them fails, so what can still be written is (the open minutes and the open orders are written here).
-      for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close(), () => member?.close()]) {
+      for (const part of [() => takeOrders(true), () => recorder.flush(), () => store?.close(), () => rolls?.close(), () => lsStore?.close(), () => footprint.close(), () => coverage.close(), () => prints.close(), () => liquidations.close(), () => flow.close(), () => absorption.close(), () => flowSources.close(), () => extra.close(), () => member?.close()]) {
         try { part(); } catch (error) { console.error('v2 shutdown:', error); }
       }
       slow.note('closed');
@@ -1348,7 +1365,7 @@ export async function installV2Async(app: App, options: V2Options, signal?: Abor
       // Nothing was taken yet, so a recorder's flush has nothing to write. Each is closed on its own, so one that fails does not keep the others open.
       for (const [, loading] of loadingsOf(recordings)) loading?.cancel();
       const r = recordings;
-      for (const part of [() => r.recorder.flush(), () => r.store?.close(), () => r.footprint.close(), () => r.coverage.close(), () => r.prints.close(), () => r.liquidations.close(), () => r.flow.close(), () => r.absorption.close()]) {
+      for (const part of [() => r.recorder.flush(), () => r.store?.close(), () => r.rolls?.close(), () => r.footprint.close(), () => r.coverage.close(), () => r.prints.close(), () => r.liquidations.close(), () => r.flow.close(), () => r.absorption.close()]) {
         try { part(); } catch (closeError) { console.error('v2: closing the recordings after a start that did not finish:', closeError); }
       }
     }

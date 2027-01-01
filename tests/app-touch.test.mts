@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GestureRecognizer, axisPinchScale, type GestureHandlers, type PinchInfo, type Pt } from '../src/app/touch.ts';
+import { FakeElement, FakeEvent } from './fake-dom.mts';
+import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../src/app/touch.ts';
+import { pageClock } from './page-clock.mts';
 
 /** A clock and a timer list that the test advances by hand. */
 function rig(handlers: GestureHandlers = {}) {
@@ -11,7 +13,7 @@ function rig(handlers: GestureHandlers = {}) {
     down: p => log.push(`down ${p.x},${p.y}`),
     tap: p => log.push(`tap ${p.x},${p.y}`),
     doubleTap: p => log.push(`double ${p.x},${p.y}`),
-    hold: p => log.push(`hold ${p.x},${p.y}`),
+    hold: p => { log.push(`hold ${p.x},${p.y}`); return () => { log.push('taken back'); }; },
     holdMove: p => log.push(`holdMove ${p.x},${p.y}`),
     holdEnd: p => log.push(`holdEnd ${p.x},${p.y}`),
     panStart: p => log.push(`panStart ${p.x},${p.y}`),
@@ -43,6 +45,54 @@ test('a quick touch that stays put is a tap', () => {
   assert.deepEqual(log, ['down 50,60', 'tap 52,61']);
   advance(1000);
   assert.equal(log.length, 2, 'the hold timer was cancelled by the lift');
+});
+
+// With its own timers. A page at work hears of the lift when the work is done, and a moment later still: here the finger does it within 80 ms, and the page is told a second late.
+test('what a busy page hears late is no hold: a short tap is a tap, told of when the finger landed, and a quick swipe a pan; a finger that rests is a hold', t => {
+  const { awake, busy } = pageClock(t), work = (): void => { busy(1000); awake(80); };
+  const log: string[] = [], g = new GestureRecognizer({ tap: (p, began) => log.push(`tap ${p.x} of ${began}`), hold: p => { log.push(`hold ${p.x}`); }, holdEnd: () => log.push('holdEnd'), panStart: p => log.push(`pan ${p.x}`), panEnd: () => log.push('panEnd') }), said = (): string[] => log.splice(0), p = { x: 50, y: 60 };
+  g.pointerDown(1, p, 5000); work(); g.pointerUp(1, p, 5080); assert.deepEqual(said(), ['tap 50 of 5000']);
+  g.pointerDown(1, p, 8000); work(); g.pointerMove(1, { x: 90, y: 60 }, 8040); g.pointerUp(1, { x: 140, y: 60 }, 8080); assert.deepEqual(said(), ['pan 50', 'panEnd']);
+  g.pointerDown(1, p, 11_000); awake(419); assert.deepEqual(said(), []); awake(1); assert.deepEqual(said(), ['hold 50']); g.pointerUp(1, p, 11_600); assert.deepEqual(said(), ['holdEnd']); awake(1000); assert.deepEqual(said(), []);
+});
+
+test('a tap told of so late that a hold was shown for it is a tap all the same, as the finger\'s own times say: what the hold showed is taken back first', () => {
+  const { g, log, advance } = rig(), p = { x: 50, y: 60 }, said = (): string[] => log.splice(0);
+  g.pointerDown(1, p, 0); advance(1000); g.pointerUp(1, p, 90); assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdEnd 50,60', 'taken back', 'tap 50,60']);
+  g.pointerDown(1, p, 200); advance(1000); g.pointerUp(1, p, 290); assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdEnd 50,60', 'taken back', 'double 50,60']);
+  // One held as long as a hold takes, and one that went on from there, are what they were shown as.
+  g.pointerDown(1, p, 5000); advance(1000); g.pointerUp(1, p, 5420); assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdEnd 50,60']);
+  g.pointerDown(1, p, 8000); advance(1000); g.pointerMove(1, { x: 90, y: 60 }, 8420); g.pointerUp(1, { x: 90, y: 60 }, 8450); assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdMove 90,60', 'holdEnd 90,60']);
+  // One that went on before that swiped: the chart goes along with it from where it landed.
+  g.pointerDown(1, p, 12_000); advance(1000); g.pointerMove(1, { x: 55, y: 60 }, 12_100); g.pointerMove(1, { x: 90, y: 60 }, 12_400); g.pointerUp(1, { x: 90, y: 60 }, 12_600);
+  assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdMove 55,60', 'holdEnd 55,60', 'taken back', 'panStart 50,60', 'pan 40,0 -> 90,60', 'panEnd 0.00,0.00']);
+});
+
+test('a hold the page was at work through is shown when the finger lifts, and is no tap; without a hold to show it is one', () => {
+  const { g, log } = rig(), p = { x: 50, y: 60 }, said = (): string[] => log.splice(0);
+  g.pointerDown(1, p, 0); g.pointerUp(1, { x: 53, y: 60 }, 420); assert.deepEqual(said(), ['down 50,60', 'hold 50,60', 'holdEnd 53,60']);
+  g.pointerDown(1, p, 1000); g.pointerUp(1, p, 1419); assert.deepEqual(said(), ['down 50,60', 'tap 50,60'], 'a moment less is a tap');
+  const plain = rig({ hold: undefined } as unknown as GestureHandlers); plain.g.pointerDown(1, p, 0); plain.g.pointerUp(1, p, 5000); assert.deepEqual(plain.log, ['down 50,60', 'tap 50,60']);
+});
+
+test('a finger that lay there long enough before it went on leads what a hold shows, also where the page hears of both only afterwards', () => {
+  const { g, log } = rig(), p = { x: 50, y: 60 }, said = (): string[] => log.splice(0), end = 'panEnd 0.00,0.00';
+  g.pointerDown(1, p, 0); g.pointerMove(1, { x: 90, y: 60 }, 420); g.pointerMove(1, { x: 120, y: 60 }, 450); g.pointerUp(1, { x: 120, y: 60 }, 480); assert.deepEqual(said(), ['down 50,60', 'hold 90,60', 'holdMove 90,60', 'holdMove 120,60', 'holdEnd 120,60']);
+  // Where the browser does not say when it went on, it swipes, and so it does where there is nothing to hold.
+  g.pointerDown(1, p, 2000); g.pointerMove(1, { x: 90, y: 60 }, 2600, false); g.pointerUp(1, { x: 90, y: 60 }, 2800); assert.deepEqual(said(), ['down 50,60', 'panStart 50,60', 'pan 40,0 -> 90,60', end]);
+  const plain = rig({ hold: undefined } as unknown as GestureHandlers); plain.g.pointerDown(1, p, 0); plain.g.pointerMove(1, { x: 90, y: 60 }, 5000); assert.deepEqual(plain.log, ['down 50,60', 'panStart 50,60', 'pan 40,0 -> 90,60']);
+});
+
+test('of many moves the browser made one of, the first that goes anywhere says whether the finger had lain there; once that is settled the last is enough', () => {
+  const { g, log } = rig(), el = Object.assign(new EventTarget(), { style: {}, setPointerCapture() { /* none to hold */ }, hasPointerCapture: () => false, getBoundingClientRect: () => ({ left: 10, top: 20 }) }), said = (): string[] => log.splice(0);
+  const send = (type: string, x: number, at: number, way?: readonly (readonly [number, number])[]): void => {
+    const one = (px: number, t: number): object => ({ clientX: px + 10, clientY: 80, timeStamp: t }), e = new Event(type);
+    for (const [k, value] of Object.entries({ ...one(x, at), pointerId: 1, pointerType: 'touch', ...(way ? { getCoalescedEvents: () => way.map(([px, t]) => one(px, t)) } : {}) })) Object.defineProperty(e, k, { value }); el.dispatchEvent(e);
+  };
+  const stop = bindTouch(el as unknown as HTMLElement, g);
+  send('pointerdown', 50, 0); send('pointermove', 120, 900, [[52, 100], [80, 200], [120, 900]]); send('pointerup', 120, 1000); assert.deepEqual(said(), ['down 50,60', 'panStart 50,60', 'pan 30,0 -> 80,60', 'pan 40,0 -> 120,60', 'panEnd 0.00,0.00'], 'a slow drag, told of when it is nearly over');
+  send('pointerdown', 50, 2000); send('pointermove', 120, 2900, [[52, 2100], [80, 2600], [120, 2900]]); send('pointermove', 160, 2920, [[140, 2910], [160, 2920]]); send('pointerup', 160, 3000); assert.deepEqual(said(), ['down 50,60', 'hold 80,60', 'holdMove 80,60', 'holdMove 120,60', 'holdMove 160,60', 'holdEnd 160,60'], 'a rest, and then a drag');
+  send('pointerdown', 50, 4000); send('pointermove', 120, 4900); send('pointerup', 120, 5000); assert.deepEqual(said().slice(0, 2), ['down 50,60', 'panStart 50,60'], 'a browser that does not tell them apart'); stop();
 });
 
 test('two taps close in time and place are a tap and then a double tap', () => {
@@ -154,6 +204,22 @@ test('a hold is ended when a second finger lands', () => {
   g.pointerDown(2, { x: 160, y: 100 }, now());
   assert.ok(log.includes('holdEnd 100,100'));
   assert.ok(log.includes('pinchStart'));
+});
+
+test('a finger that lifts elsewhere with no move told of is no tap, nor half of a double one', () => {
+  const r = rig(); r.g.pointerDown(1, { x: 50, y: 50 }, 0); r.g.pointerUp(1, { x: 120, y: 50 }, 80); assert.deepEqual(r.log, ['down 50,50']);
+  r.log.length = 0; r.g.pointerDown(1, { x: 120, y: 50 }, 200); r.g.pointerUp(1, { x: 120, y: 50 }, 260); assert.deepEqual(r.log, ['down 120,50', 'tap 120,50']);
+});
+
+test('a finger whose lift is told to nobody is let go of: as its capture is lost, and at the latest as the next first finger lands', () => {
+  for (const told of [true, false]) {
+    const r = rig(), el = new FakeElement('canvas'); Object.assign(el, { getBoundingClientRect: () => ({ left: 0, top: 0 }), setPointerCapture() { /* - */ }, hasPointerCapture: () => false });
+    const end = bindTouch(el as unknown as HTMLElement, r.g), send = (type: string, pointerId: number, clientX: number, isPrimary = true): void => { el.dispatchEvent(Object.assign(new FakeEvent(type), { pointerId, clientX, clientY: 50, isPrimary, pointerType: 'touch' })); };
+    send('pointerdown', 1, 50); if (told) { send('lostpointercapture', 1, 50); assert.equal(r.g.active, false); }
+    r.log.length = 0; send('pointerdown', 2, 90); send('pointerup', 2, 90); send('lostpointercapture', 2, 90); assert.deepEqual(r.log, [...(told ? [] : ['cancel']), 'down 90,50', 'tap 90,50']);
+    // Two fingers still pinch, and two taps are a double one.
+    r.log.length = 0; send('pointerdown', 3, 90); send('pointerup', 3, 90); assert.equal(r.log.at(-1), 'double 90,50'); send('pointerdown', 4, 50); send('pointerdown', 5, 150, false); assert.equal(r.log.at(-1), 'pinchStart'); end();
+  }
 });
 
 test('cancel ends a pan without a fling and forgets the fingers', () => {

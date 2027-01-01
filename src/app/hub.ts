@@ -6,6 +6,7 @@ import { LiquidationBook, fromWire as liquidationFromWire, type Liquidation } fr
 import { LIQUIDATIONS_PER_ANSWER } from '../shared/liquidations.ts';
 import { FlowBook } from './flow-book.ts';
 import type { AppState, Store, CandleRow, Market, OiBar } from './store.ts';
+import { paneOn } from './pane-on.ts';
 import type { WorkerIn, WorkerOut, RasterGroup, RasterStats } from './worker/raster.worker.ts';
 import type { HeatScale } from './heatmap/scales.ts';
 import type { RasterPurpose } from './heatmap/scale-preview.ts';
@@ -362,17 +363,22 @@ export class Hub {
   #opening(): boolean { return this.#paced && this.#live !== null && this.#connection === 0; }
   /** The map is covered by a view of its own (a phone's Tape or Flow tab, set by the page): it asks for no columns, so nothing waits for them. */
   mapCovered = false;
+  /**
+   * Whether the map draws recorded columns at once: the order book's layer, or a Depth pane. Under the liquidation levels it reads them later,
+   * at a quiet moment (heatmap/ahead.ts), so nothing waits for them there either (2026-12-31: the history was asked for 10 s late).
+   */
+  #drawsColumns(): boolean { const state = this.store.state; return !this.mapCovered && (state.layer === 'liquidity' || paneOn(state, 'depth')); }
   /** Whether history reads still wait for the map's first columns (`MAP_FIRST_MS` on server, `MAP_FIRST_BROWSER_MS` on browser). */
   mapFirst(): boolean {
     const cap = this.source.kind === 'browser' ? MAP_FIRST_BROWSER_MS : MAP_FIRST_MS;
-    return this.#paced && !this.mapCovered && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < cap;
+    return this.#paced && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < cap && this.#drawsColumns();
   }
   /**
    * Whether the map's first columns are not drawn yet (for `MAP_FIRST_MS` at most), whatever the source: reads only scripts want (their
    * candles from the exchange, `scriptHistory`) wait for it, on a page reading the exchanges itself too. Not while the map is covered (a
    * phone's Tape or Flow tab: it draws no columns to wait for), nor on a hub that paces nothing (Sol, code review 2026-11-10, round 3).
    */
-  firstColumnsPending(): boolean { return this.#paced && !this.mapCovered && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < MAP_FIRST_MS; }
+  firstColumnsPending(): boolean { return this.#paced && !this.#mapWaited && this.columnsVersion === 0 && performance.now() - this.#bornAt < MAP_FIRST_MS && this.#drawsColumns(); }
   #tapeOn = false;
   /** Ask the source for every order (the trade dust) or stop it; what is held stays until the page goes. */
   setTape(on: boolean): void {
@@ -2076,6 +2082,8 @@ export class Hub {
     finally { this.#flowMinutesLoading = false; this.onFlowChanged(); }
   }
 
+  /** Whether the last `loadColumns` found all that its view wants held and read by the worker: nothing to ask for, under way or still to come. */
+  columnsIn = false;
   /**
    * Make sure recorded columns cover `view` (with margin) at a resolution suited to `widthPx`, each instrument on its own account
    * (`ColumnHolds.plan`): one not held for the view is asked for whole and no other is, so a book that comes back after a flap asks for
@@ -2085,6 +2093,7 @@ export class Hub {
    * days (Research_Findings.md).
    */
   async loadColumns(view: Bounds, widthPx: number): Promise<void> {
+    this.columnsIn = false;
     const books = this.mapBooks().map(book => book.id);
     const archiveMin = this.source.archiveMinStep?.() ?? undefined;
     // Compute step using live feed books (never letting an offline/disabled listed market poison `depthSinceOf` to Infinity on 1m/ETH/SOL).
@@ -2136,7 +2145,7 @@ export class Hub {
     // The source's clock: a page whose clock runs ahead would otherwise count the source's open minutes as settled and never ask for them again.
     const now = clock - this.#sourceSkew, settled = settledBefore(now, stepMs);
     const asks = holds.plan(ids, seen, stepMs, now, clock, stale);
-    if (!asks.length) return;
+    if (!asks.length) { this.columnsIn = stepMs === this.#columnsDrawn && !this.#columnsComing.has(stepMs); return; }
     const reach = columnReach(seen, stepMs);
     this.#columnsLoading = true;
     if (asks.some(ask => !ask.tail)) this.#columnsComing.delete(stepMs);

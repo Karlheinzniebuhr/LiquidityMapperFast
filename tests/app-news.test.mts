@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { backedKey } from '../src/app/backup.ts';
@@ -9,9 +9,9 @@ import { LANGUAGES } from '../src/app/i18n.ts';
 import { BUILT_IN_MAX, KINDS, NEWS_VERSION, SEEN_KEY, SEEN_MAX, TEXT_MAX, builtInIds, knows, newestFirst, readNews, type NewsSource } from '../src/app/news/news.ts';
 import { loadNews } from '../src/app/news/panel.ts';
 import { NewsSeen, readSeen, together } from '../src/app/news/seen.ts';
-import { entryProblems, newsFile, newsFiles, newsFilesOf, readEntries } from '../scripts/news-files.mts';
+import { NEWS, allEntries, entryProblems, newsFile, newsFiles, newsFilesOf, readEntries } from '../scripts/news-files.mts';
 
-const DIR = 'src/app/news/entries', CODES: readonly string[] = LANGUAGES.map(language => language.code);
+const DIR = NEWS[0], CODES: readonly string[] = LANGUAGES.map(language => language.code);
 const texts = (say: string): Record<string, string> => Object.fromEntries(CODES.map(code => [code, code === 'en' ? say : `${say} (${code})`]));
 const entry = (id: string, kind: NewsSource['kind'] = 'new', more: Partial<NewsSource> = {}): NewsSource => ({ id, date: id.slice(0, 10), kind, text: texts(`About ${id}.`), ...more });
 
@@ -32,12 +32,12 @@ test('no entry names a hue, or a market order by a word the packs do not use', (
     pt: /\b(verdes?|vermelh[oa]s?)\b/i, ru: /зел[её]н|красн/i, uk: /зелен|червон/i, tr: /yeşil|kırmızı|saldırgan/i, zh: /绿色|红色|主动买|主动卖/, ja: /緑|赤|積極的/, ko: /초록|빨간|녹색|적색|공격적/,
   };
   assert.deepEqual(Object.keys(never).sort(), [...CODES].sort());
-  for (const { id, text } of readEntries(DIR)) for (const code of CODES) assert.doesNotMatch(text[code]!, never[code]!, `${id} in ${code}`);
+  for (const { id, text } of allEntries(NEWS)) for (const code of CODES) assert.doesNotMatch(text[code]!, never[code]!, `${id} in ${code}`);
 });
 
 test('a text left in English is found by its letters in the languages with letters of their own', () => {
   const own: Record<string, RegExp> = { ru: /[а-яё]/i, uk: /[а-яіїєґ]/i, zh: /\p{Script=Han}/u, ja: /[\p{Script=Hiragana}\p{Script=Katakana}]/u, ko: /\p{Script=Hangul}/u };
-  for (const { id, text } of readEntries(DIR)) for (const [code, letters] of Object.entries(own)) assert.match(text[code]!, letters, `${id} in ${code}`);
+  for (const { id, text } of allEntries(NEWS)) for (const [code, letters] of Object.entries(own)) assert.match(text[code]!, letters, `${id} in ${code}`);
 });
 
 test('what is wrong with an entry is said', () => {
@@ -91,7 +91,8 @@ test('a list longer than the ids built in: an older entry neither lights the dot
 });
 
 test('the page\'s build has the plugin, and nothing else puts the files where a worker or a preload could hold them back', () => {
-  assert.match(readFileSync('vite.config.mts', 'utf8'), /plugins: \[[^\]]*newsFiles\(path\.resolve\('src\/app\/news\/entries'\)\)/);
+  assert.match(readFileSync('vite.config.mts', 'utf8'), /plugins: \[[^\]]*newsFiles\(\.\.\.NEWS\.map\(/);
+  assert.equal(DIR, 'src/app/news/entries');
   assert.doesNotMatch(readFileSync('src/app/index.html', 'utf8'), /news\//);
   // An old tab asks for the list, when the chunks of its build are gone from the site: its code must be in what the page already holds.
   assert.match(readFileSync('src/app/toolbar.ts', 'utf8'), /^import \{ toggleNews \} from '\.\/news\/panel\.ts';$/m);
@@ -108,6 +109,23 @@ test('a bad entry stops the build, which names every one of them', () => {
     write('notes.txt', 'x');
     assert.throws(() => readEntries(dir), (error: Error) => /2026-12-16-cut\.json/.test(error.message) && /2026-12-16-half\.json: no text in "de"/.test(error.message) && /notes\.txt: not an entry/.test(error.message) && !/good/.test(error.message));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the entries of a closed part come into the same list, from a folder of their own', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'lmf-news-')), dirs = ['open', 'closed'].map(name => path.join(root, name));
+  const write = (dir: string, id: string): void => { mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(entry(id))); };
+  try {
+    write(dirs[0]!, '2026-12-16-a');
+    assert.deepEqual(allEntries(dirs).map(({ id }) => id), ['2026-12-16-a'], 'the second folder need not be there');
+    assert.throws(() => allEntries([...dirs].reverse()), /ENOENT/, 'the first one has to');
+    write(dirs[1]!, '2026-12-17-b');
+    const emitted = new Map<string, string>(), { config, generateBundle } = newsFiles(...dirs) as unknown as { config(): { define: Record<string, string> }; generateBundle(this: { emitFile(file: { fileName: string; source: string }): void }): void };
+    generateBundle.call({ emitFile: ({ fileName, source }) => { emitted.set(fileName, source); } });
+    assert.deepEqual(readNews(JSON.parse(emitted.get('news/de.json')!))!.map(({ id }) => id), ['2026-12-17-b', '2026-12-16-a']);
+    assert.equal(JSON.parse(config().define.__NEWS_IDS__!), '2026-12-17-b 2026-12-16-a');
+    write(dirs[1]!, '2026-12-16-a');
+    assert.throws(() => allEntries(dirs), /2026-12-16-a in more than one of/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 // What a page makes of a fetched file -------------------------------------------------------------------------------------------------------------

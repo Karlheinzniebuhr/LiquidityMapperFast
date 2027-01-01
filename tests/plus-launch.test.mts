@@ -71,7 +71,7 @@ test('the presentation under the tiers: what Plus adds by name, the offer and th
     // What stays free: by name, the map needs no account, cancelled on Patreon.
     const trust = body.querySelector('.px-trust')!;
     assert.equal(trust.querySelector('.px-trust-lead')!.textContent, 'Everything else stays free: the map and its tools, the Macro view with its Compass, the live levels with stops and take profits, each trader group on its own, and today and the previous 7 UTC days of BTC liquidation-level history.');
-    assert.deepEqual(trust.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'The map needs no account', 'Cancel anytime on Patreon']);
+    assert.deepEqual(trust.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['The map and its tools are open source', 'The map needs no account', 'Cancel anytime on Patreon']);
     assert.ok(!/Paddle|free for now/i.test(body.textContent), 'no seller but Patreon, nothing free for now');
   } finally { done(); }
 });
@@ -130,7 +130,7 @@ test('off the tiers the presentation is as before: its three sections, no Patreo
     assert.deepEqual(body.querySelectorAll('.px-feat h2').map(h => h.id), ['px-f-history', 'px-f-layers', 'px-f-groups']);
     assert.equal(body.querySelector('.px-sub')!.textContent, 'Full liquidation history, stops, take profits and trader groups.');
     assert.ok(!body.textContent.includes('Patreon'));
-    assert.deepEqual(body.querySelector('.px-trust')!.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['Open source', 'No account', 'Cancel anytime']);
+    assert.deepEqual(body.querySelector('.px-trust')!.querySelectorAll('.px-trust-list li').map(li => li.textContent), ['The map and its tools are open source', 'No account', 'Cancel anytime']);
   } finally { done(); }
 });
 
@@ -147,7 +147,7 @@ test('the Plus page under the tiers: the offer, the join link and "Already a mem
 
 test('the About panel: the map needs no account, and Plus is a Patreon membership; no checkout', () => {
   const author = read('src/app/author.ts');
-  assert.match(author, /t\('LiquidityMapperFast is free to use, and the code is open source: the map needs no account and nothing to sign up for\.'\)/);
+  assert.match(author, /t\('LiquidityMapperFast is free to use\. The map and its tools are open source and need no account\.'\)/);
   assert.match(author, /Nothing you do here is sent anywhere except to log in to Plus, read its files with your pass or, if you turn on messages that arrive even when the page is closed, tell this site\\'s server where to send them \(your browser\\'s push address or your Telegram chat\)\. Plus is an optional paid Patreon membership\. It pays for the servers behind the page and gives you access to more of what they store\./);
   assert.ok(!/checkout/.test(author));
 });

@@ -30,6 +30,9 @@ export function itemsOf(select: HTMLSelectElement): MenuItem[] {
   });
 }
 
+/** Told of on a select once the list drawn for it by the page is closed. */
+export const LIST_CLOSED = 'listclosed';
+
 const previews = new WeakMap<HTMLSelectElement, (value: string | null) => void>();
 
 /** Register a preview handler for `select`'s page-drawn list (called with the hovered/focused option's value, or `null` when leaving without a choice). */
@@ -55,7 +58,7 @@ export function openSelectMenu(select: HTMLSelectElement, list = false): { close
       select.dispatchEvent(new Event('input', { bubbles: true }));
       select.dispatchEvent(new Event('change', { bubbles: true }));
     },
-  }, 'left', { title: selectTitle(select), keepPanel: true, list });
+  }, 'left', { title: selectTitle(select), keepPanel: true, list, onClose: () => { select.dispatchEvent(new Event(LIST_CLOSED)); } });
 }
 
 /**

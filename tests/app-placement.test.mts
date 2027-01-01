@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EDGE, FLOOR, GAP, STATUSBAR_CLEARANCE, anchorBox, besideBox, chooseSide, dragTo, floatingView, placeOn, raised } from '../src/app/placement.ts';
+import { EDGE, FLOOR, GAP, STATUSBAR_CLEARANCE, anchorBox, besideBox, chooseSide, clearOf, dragTo, floatingView, placeOn, raised } from '../src/app/placement.ts';
 
 // Where a panel opens and where it may be dragged, as numbers. The first case is measured: Karl's screen (3840 x 1970 at 150%, so 2560 x 1313
 // CSS pixels), the bar stats' settings button (then reading Stats) at 915-934, and the panel's contents about 1,990 px tall (the body alone was 1,922).
@@ -136,4 +136,14 @@ test('floatingView keeps tall floating panels cleanly above a visible desktop .s
   assert.deepEqual(floatingView(win, 0), win);
   assert.deepEqual(floatingView(win, 900), win);
   assert.deepEqual(floatingView({ width: 800, height: 220 }, 190), { width: 800, height: 220 });
+});
+
+test('a panel about a step at the chart\'s edge leaves the circle of a position opened lately in sight', () => {
+  // Karl's window of 2026-12-31: 2000 wide, now at 1068, the circle clicked at 1551 of the levels' column, the position opened that morning at 1050.
+  const view = { width: 2000, height: 1026 }, way = { left: 1061, top: 448, right: 1558, bottom: 462 }, opened = { left: 1035, top: 500, right: 1065, bottom: 530 };
+  const alone = besideBox(way, 700, 440, view); assert.ok(alone.left < opened.left && alone.left + 440 > opened.left, 'beside the way to the step alone it would stand over it');
+  const at = besideBox(clearOf(way, opened, 440), 700, 440, view); assert.equal(at.left + 440, opened.left - GAP); assert.equal(at.top, alone.top);
+  // One the panel does not reach, one with no room left of it, and one beyond the box: as it was.
+  for (const own of [{ ...opened, left: 500, right: 530 }, { ...opened, left: 1100, right: 1130 }]) assert.equal(clearOf(way, own, 440), way);
+  const narrow = { left: 480, top: 448, right: 700, bottom: 462 }; assert.equal(clearOf(narrow, { ...opened, left: 440, right: 470 }, 440), narrow);
 });

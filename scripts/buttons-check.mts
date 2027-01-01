@@ -23,8 +23,8 @@ const near = (alone: boolean, scale: number): number => Math.max(scale < 1.25 ? 
 /** The same for a drawing made of whole screen pixels, as Classic 95's are. Its "?" is nine of them wide where Chrome has no graphics card, as on GitHub's machine, and nine in a key of 24 stand half a pixel to one side, no nearer; with a card it is an even number. */
 const WHOLE = .51;
 
-/** On GitHub's machine four browsers at once, and after so many seconds no further visit starts: a slow one says what it left out, and passes. Here one at a time (`--at-once` says otherwise) and to the end, about six minutes: somebody works at this computer. */
-const LONG = process.env.CI ? 240 : Infinity, AT_ONCE = process.env.CI ? 4 : 1;
+/** On GitHub's machine four browsers at once, and after so many seconds no further visit starts: a slow one says what it left out, and passes (with two processors all of it took 207 seconds on 2026-12-30). Here one at a time (`--at-once` says otherwise) and to the end, about six minutes: somebody works at this computer. */
+const LONG = process.env.CI ? 330 : Infinity, AT_ONCE = process.env.CI ? 4 : 1;
 
 /** Buttons not judged in full, and why: `none` of it, or only the drawing's `height`. A new one belongs in lone-marks.css, not here. */
 const KEPT: readonly { readonly button: string; readonly asks: 'none' | 'height'; readonly why: string }[] = [
@@ -64,7 +64,7 @@ const VISITS: readonly Visit[] = [
     { name: 'sizes', go: show('ls: false, funding: false, lt: false, sizes: true, stats: true'), wait: 900, press: '.pane-head button' },
   ] },
   { name: 'a member\'s page', member: true, places: [{ name: 'the page', press: ALL }] },
-  { name: 'a member\'s phone', held: 'phone', member: true, places: [{ name: 'the Data window', go: `check.press('.plus-btn'); await wait(900); check.press('[data-focus="door-data"]')`, wait: 1800 }] },
+  { name: 'a member\'s phone', held: 'phone', member: true, places: [{ name: 'the plan\'s section of Settings', go: `check.press('.more-btn')`, wait: 900 }, { name: 'the Data window', go: `check.press('.plus-btn'); await wait(900); check.press('[data-focus="door-data"]')`, wait: 1800 }] },
   { name: 'its tools', places: [
     { name: 'the drawing tools', go: `check.press('.map-draw')`, wait: 500, press: '.draw-rail button' },
     { name: 'the replay', go: `check.press('.map-goto'); await wait(300); check.press(/Replay/)`, wait: 900 },

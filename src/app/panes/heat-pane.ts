@@ -3,6 +3,7 @@ import { HeatCanvas, heatRenderer } from '../heatmap/canvas.ts';
 import { buildLut } from '../heatmap/lut.ts';
 import { CONTRAST, baselineFor, clampContrast, colourWindow, heldInUnits, nextBaseline, type Baseline } from '../heatmap/window.ts';
 import type { HeatScale } from '../heatmap/scales.ts';
+import { BookAhead, aheadDraws } from '../heatmap/ahead.ts';
 import { PREVIEW_CACHE_IDLE_MS, boundsCover, cachedForView, keepOnlyScale, nextScaleToWarm, pruneScaleCache, routeRasterAnswer, scaleViewKey, type CachedScaleMeta, type RasterPurpose } from '../heatmap/scale-preview.ts';
 import type { RasterGroup, RasterStats } from '../worker/raster.worker.ts';
 import { gridRowPrice, rasterFloor } from '../heatmap/coins.ts';
@@ -71,6 +72,7 @@ import { paintWatermark } from '../watermark.ts';
 import { FOOTPRINT_SETTLE_MS, FootprintData, FootprintLod, VENUE_LINES, footprintLayout, footprintWant, paintFootprint, readBar, type FootprintLoad, rowCellAt, rowCellLines, statsMargin, visibilityFactor, type Bar as FootprintBar, type LodFrame, type RowCell } from './footprint.ts';
 import { besideRing, layoutInfo, measureInfoBox, paintInfoBox, wrapWithin, type InfoColor, type InfoLine, type InfoRect } from '../infobox.ts';
 import { TrapData, trapStatusText, trapText, type Trap } from '../traps.ts';
+import { onceAwakeFor } from '../press.ts';
 import { GestureRecognizer, axisPinchScale, bindTouch, type GestureHandlers, type PinchInfo, type Pt } from '../touch.ts';
 import { PRICE_SPAN_SHARE, TIME_SPAN_MS, fitPrices, focusWindow, followPrice, frameWindow, holdPixel, limitFactor, liveEdgeShown, priceAtEdge, priceHeldAfter, priceRef, regionAt, wheelZoom, zoomedView } from './heat-zoom.ts';
 import { goToBounds, goToTimeWindow, overviewFitPrices, sameBounds, type PriceFit } from './go-to.ts';
@@ -105,6 +107,7 @@ import { preRollMs } from '../size-history/model.ts';
 import { WARM_IDLE, WARM_LOOK_MS, warmAfter, warmLiquidationSpan, warmNext, type WarmState } from '../size-history/warm.ts';
 import { liquidationCover, type LiquidationDays } from '../liq-days.ts';
 import { quietMs } from '../quiet.ts';
+import { savesData } from '../history-window.ts';
 import { answerMedian, emphasisFloor, medianRow, splitStyles } from '../traded/emphasis.ts';
 import { BROWSER_RETENTION_MS, RETENTION_MS } from '../../shared/recorder.ts';
 import { MAX_BACK_MS, barMsFor, keyLines, neededFrom, type KeyLine } from '../keylevels/levels.ts';
@@ -277,13 +280,15 @@ type ProfileHit = { x0: number; room: number; row: number; max: number; rows: Ma
 type ProfileRowHit = { hit: ProfileHit; k: number; buy: number; sell: number };
 /**
  * Keep the click a browser makes of a tap (after the finger lifts) from landing on what the tap just opened under the finger: a menu's row
- * would be chosen, a sheet's scrim would close it. The first click within `ms` is dropped, wherever it lands.
+ * would be chosen, a sheet's scrim would close it. The first click within `ms` is dropped, wherever it lands, unless something went down before it
+ * (then it is of that press) or it is the keyboard's (it counts no clicks); opening it may keep the page at work, so that the click comes late
+ * (`onceAwakeFor`).
  */
 function swallowClick(ms = 400): void {
-  const drop = (e: MouseEvent): void => { e.preventDefault(); e.stopPropagation(); stop(); };
-  const stop = (): void => { clearTimeout(timer); document.removeEventListener('click', drop, true); };
-  document.addEventListener('click', drop, true);
-  const timer = setTimeout(stop, ms);
+  const drop = (e: MouseEvent): void => { if (e.detail === 0) return; e.preventDefault(); e.stopPropagation(); stop(); };
+  const stop = (): void => { over(); document.removeEventListener('click', drop, true); document.removeEventListener('pointerdown', stop, true); };
+  document.addEventListener('click', drop, true); document.addEventListener('pointerdown', stop, true);
+  const over = onceAwakeFor(ms, stop);
 }
 
 /** The width the price labels need for the coin on screen: BTC's fit the usual width, a coin priced in millionths needs about eleven characters. */
@@ -562,7 +567,7 @@ export interface EdgeMarks {
   hit(x: number, y: number, finger: boolean): boolean;
   /** The pointer is on one at `x`; null: it has left it. */
   point(x: number | null): void;
-  /** `began`: when the press did, or for a finger the earliest it can have (performance.now()); `origin`: the plot's corner in the window. */
+  /** `began`: when the press did (performance.now()); `origin`: the plot's corner in the window. */
   press(x: number, finger: boolean, began: number, origin: { readonly left: number; readonly top: number }): void;
 }
 
@@ -775,6 +780,8 @@ export class HeatPane {
     // The double click this may begin does not refit the chart.
     const box = this.overlay.getBoundingClientRect(); this.#drawClickAt = performance.now(); this.edgeMarks?.press(x, finger, began, { left: box.left + this.#left, top: box.top });
   }
+  /** A finger's tap on one of them, the second of two quick ones as well. */
+  #tapEdge(p: Pt, began: number): boolean { if (!this.#edgeMarkAt(p.x, p.y, true)) return false; this.#unpin(); this.#pressEdge(p.x, true, began); swallowClick(); return true; }
 
   /** The map's menu's rows about (px, py) seen through `view`, with what a choice needs; null where it would have none. */
   #menuRows(px: number, py: number, seen: Bounds, touch: boolean): { where: 'plot' | 'column' | 'scale'; items: MenuItem[]; t: number; price: number; bell: number | null; tpo: { select(id: string): void } | null } | null {
@@ -2203,15 +2210,13 @@ export class HeatPane {
     return mapIds(state, books);
   }
 
+  readonly #ahead = new BookAhead();
+  /** The raster last asked for was asked with every column of its view in. */
+  #rasteredWhole = false;
   #manageRaster(): void {
     const v = this.view;
     if (!(v.t1 > v.t0)) return;
-    const state = this.store.state, { heat } = state;
-    if (state.layer !== 'liquidity') {
-      // Order-book raster and scale warming are skipped while another layer is shown; keep depth columns loading only when a Depth pane uses them.
-      if (paneOn(state, 'depth')) void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
-      return;
-    }
+    const state = this.store.state, { heat } = state, shown = state.layer === 'liquidity';
     const ids = this.#enabledIds();
     const smooth = heat.smooth === 'auto', coins = inCoins();
     const scale = this.#targetScale(state);
@@ -2230,12 +2235,21 @@ export class HeatPane {
     // What is live is drawn again every second and a half, or, where a raster takes long (days of many venues), no more often than leaves the
     // worker seven eighths of its time: there the live minute is a pixel or two at the edge, and a whole raster every 1.5-2 s of 0.5-0.7 s
     // kept a third of a core busy for it (Research_Findings.md). New columns, a pan or a zoom are drawn at once whatever this says.
-    const stale = this.#rasteredVersion !== this.#dataVersion || this.#rasteredKey !== key || scaleMismatch || performance.now() - this.#lastRasterAt > Math.max(1_500, 8 * this.hub.busyMs);
+    const now = performance.now(), changed = this.#rasteredVersion !== this.#dataVersion || this.#rasteredKey !== key || scaleMismatch;
+    const stale = changed || now - this.#lastRasterAt > Math.max(1_500, 8 * this.hub.busyMs);
+    // Under another layer the book's columns are read for a Depth pane alone, and its picture is made ahead at a quiet moment (heatmap/ahead.ts).
+    const ahead = !shown && ids.length > 0 && !savesData()
+      && this.#ahead.due({ now, view: v, follows: state.followLive, live: v.t1 > pageNow(), key: `${key}|${this.#dataVersion}`, fits: !outside && !changed && this.#rasteredWhole, madeAt: this.#lastRasterAt, quietMs: quietMs(now) });
+    if (!shown && !ahead) {
+      if (paneOn(state, 'depth')) void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
+      return;
+    }
     // A new view of other venues, scale or size takes a new colour window; a pan, a zoom or a switch of the units only asks for a new raster.
     if (this.#previewScale === null && this.#baselineKey !== view) { this.#baselineKey = view; this.#forceBaseline = true; }
-    void this.hub.loadColumns(v, this.plotW).catch(error => console.error('column load failed', error));
-    if (!ids.length) return;
-    if (outside || stale) {
+    void this.hub.loadColumns(v, this.plotW).catch(error => { console.error('column load failed', error); if (ahead) this.#ahead.failed(performance.now()); });
+    const whole = this.hub.columnsIn;
+    if (!ids.length || (ahead && !aheadDraws({ whole, some: this.hub.columnsVersion > 0, news: outside || changed, since: now - this.#lastRasterAt }))) return;
+    if (outside || stale || ahead) {
       const spanT = v.t1 - v.t0, spanP = v.p1 - v.p0;
       const bounds: Bounds = { t0: v.t0 - spanT * 0.2, t1: v.t1 + spanT * 0.2, p0: v.p0 - spanP * 0.2, p1: v.p1 + spanP * 0.2 };
       const cap = Math.min(2600, this.gl.maxSize);
@@ -2246,7 +2260,7 @@ export class HeatPane {
         ? (previewing ? { scale: 'classic', preview: true } : undefined)
         : { scale, lit: heat.lit / 100, spot, auto: heat.auto, force: previewing ? false : this.#forceBaseline, spanP, view: { t0: v.t0, t1: v.t1, p0: v.p0, p1: v.p1 }, ...(previewing ? { preview: true } : {}) };
       if (this.hub.raster(ids, bounds, w, h, smooth, coins, scaleReq, { purpose: 'draw', viewKey: vk, dataVersion: this.#dataVersion })) {
-        this.#lastRasterAt = performance.now();
+        this.#lastRasterAt = performance.now(); this.#rasteredWhole = whole;
         if (!previewing || !scaleMismatch) { this.#rasteredVersion = this.#dataVersion; this.#rasteredKey = key; }
       }
       return;
@@ -8049,15 +8063,14 @@ export class HeatPane {
       // A finger landing ends a fling, and what the hand did before is decided now (as the next frame would), so neither the fling's distance nor
       // a pan's not yet settled is counted into the gesture the finger starts.
       down: () => { this.#stopFling(); if (this.#settlePending && !this.#followHeld()) this.#settleFollow(); },
-      tap: p => {
+      tap: (p, began) => {
         // A tap on a table (a tablet) shows its buttons and its corner; one elsewhere puts them away.
         const table = this.#tablesFree() ? this.#tableUnder(p.x, p.y, true) : null;
         if (table) { this.#unpin(); this.#hoverTable(table.table.id); return; }
         if (this.#tableHover !== null) { this.#hoverTable(null); return; }
         // Placing an anchor: a tap shows where it would go, and Place here puts it there (a finger covers the candle it lands on).
         if ((this.store.state.vwapAnchoring || this.store.state.profileAnchoring) && p.x >= 0 && p.x <= this.plotW && p.y <= this.plotH) { this.onAnchorPreview?.(this.view.tOf(p.x, this.plotW)); return; }
-        // (A finger that stayed longer than this would have been a hold: touch.ts.)
-        if (this.#edgeMarkAt(p.x, p.y, true)) { this.#unpin(); this.#pressEdge(p.x, true, performance.now() - 420); swallowClick(); return; }
+        if (this.#tapEdge(p, began)) return;
         if (this.#bands.onHeader(p.x, p.y) || this.#onHiddenTag(p.x, p.y)) { this.onTopProfile(); return; }
         // The pinned card takes a finger's taps too: near its close key (a finger's reach around it) one lets it go, anywhere on it one does nothing.
         const pinned = this.#pinRect;
@@ -8074,10 +8087,10 @@ export class HeatPane {
         if (pinned) { this.#unpinCard(); return; }
         if (this.#pinActive() && Math.hypot(this.#pin!.x - p.x, this.#pin!.y - p.y) < 28) this.#unpin(); else this.#pinAt(p);
       },
-      // A tap on the box soon after the tap that pinned it, near it, is a double tap to the recogniser: still the box's, not a refit.
-      doubleTap: p => { if (this.#openTouchBox(p)) return; if (this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return; this.#unpin(); this.fit(); },
+      // A tap on the box soon after the tap that pinned it, near it, is a double tap to the recogniser: still the box's, not a refit; so is one on a mark beside the mark tapped before.
+      doubleTap: (p, began) => { if (this.#tapEdge(p, began) || this.#openTouchBox(p)) return; if (this.draw?.placing || this.store.state.vwapAnchoring || this.store.state.profileAnchoring || performance.now() - this.#drawClickAt < 600) return; this.#unpin(); this.fit(); },
       // A short tick under the finger says the hold registered (where the browser allows it: it wants the page to have been used first).
-      hold: p => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8); this.#pinAt(p); },
+      hold: p => { const again = this.#reads(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8); this.#pinAt(p); return again; },
       holdMove: p => this.#pinAt(p),
       panStart: p => {
         this.#unpin();
@@ -8188,6 +8201,11 @@ export class HeatPane {
     this.#pin = null; this.#profileHover = null; this.#tradedHover = null;
     if (this.store.state.hover?.touch) this.store.set({ hover: null });
     this.invalidate();
+  }
+  /** What is read here and on the page as it is now, and how to read it again: a finger taken to rest may turn out to have tapped. */
+  #reads(): () => void {
+    const pin = this.#pin, profile = this.#profileHover, traded = this.#tradedHover, { hover } = this.store.state;
+    return () => { this.#pin = pin; this.#profileHover = profile; this.#tradedHover = traded; this.store.set({ hover }); this.invalidate(); };
   }
   /** Pin the crosshair at `p`: on the map it is the usual crosshair with its readouts, on the profile column the Mirror comparison, anywhere else nothing. */
   #pinAt(p: Pt): void {
@@ -8345,7 +8363,7 @@ export class HeatPane {
       // A script's table is taken by a press anywhere on it, or sized by its corner (Shift still pans the map under it).
       if (onPlot && !e.shiftKey && this.#takeTable({ x, y })) { this.#press = null; if (this.store.state.hover) this.store.set({ hover: null }); el.setPointerCapture(e.pointerId); return; }
       // A mark on the time axis' edge is pressed like a button; a press on it that travels drags the axis, as beside it.
-      if (!e.shiftKey && this.#edgeMarkAt(x, y)) { this.#edgePress = { x, y, at: performance.now(), moved: false }; this.#press = null; this.#drag = { x, y, shift: true, panning: false }; el.setPointerCapture(e.pointerId); return; }
+      if (!e.shiftKey && this.#edgeMarkAt(x, y)) { this.#edgePress = { x, y, at: e.timeStamp, moved: false }; this.#press = null; this.#drag = { x, y, shift: true, panning: false }; el.setPointerCapture(e.pointerId); return; }
       // The drawing tools come next: a press on the selected drawing's handle or stroke drags it instead of the map.
       if (onPlot && this.draw?.down({ x, y }, false)) { this.#press = null; this.#drawClickAt = performance.now(); el.setPointerCapture(e.pointerId); return; }
       this.#press = onPlot ? { x, y, moved: false } : null;

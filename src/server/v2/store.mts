@@ -9,7 +9,7 @@ import type { LtMinute } from '../../shared/lt-windows.ts';
  * its own, at offset 0), else a copy. Copied every time, a week read back (some 230,000 minutes, 1.3 GB) was allocated twice, and the
  * copies took a sixth of a cold read (Research_Findings.md).
  */
-function ownBuffer(bytes: Uint8Array): ArrayBuffer {
+export function ownBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && bytes.buffer instanceof ArrayBuffer ? bytes.buffer : bytes.slice().buffer;
 }
 

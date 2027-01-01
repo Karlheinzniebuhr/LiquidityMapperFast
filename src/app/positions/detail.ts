@@ -30,6 +30,14 @@ export interface SizeRow { lo: number; hi: number; long: number; short: number; 
 /** A block's rows, smallest first, with the value and the count of every position in them. */
 export interface SizeRows { rows: SizeRow[]; usd: number; n: number }
 
+/** The rows of several blocks added up, or null while those of any of them are not held. */
+export function addSizes(all: readonly (SizeRows | null)[]): SizeRows | null {
+  const held = all.filter(s => s !== null), first = held[0];
+  if (!first || held.length < all.length) return null;
+  const sum = (each: (s: SizeRows) => number): number => held.reduce((n, s) => n + each(s), 0);
+  return { usd: sum(s => s.usd), n: sum(s => s.n), rows: first.rows.map((r, i) => ({ lo: r.lo, hi: r.hi, long: sum(s => s.rows[i]!.long), short: sum(s => s.rows[i]!.short), longUsd: sum(s => s.rows[i]!.longUsd), shortUsd: sum(s => s.rows[i]!.shortUsd) })) };
+}
+
 /** The rows `edges` cut [0, ∞) into. */
 export function sizeBands(edges: readonly number[]): { lo: number; hi: number }[] {
   const cuts = [0, ...edges, Infinity];

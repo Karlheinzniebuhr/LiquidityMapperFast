@@ -1,7 +1,8 @@
 import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite';
 import path from 'node:path';
 import { alertWorker } from './scripts/alert-worker.mts';
-import { newsFiles } from './scripts/news-files.mts';
+import { NEWS, newsFiles } from './scripts/news-files.mts';
+import { textPacks } from './scripts/text-packs.mts';
 
 /**
  * The page's first script waits for its language and then imports the rest (`boot.ts`), and the rest starts the workers and the kernels:
@@ -46,6 +47,17 @@ function preloadChain(): Plugin {
   };
 }
 
+/** What the licence covers, as the first words of the main script of a published build: the minifier drops every such comment of the sources. */
+const LICENCE = '/*! MIT covers the code and the documentation of the open edition, github.com/Karlheinzniebuhr/LiquidityMapperFast. It does not cover the servers behind liquiditymapper.com, or what they make for Plus and Pro: https://liquiditymapper.com/terms/#not-open */';
+function licenceLine(): Plugin {
+  return {
+    name: 'hlm-licence-line',
+    // A build with source maps keeps its lines where the maps say they are.
+    apply: (_config, { command }) => command === 'build' && process.env.HLM_SOURCEMAP === 'off',
+    renderChunk: { order: 'post', handler: (code, chunk) => chunk.moduleIds.some(id => id.replace(/\\/g, '/').endsWith('/src/app/main.ts')) ? { code: `${LICENCE}\n${code}`, map: null } : null },
+  };
+}
+
 export default defineConfig({
   root: path.resolve('src/app'),
   // Load `VITE_*` overrides from the repository root `.env*` files rather than `src/app/.env*`.
@@ -53,8 +65,9 @@ export default defineConfig({
   // Relative URLs, so the build works from any folder: the site root, a GitHub Pages project path, or a file share.
   base: './',
   publicDir: path.resolve('src/app/public'),
-  // What's new (src/app/news/): its entries put together into news/<language>.json. And what shows a message while the page is closed (src/app/away/).
-  plugins: [preloadChain(), newsFiles(path.resolve('src/app/news/entries')), alertWorker(path.resolve('src/app/away/alert.worker.ts'))],
+  // The packs of the page's words. What's new (src/app/news/): its entries put together into news/<language>.json. And what shows a message
+  // while the page is closed (src/app/away/).
+  plugins: [preloadChain(), licenceLine(), textPacks(), newsFiles(...NEWS.map(dir => path.resolve(dir))), alertWorker(path.resolve('src/app/away/alert.worker.ts'))],
   // Source maps embed the original TypeScript; HLM_SOURCEMAP=off leaves them out of a build that will be published (docs/deployment.md).
   build: { outDir: path.resolve('dist'), emptyOutDir: true, sourcemap: process.env.HLM_SOURCEMAP !== 'off', target: 'es2022' },
   // A language file is one big object that is only read: the page gets it as a JSON string to parse rather than as code to run.

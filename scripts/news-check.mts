@@ -10,13 +10,17 @@
 //
 // It stops nothing it cannot judge: where the commits cannot be read (a rewritten history, GitHub not answering) it says so and lets it pass.
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { sideHint } from './closed/index.mts';
+import { NEWS } from './news-files.mts';
 
 export interface Commit { sha: string; message: string; files: readonly { status: string; path: string }[] }
 
-const ENTRIES = 'src/app/news/entries/';
+const isEntry = (file: string): boolean => NEWS.some(dir => file.startsWith(`${dir}/`));
 /** What the published page is made of. The local server (src/server/) is not in it, and the list itself is not news. */
-const ofThePage = (path: string): boolean => (path.startsWith('src/') || path.startsWith('crates/')) && !path.startsWith('src/server/') && !path.startsWith('src/app/news/');
+const PAGE = ['src/', 'crates/'], APART = ['src/server/', ...NEWS.map(dir => `${path.posix.dirname(dir)}/`)];
+const ofThePage = (file: string): boolean => PAGE.some(dir => file.startsWith(dir)) && !APART.some(dir => file.startsWith(dir));
 
 /** The commits of `git log --no-merges --no-renames --name-status --format=%x00%H%x00%B%x00`, newest first. */
 export function readLog(log: string): Commit[] {
@@ -40,9 +44,9 @@ export function answeredBy(message: string, own: string): string[] {
 
 /** The commits that change the page and say nothing about it; none where an entry comes with them. */
 export function unsaid(commits: readonly Commit[]): Commit[] {
-  if (commits.some(({ files }) => files.some(({ status, path }) => path.startsWith(ENTRIES) && status !== 'D'))) return [];
+  if (commits.some(({ files }) => files.some(({ status, path: file }) => isEntry(file) && status !== 'D'))) return [];
   const answered = commits.flatMap(({ message, sha }) => answeredBy(message, sha));
-  return commits.filter(({ sha, files }) => files.some(({ path }) => ofThePage(path)) && !answered.some(each => sha.startsWith(each)));
+  return commits.filter(({ sha, files }) => files.some(({ path: file }) => ofThePage(file)) && !answered.some(each => sha.startsWith(each)));
 }
 
 /** What to tell whoever pushed. */
@@ -51,7 +55,8 @@ export const advice = (commits: readonly Commit[]): string => [
   ...commits.map(({ sha, message }) => `  ${sha.slice(0, 8)} ${message.trim().split('\n')[0]}`),
   '',
   'This is not published. Push one of these, and it will be:',
-  `  - an entry: a file in ${ENTRIES}, in all twelve languages (AGENTS.md, "Every change a visitor can notice"; docs/reference.md, "What's new");`,
+  `  - an entry: a file in ${NEWS[0]}/, in all twelve languages (AGENTS.md, "Every change a visitor can notice";`,
+  `    docs/reference.md, "What's new"), or in ${NEWS[1]}/ for a part not every edition has (src/app/closed-parts.ts);`,
   '  - where a visitor would notice nothing, a commit (it may be empty) whose message has this line of its own:',
   `      News: none for ${commits.map(({ sha }) => sha.slice(0, 8)).join(', ')}, <why>`,
 ].join('\n');
@@ -68,6 +73,13 @@ async function published(): Promise<string | null> {
   return typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 }
 
+/** Commits that leave open whether they belong in every edition: said here, while a message can still be changed, and never a reason to stop. */
+function hintBeforePush(range: string): void {
+  let hint: string;
+  try { hint = sideHint(range); } catch (error) { hint = `The commits' sides were not read: ${String(error).split('\n')[0]}`; }
+  if (hint) console.log(`${hint}\n`);
+}
+
 async function main(args: readonly string[]): Promise<void> {
   let commits: Commit[], since: string | null;
   try {
@@ -81,6 +93,7 @@ async function main(args: readonly string[]): Promise<void> {
     console.log(`::warning::What's new was not checked: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
     return;
   }
+  if (!args.includes('--published')) hintBeforePush(`${since}..HEAD`);
   const missing = unsaid(commits);
   if (!missing.length) { console.log(`What's new: ${commits.length} commits since ${since.slice(0, 13)}, nothing left unsaid.`); return; }
   console.error(advice(missing));

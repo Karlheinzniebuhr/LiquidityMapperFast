@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LANGUAGES } from '../src/app/i18n.ts';
-import { SECTIONS } from '../src/app/guide/content.ts';
-import { figureStrings, guideStrings, markupOf, PICTURES } from '../src/app/guide/strings.ts';
+import { figureStrings, markupOf, PICTURES } from '../src/app/guide/strings.ts';
 import { setGuideWords, tg } from '../src/app/guide/words.ts';
+import { guideTexts, picturesSource } from '../scripts/i18n-guide.mts';
 import { appRoot } from '../scripts/i18n-keys.mts';
+import { PACKS, SIDES, astray, packsIn } from '../scripts/text-packs.mts';
 
-const dir = path.join(appRoot, 'guide', 'i18n');
-const sourceOf = (file: string): string => fs.readFileSync(path.join(appRoot, 'guide', file), 'utf8'), figuresSource = PICTURES.map(sourceOf).join('\n');
-const strings = guideStrings(SECTIONS, figuresSource);
+const sourceOf = (file: string): string => fs.readFileSync(path.join(appRoot, 'guide', file), 'utf8'), figuresSource = picturesSource();
+// The guide's own texts, and those of its closed sections (src/app/closed-parts.ts), which stand in packs of their own.
+const asked = await guideTexts(), strings = [...asked.open], folders = PACKS.guide;
+const packs = { open: packsIn<string>(folders.open), closed: packsIn<string>(folders.closed) };
 const languages = LANGUAGES.filter(l => l.code !== 'en').map(l => l.code);
-const pack = (code: string): Record<string, string> => JSON.parse(fs.readFileSync(path.join(dir, `${code}.json`), 'utf8')) as Record<string, string>;
+const everyPack = SIDES.flatMap(side => [...packs[side]].map(([code, pack]) => ({ pack, asked: asked[side], file: `${folders[side]}/${code}.json` })));
 
 test('the guide has words to translate: its text and what its pictures draw', () => {
   assert.ok(strings.length > 150, `only ${strings.length} texts`);
@@ -27,19 +29,17 @@ test('the guide has words to translate: its text and what its pictures draw', ()
 
 test('every language has a guide pack, and it says every text of the guide and nothing the guide no longer says', () => {
   for (const code of languages) {
-    assert.ok(fs.existsSync(path.join(dir, `${code}.json`)), `no guide pack for ${code}`);
-    const words = pack(code), have = new Set(Object.keys(words)), want = new Set(strings);
-    assert.deepEqual(strings.filter(s => !have.has(s)), [], `${code} lacks texts`);
-    assert.deepEqual([...have].filter(s => !want.has(s)), [], `${code} has texts the guide no longer says`);
-    for (const [key, value] of Object.entries(words)) assert.ok(typeof value === 'string' && value.trim().length > 0, `${code}: "${key.slice(0, 40)}" is empty`);
+    assert.ok(packs.open.has(code), `no guide pack for ${code}`);
+    assert.deepEqual(astray(code, folders, { open: packs.open.get(code) ?? {}, closed: packs.closed.get(code) ?? {} }, asked), [], code);
   }
-  assert.ok(!fs.existsSync(path.join(dir, 'en.json')), 'English is the source text and has no pack');
+  for (const { pack, file } of everyPack) for (const [key, value] of Object.entries(pack)) assert.ok(typeof value === 'string' && value.trim().length > 0, `${file}: "${key.slice(0, 40)}" is empty`);
+  for (const side of SIDES) assert.ok(!packs[side].has('en'), 'English is the source text and has no pack');
 });
 
 test('a translation keeps the markup of its text: bold, italic, code spans, key caps and placeholders', () => {
-  for (const code of languages) {
-    for (const [key, value] of Object.entries(pack(code))) {
-      const a = markupOf(key), b = markupOf(value), where = `${code}: "${key.slice(0, 50)}"`;
+  for (const { pack, file } of everyPack) {
+    for (const [key, value] of Object.entries(pack)) {
+      const a = markupOf(key), b = markupOf(value), where = `${file}: "${key.slice(0, 50)}"`;
       assert.equal(b.bold, a.bold, `${where}: bold marks`);
       assert.equal(b.italic, a.italic, `${where}: italic marks`);
       assert.equal(b.code, a.code, `${where}: code marks`);
@@ -53,9 +53,9 @@ test('a translation keeps the markup of its text: bold, italic, code spans, key 
 });
 
 test('a pack is a translation: almost no text is left as it is in English', () => {
-  for (const code of languages) {
-    const same = Object.entries(pack(code)).filter(([key, value]) => key === value && key.length > 12).map(([key]) => key);
-    assert.ok(same.length <= Math.ceil(strings.length * 0.03), `${code} leaves ${same.length} texts in English: ${same.slice(0, 3).join(' | ')}`);
+  for (const { pack, asked: texts, file } of everyPack) {
+    const same = Object.entries(pack).filter(([key, value]) => key === value && key.length > 12).map(([key]) => key);
+    assert.ok(same.length <= Math.ceil(texts.size * 0.03), `${file} leaves ${same.length} texts in English: ${same.slice(0, 3).join(' | ')}`);
   }
 });
 

@@ -251,7 +251,7 @@ test('a position whose group, or whose largest size, comes a moment later is dra
 
 const wait = async (): Promise<void> => { for (let i = 0; i < 8; i++) await Promise.resolve(); await new Promise(r => setTimeout(r, 0)); };
 /** The stand-in on this computer: what `answers` hold, by the file's name. */
-function reads(answers: Record<string, unknown>, o: { now: () => number; asked?: string[]; listed?: { lives: readonly string[]; today: string | null } | null | (() => { lives: readonly string[]; today: string | null }); pass?: string | null; refused?: string[] }): LivesReads {
+function reads(answers: Record<string, unknown>, o: { now: () => number; asked?: string[]; listed?: { lives: readonly string[]; today: string | null } | null | (() => { lives: readonly string[]; today: string | null } | null); pass?: string | null; refused?: string[] }): LivesReads {
   return new LivesReads({
     pass: () => o.pass === undefined ? 'a-pass' : o.pass, urls: () => livesUrls('https://levels.test/v1/btc/liquidations.json'), listed: () => o.listed === undefined ? { lives: ['2026-01-05'], today: null } : typeof o.listed === 'function' ? o.listed() : o.listed, now: o.now, refused: pass => { o.refused?.push(pass); },
     fetch: url => { const name = url.replace('https://levels.test/v1/plus/btc/', ''); o.asked?.push(name); const body = answers[name]; return Promise.resolve(body === 403 ? { status: 403, body: { error: 'plus_required' } } : body === undefined ? { status: 404, body: null } : { status: 200, body }); },
@@ -281,6 +281,34 @@ test('only the days in view that the service lists are asked for; a service with
   const none: string[] = [], old = reads(answers, { now: () => now, asked: none, listed: null }), plain = new LivesSource(old), orders = new LiveOrders(old);
   plain.want(DAY, now); orders.want(DAY, now); await wait();
   assert.deepEqual(none, []);
+});
+
+test('today\'s file is read for a position another part of the page names, with the positions off the map: held then, and as fresh as the map keeps it', async () => {
+  const day = '2026-01-05', asked: string[] = [], answers: Record<string, unknown> = { 'positions-lives-today.json': file([row(1, 10, 100)], DAY + 19 * HOUR) };
+  // The days are listed by the dots' index, which the map alone reads: none is known here.
+  let now = DAY + 20 * HOUR, told = 0; const source = new LivesSource(reads(answers, { now: () => now, asked, listed: null })); source.listen(() => { told++; });
+  const read = source.readToday(day); assert.ok(read); assert.ok(source.readToday(day), 'whoever asks meanwhile waits for the same read');
+  assert.equal(source.life(day, 1), null); await read;
+  assert.equal(source.life(day, 1)!.life.first, 100); assert.equal(told, 1); assert.deepEqual(asked, ['positions-lives-today.json']);
+  assert.equal(source.readToday(day), null, 'held: nothing to wait for'); now += 4 * MIN; source.readToday(day); await wait(); assert.equal(asked.length, 1);
+  now += MIN; answers['positions-lives-today.json'] = file([row(1, 10, 100), row(2, 19 * 60 + 30, 101)], DAY + 20 * HOUR);
+  assert.equal(source.readToday(day), null, 'what is held stands while the newer one comes'); await wait(); assert.equal(asked.length, 2); assert.equal(source.life(day, 2)!.life.first, 101);
+  for (const other of ['2026-01-03', '2026-13-01']) assert.equal(source.readToday(other), null, 'an earlier day has a file of its own'); await wait(); assert.equal(asked.length, 2);
+  const none = new LivesSource(reads(answers, { now: () => now, asked, pass: null })); assert.equal(none.readToday(day), null, 'nothing without a pass'); assert.equal(asked.length, 2);
+});
+
+test('today\'s file read by the map is waited for, not asked for twice; where it has nothing for that day the day is left to the map, and it is asked again only after a while', async () => {
+  const asked: string[] = [], answers: Record<string, unknown> = { 'positions-lives-today.json': file([row(1, 10, 100)], DAY + 19 * HOUR), 'positions-lives-since.json': since({}) }, own = 'positions-lives/2026-01-05.json';
+  const drawn = new LivesSource(reads(answers, { now: () => DAY + 20 * HOUR, asked, listed: { lives: [], today: '2026-01-05' } })); drawn.want(DAY, DAY + 20 * HOUR);
+  const read = drawn.readToday('2026-01-05'); assert.ok(read); await read; assert.ok(drawn.life('2026-01-05', 1)); assert.equal(asked.filter(a => a === 'positions-lives-today.json').length, 1);
+  // Past midnight: the service has gone on to the next day while a record read a minute ago still says the last one is under way.
+  let now = DAY + DAY_MS + 40 * MIN, listed: { lives: string[]; today: string | null } | null = null, told = 0; asked.length = 0;
+  answers['positions-lives-today.json'] = { ...file([], DAY + DAY_MS + 30 * MIN) as object, day: '2026-01-06' }; answers[own] = file([row(1, 10, 100)]);
+  const source = new LivesSource(reads(answers, { now: () => now, asked, listed: () => listed })); source.listen(() => { told++; });
+  await source.readToday('2026-01-05'); assert.equal(source.holds('2026-01-05'), false); assert.equal(told, 1, 'whoever waits is told'); assert.equal(source.readToday('2026-01-05'), null); assert.equal(asked.length, 1, 'it was read once');
+  now += 61_000; assert.ok(source.readToday('2026-01-05')); await wait(); assert.equal(asked.length, 2, 'after a minute again');
+  listed = { lives: ['2026-01-05'], today: '2026-01-06' }; source.want(DAY, DAY + DAY_MS); await wait(); assert.ok(asked.includes(own), 'the map reads the day\'s own file at once'); assert.ok(source.life('2026-01-05', 1));
+  now += 10 * MIN; asked.length = 0; assert.equal(source.readToday('2026-01-05'), null); const fresh = new LivesSource(reads(answers, { now: () => now, asked, listed: () => listed })); assert.equal(fresh.readToday('2026-01-05'), null, 'a day listed has its own file'); assert.deepEqual(asked, []);
 });
 
 test('a refused pass asks for nothing more', async () => {

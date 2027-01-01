@@ -310,6 +310,64 @@ html[data-bar="compact"]:not([data-frame="bevel"]) .panel .field:has(> select:di
 .sheet-tiles > .split { display: flex; min-width: 0; }
 .sheet-tiles > .split > button:first-child { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .sheet-tiles > .split > .split-cfg { width: 44px; --lone: var(--lone-settings-18); }
+/* A way to somewhere else, its arrow at its end, over or under the marks of the keys (their middle 22 px in from the edge): a row of its own, or words in a section's heading. */
+.sheet-tiles > .sheet-way { grid-column: 1 / -1; justify-content: space-between; padding: 0 12px 0 14px; text-align: left; }
+.sheet-way > .pp-arrow { flex: none; width: 18px; text-align: center; }
+/* The plan's own section (toolbar.ts `#fillSheet`, sheet-plan.ts `plusSection`; Karl, 2026-12-30: "I want them to have their own beautiful section"): the plan's
+   key of the bar (styles.css) grown to a panel, so that whose keys these are is seen before it is read. Pro: the night plate with light rising along
+   its lower edge, in every theme. Plus: the accent, thinned to a tint. The panel takes its frame from the sheet's margin, so what is on it keeps the edges of the
+   rows below. Without a plan the section is one plain row. */
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) {
+  --dawn: var(--ui); position: relative; isolation: isolate; overflow: hidden; margin: 12px -9px 2px; padding: 5px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--dawn) 46%, var(--line)); border-radius: min(var(--radius) * 99, var(--radius) + 5px);
+  background: linear-gradient(color-mix(in srgb, var(--dawn) 5%, var(--panel)), color-mix(in srgb, var(--dawn) 16%, var(--panel)));
+}
+.sheet .sheet-sec[data-tier="pro"] {
+  --dawn: color-mix(in srgb, var(--ui) 62%, #7fb2ff); --lamp: var(--bid); color: #eef3fb; border-color: color-mix(in srgb, var(--dawn) 58%, #0a0e16);
+  background: linear-gradient(#0a0e16, color-mix(in srgb, var(--dawn) 15%, #0a0e16)); box-shadow: 0 0 9px color-mix(in srgb, var(--dawn) 26%, transparent), inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+/* The light, which rises once as the sheet comes up. */
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"])::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; transform-origin: 50% 100%; animation: plus-dawn 1.1s cubic-bezier(.2, .7, .2, 1) .16s 1 backwards;
+  background: linear-gradient(90deg, transparent 4%, var(--dawn) 36% 64%, transparent 96%) 50% 100% / 100% 2px no-repeat;
+}
+.sheet .sheet-sec[data-tier="pro"]::after {
+  background: linear-gradient(90deg, transparent 4%, color-mix(in srgb, var(--dawn) 45%, #fff) 38% 62%, transparent 96%) 50% 100% / 100% 1.5px no-repeat,
+    radial-gradient(70% 42% at 50% 106%, color-mix(in srgb, var(--dawn) 62%, transparent), transparent);
+}
+@media (prefers-reduced-motion: reduce) { .sheet .sheet-sec[data-tier]::after { animation: none; } }
+/* Its heading: the plan's name as the key has it, and the way to the rest of what the plan opened, on one line. */
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) > .sheet-sec-head { align-items: baseline; margin: 0 0 3px; padding: 0 0 0 7px; border: 0; box-shadow: none; }
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) > .sheet-sec-head h4 { padding: 0; border: 0; color: inherit; font-size: 15px; font-weight: 800; letter-spacing: .01em; text-transform: none; }
+.sheet .sheet-sec[data-tier="pro"] > .sheet-sec-head h4 { font-size: 14px; letter-spacing: .09em; text-shadow: 0 0 9px color-mix(in srgb, var(--dawn) 85%, transparent); }
+.sheet .sheet-sec-head > .sheet-way { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; margin: 0; padding: 0 13px 0 12px; }
+html:not([data-frame="bevel"]) .sheet .sheet-sec-head > .sheet-way { border: 0; background: none; box-shadow: none; color: inherit; font-weight: 600; }
+/* On it: Argus across the whole width, then the two keys, side by side where both names stand whole and one under the other where they do not. */
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) > .sheet-tiles { display: flex; flex-wrap: wrap; }
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) > .sheet-tiles > .split { flex: 1 1 auto; }
+.sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) > .sheet-tiles > .split.ar-split { flex: 1 0 100%; }
+html:not([data-frame="bevel"]) .sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) .led-btn { padding-inline: 26px; white-space: nowrap; }
+html:not([data-frame="bevel"]) .sheet .sheet-sec:is([data-tier="plus"], [data-tier="pro"]) .led-btn::before { left: 11px; }
+/* Argus is read, not switched: a display, with its clock, how it stands, and the mark of a row that opens. */
+.sheet-tiles > .split.ar-split > button.ar-key { position: relative; display: grid; grid-template: "ring name" auto "ring says" auto / 26px minmax(0, 1fr); column-gap: 13px; align-content: center; align-items: center; min-height: 58px; padding: 7px 43px 7px 12px; text-align: left; }
+.sheet .ar-key > .ar-ring { grid-area: ring; align-self: center; width: 26px; height: 26px; margin: 0; }
+.sheet .ar-key > .ar-name { grid-area: name; line-height: 1.3; }
+.sheet .ar-key > .ar-says { display: block; grid-area: says; font-size: 12.5px; line-height: 1.35; opacity: .74; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.sheet .ar-says > span { display: inline-block; }
+.sheet .ar-says.waits { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.sheet .ar-says.waits > span { grid-area: 1 / 1; }
+.sheet .ar-says > .ar-room { visibility: hidden; }
+.sheet .ar-key::after { content: ""; position: absolute; top: 0; bottom: 0; right: 12px; width: 18px; background: currentColor; opacity: .7; -webkit-mask: var(--lone-chevron-right-18) center / 100% 100% no-repeat; mask: var(--lone-chevron-right-18) center / 100% 100% no-repeat; }
+/* A key whose code is still on its way: its place, dim; of what Argus will say only the room it takes. */
+.sheet .split.coming { opacity: .45; }
+.sheet .split.coming .ar-says { visibility: hidden; }
+/* The night plate's keys, whatever the theme's are made of; the Classic frame keeps its own. */
+html:not([data-frame="bevel"]) .sheet .sheet-sec[data-tier="pro"] .split > button { border-color: rgba(255, 255, 255, .17); background: rgba(255, 255, 255, .075); box-shadow: none; color: inherit; text-shadow: none; }
+html:not([data-frame="bevel"]) .sheet .sheet-sec[data-tier="pro"] .split > button:active { background: rgba(255, 255, 255, .16); }
+html:not([data-frame="bevel"]) .sheet .sheet-sec[data-tier="pro"] .split > button.ar-key { border-color: color-mix(in srgb, var(--dawn) 34%, transparent); background: rgba(0, 0, 0, .34); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .55); }
+/* A lamp that is lit glows on it, in every theme: on or off is seen without looking twice. A light theme's are made for light ground and are raised to what shows on the night. */
+html:not([data-frame="bevel"]) .sheet .sheet-sec[data-tier="pro"] .led-btn[data-state="on"]::before { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--bid) 62%, transparent); }
+html[data-theme="light"]:not([data-frame="bevel"]) .sheet .sheet-sec[data-tier="pro"] .led-btn { --bid: color-mix(in oklab, var(--lamp) 58%, #fff); --edge: #6a7484; }
 .sheet-field { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; border-top: 1px solid var(--line); }
 .sheet-field[hidden] { display: none; }
 .sheet-sec-head + .sheet-field { border-top: 0; }

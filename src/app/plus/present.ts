@@ -194,9 +194,9 @@ export function features(day: (time: number) => string, phone = false, stage: HT
 }
 
 /**
- * What stays free, and why Plus exists: the map and the tools, everyone's live liquidations and the free days; open source; no account; cancel
- * anytime. Under the tiers everything Plus does not add, by name; the map needs no account (Plus is a Patreon membership), and a membership
- * is cancelled on Patreon.
+ * What stays free, and why Plus exists: the map and the tools, everyone's live liquidations and the free days; that the map and its tools are
+ * open source; no account; cancel anytime. Under the tiers everything Plus does not add, by name; the map needs no account (Plus is a Patreon
+ * membership), and a membership is cancelled on Patreon.
  */
 export function trust(): HTMLElement {
   const id = 'px-trust-title', tiers = plusTiers();
@@ -206,7 +206,7 @@ export function trust(): HTMLElement {
       ? t('Everything else stays free: the map and its tools, the Macro view with its Compass, the live levels with stops and take profits, each trader group on its own, and today and the previous {n} UTC days of BTC liquidation-level history.', { n: FREE_DAYS })
       : t('The map, the tools, everyone\'s live liquidations and the last {n} days stay free.', { n: FREE_DAYS }) })),
     el('ul', { class: 'px-trust-list' },
-      el('li', {}, el('a', { href: SOURCE, target: '_blank', rel: 'noopener', textContent: t('Open source') })),
+      el('li', {}, el('a', { href: SOURCE, target: '_blank', rel: 'noopener', textContent: t('The map and its tools are open source') })),
       el('li', { textContent: tiers ? t('The map needs no account') : t('No account') }),
       el('li', { textContent: tiers ? t('Cancel anytime on Patreon') : t('Cancel anytime') })),
     el('p', { class: 'px-trust-fine', textContent: t('Plus pays for the servers that record and serve this history.') }));

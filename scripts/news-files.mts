@@ -10,6 +10,9 @@ import { KINDS, NEWS_VERSION, TEXT_MAX, builtInIds, dayOf, isKind, isRecord, new
 
 const CODES: readonly string[] = LANGUAGES.map(language => language.code);
 
+/** Where the entries lie: the page's own, and those of its closed parts (src/app/closed-parts.ts), a folder that need not be there. */
+export const NEWS = ['src/app/news/entries', 'src/app/closed/news/entries'] as const;
+
 /** What is wrong with the entry in `entries/<name>.json`, in words for whoever wrote it; nothing for a good one. `languages`: the page's, English first. */
 export function entryProblems(name: string, raw: unknown, languages: readonly string[]): string[] {
   if (!isRecord(raw)) return ['not an object'];
@@ -54,6 +57,14 @@ export function readEntries(dir: string): NewsSource[] {
   return entries;
 }
 
+/** The entries of all these folders, of which the first has to be there; an entry stands in one of them. */
+export function allEntries(dirs: readonly string[]): NewsSource[] {
+  const entries = dirs.filter((dir, i) => i === 0 || fs.existsSync(dir)).flatMap(readEntries), ids = entries.map(({ id }) => id);
+  const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (twice.length) throw new Error(`What's new: ${twice.join(', ')} in more than one of ${dirs.map(dir => path.relative(process.cwd(), dir)).join(' and ')}`);
+  return entries;
+}
+
 /** The files to serve: their paths from the site's root, and what is in them. */
 export const newsFilesOf = (entries: readonly NewsSource[]): Map<string, string> => new Map(CODES.map(code => [`news/${code}.json`, newsFile(entries, code)]));
 
@@ -62,12 +73,12 @@ export const newsFilesOf = (entries: readonly NewsSource[]): Map<string, string>
  * dot on the button, and what an old tab does not have yet). The files keep their names from build to build, so a page always asks for the
  * newest; nothing else in the build names them (no preload), and no service worker stands between the page and its files (away/browser.ts).
  */
-export function newsFiles(dir: string): Plugin {
+export function newsFiles(...dirs: string[]): Plugin {
   return {
     name: 'lmf-news-files',
-    config: () => ({ define: { __NEWS_IDS__: JSON.stringify(builtInIds(readEntries(dir)).join(' ')) } }),
+    config: () => ({ define: { __NEWS_IDS__: JSON.stringify(builtInIds(allEntries(dirs)).join(' ')) } }),
     generateBundle() {
-      for (const [fileName, source] of newsFilesOf(readEntries(dir))) this.emitFile({ type: 'asset', fileName, source });
+      for (const [fileName, source] of newsFilesOf(allEntries(dirs))) this.emitFile({ type: 'asset', fileName, source });
     },
     configureServer(server) {
       // Read again at each question, so an entry being written shows at once (the ids built in are those of the server's start).
@@ -75,7 +86,7 @@ export function newsFiles(dir: string): Plugin {
         const name = /^\/(news\/[a-z]{2}\.json)(?:\?|$)/.exec(req.url ?? '')?.[1];
         if (name === undefined) { next(); return; }
         try {
-          const source = newsFilesOf(readEntries(dir)).get(name);
+          const source = newsFilesOf(allEntries(dirs)).get(name);
           if (source === undefined) { res.statusCode = 404; res.end(); return; }
           res.setHeader('content-type', 'application/json; charset=utf-8'); res.setHeader('cache-control', 'no-cache'); res.end(source);
         } catch (error) { next(error); }

@@ -15,7 +15,8 @@ import { END, type Answer, type Control, type Scene } from '../src/app/macro/cou
 import type { MacroPage } from '../src/app/macro/page.ts';
 import { TOGETHER } from '../src/app/macro/together.ts';
 import { rng, truth } from './course-walk.mts';
-import { FakeElement, FakePage } from './fake-dom.mts';
+import { FakeElement, FakeEvent, FakePage } from './fake-dom.mts';
+import { pageClock } from './page-clock.mts';
 
 const T = await truth(), tick = (ms = 0): Promise<void> => new Promise(done => setTimeout(done, ms));
 type Key = { onkeydown(e: object): void; onclick(e: object): void };
@@ -129,6 +130,23 @@ test('until something has been set the keys come after the answers; from then on
     for (const c of CHAPTERS) { play.open(c.id); for (let i = 0; play.id !== END && i < 90; i++) { const { k } = put(d, play, ''); assert.equal(foot(), true, `${c.id}.${play.id}: nothing lies over the answers`); if (k.do === 'coins') { pressed(d.find('.mc-coins')[0]!, 'PageUp'); assert.equal(foot(), false); met++; } const { a } = await work2(d, k, r); play.answer(a); play.on(); } }
     assert.ok(met > 3);
     async function work2(e: Desk, k: Control, q: () => number): Promise<{ a: Answer; said: string }> { if (k.do !== 'coins') return work(e, k, q); e.key().click(); return e.took.shift()!; }
+  });
+});
+
+test('a key that goes on while it is held makes one step of a tap, also of one whose lift a busy page hears of late, and none once it is out of sight', async t => {
+  await withPanel(d => {
+    // The page's own timers, which the panel's window hands on, in the test's hand.
+    const { awake, busy } = pageClock(t); Object.assign(window, { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+    const { root } = makeControl({ do: 'price', lo: 100, hi: 100_000, start: 1000 }, { c: {} as never, board: d.table as unknown as Board, draft() { /* read off the keys' own reading */ }, take() { /* never */ }, sentence: { tapped: [], tap: () => '', passed: () => '' } }), keys = root as unknown as FakeElement; d.page.body.append(keys);
+    const more = keys.querySelectorAll('.mc-course-step')[1]!, now = (): number => Number(keys.querySelector('.mc-course-value')!.textContent!.replace(/\D/g, '')), down = (): void => { (more as unknown as { onpointerdown(e: object): void }).onpointerdown({ button: 0 }); }, up = (): void => { more.dispatchEvent(new FakeEvent('pointerup')); };
+    down(); assert.equal(now(), 1010, 'at once'); awake(379); assert.equal(now(), 1010); up(); awake(2000); assert.equal(now(), 1010, 'a tap');
+    for (const before of [0, 300, 370]) { const was = now(); down(); awake(before); busy(900); awake(80); up(); awake(2000); assert.equal(now(), was + 10, `at work from ${before} ms on: the lift is heard behind it`); }
+    let was = now(); down(); awake(900); up(); const far = now(); assert.equal(far, was + 50, 'held it goes on'); awake(2000); assert.equal(now(), far, 'and stops with the lift');
+    // The question answered, or left, under the finger: the key is hidden or gone, and nobody hears of the lift.
+    was = now(); down(); awake(300); keys.hidden = true; awake(2000); assert.equal(now(), was + 10); keys.hidden = false; up();
+    // At work from one of its later steps on, the slow ones, the quicker or the quickest: the lift behind that is heard before the next.
+    for (const held of [600, 1400, 2600]) { const from = now(); down(); awake(held); const at = now(); assert.ok(at > from + 10); busy(900); awake(80); up(); awake(2000); assert.equal(now(), at, `after ${held} ms`); }
+    was = now(); down(); awake(600); const by = now(); assert.ok(by > was + 10); keys.remove(); awake(2000); assert.equal(now(), by);
   });
 });
 

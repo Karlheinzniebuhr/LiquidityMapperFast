@@ -52,8 +52,8 @@ class Argus implements MarksHost, PanelHost {
     this.refresh(); env.place('argus', this.#key.root); feeds.demand('argus', () => true); feeds.demand('news', () => led.shown || this.#panels.listed);
   }
 
-  /** Its panel. Without the stripe nothing has asked for the news until now. */
-  #toggle(at: HTMLElement): void { this.#panels.toggle(at); if (this.#panels.listed) this.env.feeds.tick(); }
+  /** Its panel, for as long as a pass opens it. Without the stripe nothing has asked for the news until now. */
+  #toggle(at: HTMLElement): void { if (!this.env.feeds.open) return; this.#panels.toggle(at); if (this.#panels.listed) this.env.feeds.tick(); }
   /** The moment shown. */
   at(): number { const now = this.#time.now(); return replaying() ? Math.min(pageNow(), now) : now; }
   /** The file as it was last read, with the same list as long as that says the same: what was worked out from it stands. */

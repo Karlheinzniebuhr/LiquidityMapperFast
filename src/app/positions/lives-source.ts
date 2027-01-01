@@ -10,7 +10,7 @@
 import { resolveLoopbackUrl } from '../env-url.ts';
 import { isRefusal, type LiqAnswer } from '../liq-history.ts';
 import { loopbackPage } from '../plus/config.ts';
-import { DAY_MS, dayText, parseIndex, type Life, type PositionsDots } from './format.ts';
+import { DAY_MS, dayStartOf, dayText, parseIndex, type Life, type PositionsDots } from './format.ts';
 import { anyOpen, lifeOf, livedDay, parseLives, parseSince, rowOf, type LifeDay, type LifeRows, type LifeSince, type LivedDay } from './lives.ts';
 import { FAILED_WAIT_MS, MISSING_WAIT_MS, TODAY_EVERY_MS, TODAY_FLOOR_MS, linkedPositionsFetch, positionsRead, type PositionsFetch } from './source.ts';
 
@@ -68,14 +68,16 @@ export class LivesReads {
 }
 
 /** `sealed`: the file is the day's own, not the one of the day under way. */
-/** `open`: a position of it was still open, so its file is written again. */
-interface Held { file: LifeDay | null; sealed: boolean; open: boolean; busy: boolean; retryAt: number; readAt: number; used: number }
+/** `open`: a position of it was still open, so its file is written again. `reading`: the read under way while it is `busy`. */
+interface Held { file: LifeDay | null; sealed: boolean; open: boolean; busy: boolean; reading?: Promise<void>; retryAt: number; readAt: number; used: number }
 
 export class LivesSource {
   readonly #days = new Map<string, Held>();
   #since: LifeSince | null = null;
   #sinceBusy = false;
   #sinceAt = -Infinity;
+  /** When `readToday` may ask again after an answer that had nothing for it. */
+  #todayAt = -Infinity;
   #listed: { lives: readonly string[]; today: string | null } | null = null;
   #indexBusy = false;
   #indexAt = -Infinity;
@@ -146,9 +148,29 @@ export class LivesSource {
       const h = this.#days.get(day), today = day === listed.today && !lives.has(day);
       // Today's every five minutes, and sooner where its dots are of a later check; a past day's once, and again when what changed since is told from a later moment than its file's, while a position of it is open (the service writes no other again).
       const due = !h || (!h.busy && now >= h.retryAt && (!h.file || (today ? now - h.readAt >= ((this.#asked.get(day)?.anchor.asOf ?? 0) > h.file.asOf ? TODAY_FLOOR_MS : TODAY_EVERY_MS) : !h.sealed || (h.open && h.file.asOf < (this.#since?.from ?? 0)))));
-      if (due) { busy++; void this.#readDay(today ? urls.today : urls.day(day), pass, day, now, !today); }
+      if (due) { busy++; void this.#begin(today ? urls.today : urls.day(day), pass, day, now, !today); }
     }
   }
+  /**
+   * The file of the day under way, for a position another part of the page names (a circle on the levels' curves, the trader card). `want` reads it only while the map draws the
+   * positions: with the layer off no part of the page had it, and a position opened today was found nowhere (Karl, 2026-12-31). Kept as fresh as `want` keeps it. `day`: the
+   * position's. The read to wait for, which ends whether the file came or not; null where there is none: the file is held, or it cannot be asked for now.
+   */
+  readToday(day: string): Promise<void> | null {
+    const now = this.reads.now(), pass = this.reads.pass(), urls = this.reads.urls(), held = this.#days.get(day), start = dayStartOf(day);
+    if (held) held.used = now;
+    if (held?.busy) return held.file ? null : held.reading ?? null;
+    if (held?.sealed || (held?.file && now - held.readAt < TODAY_EVERY_MS) || now < Math.max(held?.retryAt ?? 0, this.#todayAt)) return null;
+    // For a while past midnight the service's day under way is still the day before; an earlier one, or one it lists, has a file of its own.
+    if (pass === null || !urls || start === null || now - start >= 2 * DAY_MS || (this.reads.deps.preview ? this.#listed : this.reads.deps.listed())?.lives.includes(day)) return null;
+    const read = this.#begin(urls.today, pass, day, now, false).then(() => {
+      // It did not come, or tells of another day by now: nothing is kept in that day's place, which the map asks for itself, and whoever waits is told.
+      const h = this.#days.get(day);
+      if (h && !h.file) { this.#days.delete(day); this.#todayAt = h.retryAt; this.#changed(); }
+    });
+    return held?.file ? null : read;
+  }
+  #begin(url: string, pass: string, day: string, now: number, sealed: boolean): Promise<void> { const read = this.#readDay(url, pass, day, now, sealed); this.#days.get(day)!.reading = read; return read; }
 
   /** The days listed: by the dots' own index, or under a stand-in by its, read every five minutes. */
   #index(urls: LivesUrls, pass: string, now: number): { lives: readonly string[]; today: string | null } | null {

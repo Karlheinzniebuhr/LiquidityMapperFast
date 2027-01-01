@@ -25,7 +25,8 @@ const SAMPLE = [[8, 100, 50, 0, 0, 3, 0, 60, 0], [9, 0, 200, 0, 0, 2, 0, 150, 0]
 const levels = (): LiqLevels => parseLiqLevels(doc(SAMPLE), 'BTC')!;
 /** One-minute candles from the snapshot's minute: [start, open, high, low, close, volume]. */
 const candles = (path: [number, number][]): CandleRow[] => path.map(([h, l], i) => [Math.floor(AS_OF / MIN) * MIN + i * MIN, (h + l) / 2, h, l, (h + l) / 2, 1] as CandleRow);
-const tick = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+// Not setTimeout(0): some 26,000 of these are awaited here, and each took a tick of Windows' clock (15.6 ms), seven minutes in all.
+const tick = (): Promise<void> => new Promise(r => setImmediate(r));
 
 test('the file is read field by field, and refused whole when any part is off', () => {
   const l = levels();

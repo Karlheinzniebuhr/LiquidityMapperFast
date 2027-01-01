@@ -1,6 +1,7 @@
 // The English texts the page asks to have translated (every t('...') and tn(n, 'one', 'other') in src/app), and a template for a new language.
 //
 //   npm run i18n:template -- ko > src/app/i18n/ko.json     (then translate the values; add { code: 'ko', name: '한국어' } to LANGUAGES in src/app/i18n.ts)
+//   npm run i18n:template -- ko closed                     (the texts only closed files ask for: src/app/closed/i18n/ko.json; text-packs.mts)
 //
 // The test in tests/app-i18n-packs.test.mts uses the same extraction, so a text that is added to the page shows up here and fails there until
 // every pack has it.
@@ -9,10 +10,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { contextKey } from '../src/app/i18n.ts';
+import { isClosed } from './closed/index.mts';
+import type { Side } from './text-packs.mts';
 
 export const appRoot = path.resolve(process.cwd(), 'src', 'app');
 
-export interface Source { rel: string; file: string }
+/** `text`: what the file says, where it is not to be read from the disk. */
+export interface Source { rel: string; file: string; text?: string }
 
 /** Every .ts file of the page, relative to src/app. */
 export function sources(root: string = appRoot): Source[] {
@@ -31,12 +35,23 @@ export function sources(root: string = appRoot): Source[] {
 /** The text a call names, when it is a plain string. */
 const literal = (node: ts.Node | undefined): string | null => node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null;
 
-/** Each text the page translates; for a count that changes the wording, `one` is its English singular (the key is the plural). */
-export function keysInSource(root: string = appRoot): Map<string, { one: string | null; english?: string }> {
-  const keys = new Map<string, { one: string | null; english?: string }>();
-  for (const { file, rel } of sources(root)) {
+/** A text the page translates; for a count that changes the wording, `one` is its English singular (its key is the plural). */
+export interface Text { one: string | null; english?: string }
+
+/** Each text the page translates, by its key. */
+export const keysInSource = (root: string = appRoot): Map<string, Text> => keysOf(sources(root));
+
+/** The same apart: what closed files alone ask for, and all the rest. */
+export function keysBySide(root: string = appRoot): Record<Side, Map<string, Text>> {
+  const files = sources(root), closed = ({ rel }: Source): boolean => isClosed(`src/app/${rel}`), open = keysOf(files.filter(source => !closed(source)));
+  return { open, closed: new Map([...keysOf(files.filter(closed))].filter(([key]) => !open.has(key))) };
+}
+
+export function keysOf(files: readonly Source[]): Map<string, Text> {
+  const keys = new Map<string, Text>();
+  for (const { file, rel, text = fs.readFileSync(file, 'utf8') } of files) {
     if (/^(i18n|boot\.ts)/.test(rel)) continue;
-    const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     (function visit(node: ts.Node): void {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         if (node.expression.text === 't') { const key = literal(node.arguments[0]); if (key !== null && !keys.has(key)) keys.set(key, { one: null }); }
@@ -60,7 +75,7 @@ export function plainTexts(root: string = appRoot): Set<string> {
 }
 
 /** A pack for `code` with every text still in English, and a count's text given a form for each way that language counts. */
-export function template(code: string, keys: ReadonlyMap<string, { one: string | null; english?: string }> = keysInSource()): Record<string, string | Record<string, string>> {
+export function template(code: string, keys: ReadonlyMap<string, Text> = keysInSource()): Record<string, string | Record<string, string>> {
   const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
   const pack: Record<string, string | Record<string, string>> = {};
   for (const [key, { one, english }] of keys) pack[key] = one !== null && forms.length > 1 ? Object.fromEntries(forms.map(form => [form, form === 'one' ? one : key])) : english ?? key;
@@ -68,7 +83,7 @@ export function template(code: string, keys: ReadonlyMap<string, { one: string |
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const code = process.argv[2];
-  if (!code || !/^[a-z]{2}$/.test(code)) { console.error('usage: npm run i18n:template -- <two-letter language code>   (writes a JSON pack to the standard output)'); process.exit(1); }
-  process.stdout.write(JSON.stringify(template(code), null, 1) + '\n');
+  const [code = '', side = 'open'] = process.argv.slice(2);
+  if (!/^[a-z]{2}$/.test(code) || side !== 'open' && side !== 'closed') { console.error('usage: npm run i18n:template -- <two-letter language code> [closed]   (writes a JSON pack to the standard output)'); process.exit(1); }
+  process.stdout.write(JSON.stringify(template(code, keysBySide()[side]), null, 1) + '\n');
 }

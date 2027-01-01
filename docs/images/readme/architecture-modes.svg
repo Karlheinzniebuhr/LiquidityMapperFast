@@ -170,7 +170,7 @@
   <text x="212" y="276" class="eyebrow" fill="#56b4e9">NODE RECORDER</text>
   <text x="212" y="294" class="label" fill="#eef4fc">LiveFeedManager</text>
   <text x="212" y="311" class="micro" fill="#a8bcd6">src/server/v2 SQLite</text>
-  <text x="212" y="325" class="micro-xs" fill="#778ca8">7d rolling (~2 GB)</text>
+  <text x="212" y="325" class="micro-xs" fill="#778ca8">7d rolling (~3 GB)</text>
 </g>
 
 <g>

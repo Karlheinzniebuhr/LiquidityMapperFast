@@ -433,7 +433,8 @@ export class LadderPane {
       down: () => { this.#stopFling(); this.#stopWheel(); this.#stopRoll(); },
       tap: p => this.#pressAt(p.x, p.y),
       doubleTap: p => { if (this.#face === 'summary') return; if (!this.#face && p.y < this.#layout.head) return; this.#unread(); if (this.#face) this.#reachTo(DEFAULT_REACH); else this.#reset(); },
-      hold: read, holdMove: read, holdEnd: gone,
+      // A hold reads on from a pinned row, which is pinned again should it turn out to have been a tap.
+      hold: p => { const pin = this.#pin, back = this.#sides.keep(); read(p); return () => { this.#pin = pin; back(); this.invalidate(); }; }, holdMove: read, holdEnd: gone,
       panStart: p => { if (this.#face) { read(p); return; } this.#unread(); if (this.#layout.step > 0) this.#drag = { kind: 'pan', y: p.y, offset: this.#offsetRows }; },
       pan: (_d, p) => { if (this.#face) read(p); else if (this.#drag?.kind === 'pan') this.#pan(this.#drag, p.y); },
       panEnd: v => {

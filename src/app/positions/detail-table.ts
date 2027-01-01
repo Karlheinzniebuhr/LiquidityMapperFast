@@ -16,7 +16,7 @@ import type { InfoLine } from '../infobox.ts';
 import type { Palette } from '../theme.ts';
 import { tableInk, type TableCell } from '../panes/pane-table.ts';
 import { SEEN_SETTLE_MS, USUAL_MIN_DAYS, seenFinal, type SizeRows, type Spread, type Usual } from './detail.ts';
-import { blockTime, countText, cutoffNote, newerNote } from './inspector.ts';
+import { blockTime, blocksText, countText, cutoffNote, newerNote } from './inspector.ts';
 import { heldKnown, type BlockBar } from './model.ts';
 
 type Ink = Pick<Palette, 'bid' | 'ask' | 'text' | 'muted' | 'panel'>;
@@ -193,10 +193,11 @@ function monthDay(at: number): string {
 }
 /**
  * The block a view reads, as said on the line of its buttons: in full ("Thu, Dec 10 · 18:00–00:00 UTC", "· pinned" after it where pinned), its day
- * and hours ("Dec 10 18–00"), or its hours alone ("18–00"), the longest that fits.
+ * and hours ("Dec 10 18–00"), or its hours alone ("18–00"), the longest that fits. Of several added up, how many they are.
  */
 export function blockWords(b: BlockBar | null, pinned: boolean, form: 'full' | 'day' | 'hours'): string {
   if (!b) return t('no data');
+  if (b.several) return blocksText(b.several.of.length);
   const hours = `${two(new Date(b.start).getUTCHours())}–${two(new Date(b.end).getUTCHours())}`;
   if (form === 'hours') return hours;
   if (form === 'day') return `${monthDay(b.start)} ${hours}`;

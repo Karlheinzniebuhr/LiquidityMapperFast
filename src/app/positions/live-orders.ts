@@ -109,11 +109,19 @@ export function nearestWorth(orders: readonly LiveOrder[] | undefined, usd: numb
   return unsure ? 'unsure' : best;
 }
 
+/** That the trades say a wallet holds nothing open on a side: since when (`t`), and the checks' row of the position they say it by (0: none known). */
+export interface Gone { t: number; row: number }
 /** Whether the trades say `address` holds nothing open on that side: the newest position of theirs (`all`, the oldest first) has closed, or is on the other side and still told of. A wallet has one at a time. */
-export function goneBy(all: readonly Pick<LivePosition, 'address' | 'long' | 'end' | 'until'>[], address: string, long: boolean): boolean {
-  for (let i = all.length - 1; i >= 0; i--) { const p = all[i]!; if (p.address === address) return !!p.end || (p.long !== long && !p.until); }
-  return false;
+export function goneBy(all: readonly Pick<LivePosition, 'address' | 'long' | 'end' | 'until' | 't' | 'life'>[], address: string, long: boolean): Gone | null {
+  for (let i = all.length - 1; i >= 0; i--) { const p = all[i]!; if (p.address === address) return p.end ? { t: p.end.to, row: p.life ?? 0 } : p.long !== long && !p.until ? { t: p.t, row: p.life ?? 0 } : null; }
+  return null;
 }
+/**
+ * Whether the checks' row `id`, first seen at `t`, is a position opened after what the trades told last (`gone`). They miss one filled by orders that waited in the book: a trader closed a
+ * long at 15:43, a check found their next one at 18:15, and it was taken for the one closed (Karl, 2026-12-31). A check can find a position after it closed: without the row of
+ * the closed one, only a row later than any check of it is another. So is one of the same number: the numbers start again where the service lost its record.
+ */
+export const openedSince = (gone: Gone, id: number, t: number): boolean => t > gone.t + (gone.row > 0 && id !== gone.row ? 0 : FOUND_WITHIN_MS);
 /** A live position as followed, known to the moment `at`; one no longer followed here, to the moment it was. */
 export function liveLife(p: LivePosition, at: number): Life {
   return { t: p.t, first: p.price, entry: p.entry, side: p.long ? 1 : -1, coins0: p.coins0, coins: p.coins, most: p.most, steps: p.steps, end: p.end, exact: true, asOf: p.until || at, ...(p.until && !p.end ? { stopped: true as const } : {}) };

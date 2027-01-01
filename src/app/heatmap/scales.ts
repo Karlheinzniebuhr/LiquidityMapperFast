@@ -1,4 +1,3 @@
-import { bucketWidth } from '../../shared/merge.ts';
 
 /** Heatmap colour scale for the Size style: Classic (one window), Spot and perps apart, or Walls (far-book ruler). */
 export type HeatScale = 'classic' | 'apart' | 'walls';
@@ -26,61 +25,6 @@ export function readHeatLit(raw: unknown): number {
   return Math.round(clamped * 10) / 10;
 }
 
-/** O(1) check whether a sorted column has any bin outside the merge's one-step width (`bucketWidth > step`). */
-export function hasCombBins(bins: ArrayLike<number>, step: number, mid: number): boolean {
-  const n = bins.length;
-  if (n === 0 || !(step > 0) || !(mid > 0)) return false;
-  return bucketWidth(Math.abs(bins[0]! * step - mid), step) > step
-    || (n > 1 && bucketWidth(Math.abs(bins[n - 1]! * step - mid), step) > step);
-}
-
-/**
- * Undo the distance-adaptive merge's comb on one column of one instrument: each bin whose merge bucket (`bucketWidth(|b*step - mid|, step)`)
- * is wider than `step` spreads its bid and ask dollars evenly across the `k = round(width / step)` bins from
- * `b0 = round(floor(b * step / width) * width / step)`. Bins within one step stay as they are; total dollars are kept exactly.
- * Cost: linear in the column's bins (a few hundred to a few thousand); the worker keeps each column's result by instrument and time (`fixedColumn`).
- */
-export function decombColumn(
-  bins: ArrayLike<number>, bid: ArrayLike<number>, ask: ArrayLike<number>, step: number, mid: number,
-): { bins: Int32Array; bid: Float32Array; ask: Float32Array } {
-  const n = bins.length;
-  if (n === 0 || !(step > 0) || !(mid > 0)) {
-    return { bins: Int32Array.from(bins), bid: Float32Array.from(bid), ask: Float32Array.from(ask) };
-  }
-  const outBins: number[] = [], outBid: number[] = [], outAsk: number[] = [];
-  let sorted = true, prev = -Infinity;
-  const push = (b: number, bv: number, av: number): void => {
-    if (b <= prev) sorted = false;
-    prev = b;
-    outBins.push(b); outBid.push(bv); outAsk.push(av);
-  };
-  for (let i = 0; i < n; i++) {
-    const b = bins[i]!, bv = bid[i]!, av = ask[i]!, price = b * step;
-    const width = bucketWidth(Math.abs(price - mid), step);
-    const k = width > step ? Math.round(width / step) : 1;
-    if (k > 1) {
-      const b0 = Math.round(Math.floor(price / width) * width / step), db = bv / k, da = av / k;
-      for (let j = 0; j < k; j++) push(b0 + j, db, da);
-    } else {
-      push(b, bv, av);
-    }
-  }
-  const m = outBins.length;
-  if (sorted) return { bins: Int32Array.from(outBins), bid: Float32Array.from(outBid), ask: Float32Array.from(outAsk) };
-  const order = new Int32Array(m);
-  for (let i = 0; i < m; i++) order[i] = i;
-  order.sort((a, b) => outBins[a]! - outBins[b]!);
-  const mBins: number[] = [], mBid: number[] = [], mAsk: number[] = [];
-  let curBin = outBins[order[0]!]!, curBid = outBid[order[0]!]!, curAsk = outAsk[order[0]!]!;
-  for (let j = 1; j < m; j++) {
-    const idx = order[j]!, b = outBins[idx]!;
-    if (b === curBin) { curBid += outBid[idx]!; curAsk += outAsk[idx]!; }
-    else { mBins.push(curBin); mBid.push(curBid); mAsk.push(curAsk); curBin = b; curBid = outBid[idx]!; curAsk = outAsk[idx]!; }
-  }
-  mBins.push(curBin); mBid.push(curBid); mAsk.push(curAsk);
-  return { bins: Int32Array.from(mBins), bid: Float32Array.from(mBid), ask: Float32Array.from(mAsk) };
-}
-
 /** Sum the interleaved bid/ask pairs of a kernel grid (`w * h * 2`) into one float per cell (`w * h`). Cost: ~0.5 ms per 1M cells. */
 export function sumPairs(grid: Float32Array, out = new Float32Array(grid.length >>> 1)): Float32Array {
   const n = grid.length >>> 1;
@@ -88,19 +32,33 @@ export function sumPairs(grid: Float32Array, out = new Float32Array(grid.length 
   return out;
 }
 
+/** ln of 1 to 2 at `LN_STEPS` even steps, and one cell's dollars to read as bits: `apartInto`'s logarithms. */
+const LN_STEPS = 2048, LN = Float64Array.from({ length: LN_STEPS + 1 }, (_, i) => Math.log(1 + i / LN_STEPS));
+const CELL = new Float32Array(1), CELL_BITS = new Int32Array(CELL.buffer);
+
 /**
- * Neutral-contrast log-window scores for one group under 'apart' (Spot and perps apart):
- * `s0 = (ln v - ln max(lo, 1)) / max(ln max(hi, lo * 1.0001 + 1) - ln max(lo, 1), 1e-6)` for `v > 0`, else `SCORE_SENTINEL`.
- * Scores may be negative (cells below `lo`, lifted when Contrast > 50). Cost: ~4 ms per 1M non-empty cells.
+ * One group under 'apart' (Spot and perps apart), from the kernel's grid (a bid and an ask a cell) straight into the picture: where the group's
+ * score is larger than the cell's it takes its place (an empty cell is `SCORE_SENTINEL`), and its dollars are added to `data` (null: the
+ * picture's dollars are this grid). The score is the neutral-contrast place in the log window,
+ * `s0 = (ln v - ln max(lo, 1)) / max(ln max(hi, lo * 1.0001 + 1) - ln max(lo, 1), 1e-6)` for `v = bid + ask > 0`; it may be negative (cells
+ * below `lo`, lifted when Contrast > 50).
+ *
+ * All in one pass, and the logarithm from the number's own bits: its exponent, and a table of the rest taken as straight between two entries
+ * (off by under 3e-8, less than the score's own rounding). `Math.log` a cell and a pass each for the sums, the scores, the dollars and the larger
+ * score took 500 ms for a picture of four million cells and two groups, this takes 160 (2026-12-30).
  */
-export function apartScores(v: Float32Array, lo: number, hi: number, out = new Float32Array(v.length)): Float32Array {
-  const lnLo = Math.log(Math.max(lo, 1));
-  const span = Math.max(Math.log(Math.max(hi, lo * 1.0001 + 1)) - lnLo, 1e-6);
-  for (let i = 0; i < v.length; i++) {
-    const val = v[i]!;
-    out[i] = val > 0 ? (Math.log(val) - lnLo) / span : SCORE_SENTINEL;
+export function apartInto(grid: Float32Array, lo: number, hi: number, score: Float32Array, data: Float32Array | null = null): void {
+  const lnLo = Math.log(Math.max(lo, 1)), per = 1 / Math.max(Math.log(Math.max(hi, lo * 1.0001 + 1)) - lnLo, 1e-6), base = lnLo + 127 * Math.LN2;
+  for (let i = 0, j = 0; i < score.length; i++, j += 2) {
+    const bid = grid[j]!, ask = grid[j + 1]!;
+    CELL[0] = bid + ask;
+    const bits = CELL_BITS[0]!;
+    if (bits <= 0) continue;
+    const k = (bits >> 12) & (LN_STEPS - 1), ln = LN[k]!;
+    const s = ((bits >> 23) * Math.LN2 + ln + (LN[k + 1]! - ln) * ((bits & 4095) / 4096) - base) * per;
+    if (s > score[i]!) score[i] = s;
+    if (data !== null) { data[j] = data[j]! + bid; data[j + 1] = data[j + 1]! + ask; }
   }
-  return out;
 }
 
 /** Combine two group score grids by taking the larger score at each cell (`SCORE_SENTINEL` loses to any drawn score). */

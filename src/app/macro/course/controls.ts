@@ -1,6 +1,7 @@
 import { t, tn } from '../../i18n.ts';
 import { el, setHidden } from '../../dom.ts';
 import { compactBar, isCoarse } from '../../device.ts';
+import { onceAwakeFor } from '../../press.ts';
 import { lone } from '../../ui/lone.ts';
 import { INDICATORS, indicator } from '../catalog.ts';
 import type { Board, Hand, Point } from './board.ts';
@@ -42,14 +43,14 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 const key = (text: string, onclick: () => void, cls = '', label = ''): HTMLButtonElement => { const b = el('button', { type: 'button', textContent: text, class: cls }); if (label) b.ariaLabel = label; b.onclick = onclick; return b; };
 /** What two step keys show: less and more, or a day earlier and later. */
 const LESS_MORE = ['<path d="M4 12h16"/>', '<path d="M4 12h16M12 4v16"/>'] as const, EARLIER_LATER = ['<path d="M14.5 7l-5 5 5 5"/>', '<path d="M9.5 7l5 5-5 5"/>'] as const;
-/** A reading between two keys that go a step down and up; held, they go on. */
+/** A reading between two keys that go a step down and up; held, they go on, as long as they can be seen. */
 function stepper(less: string, more: string, step: (by: -1 | 1) => void, signs: readonly [string, string] = LESS_MORE): { root: HTMLElement; value: HTMLElement } {
   const value = el('output', { class: 'mc-course-value' }), one = (by: -1 | 1): HTMLButtonElement => {
-    const b = lone(key('', () => {}, 'mc-course-step', by < 0 ? less : more), signs[by < 0 ? 0 : 1], compactBar() ? 13 : 11, 2.8); let timer = 0, fast = 0; const stop = (): void => { window.clearTimeout(timer); timer = 0; };
-    const run = (): void => { step(by); fast++; timer = window.setTimeout(run, fast > 12 ? 30 : fast > 4 ? 80 : 160); };
-    b.onpointerdown = e => { if (e.button > 0) return; stop(); fast = 0; step(by); timer = window.setTimeout(run, 380); }; for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(type, stop); b.onclick = e => { if (e.detail === 0) step(by); }; b.oncontextmenu = e => e.preventDefault(); return b;
+    const b = lone(key('', () => {}, 'mc-course-step', by < 0 ? less : more), signs[by < 0 ? 0 : 1], compactBar() ? 13 : 11, 2.8); let next = (): void => { /* none is waited for */ }, fast = 0; const stop = (): void => { next(); };
+    const run = (): void => { if (!b.isConnected || root.hidden) return; step(by); fast++; next = onceAwakeFor(fast > 12 ? 30 : fast > 4 ? 80 : 160, run); };
+    b.onpointerdown = e => { if (e.button > 0) return; stop(); fast = 0; step(by); next = onceAwakeFor(380, run); }; for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(type, stop); b.onclick = e => { if (e.detail === 0) step(by); }; b.oncontextmenu = e => e.preventDefault(); return b;
   };
-  return { root: el('div', { class: 'mc-course-stepper' }, one(-1), value, one(1)), value };
+  const root = el('div', { class: 'mc-course-stepper' }, one(-1), value, one(1)); return { root, value };
 }
 
 export function makeControl(k: Control, h: Host): Asked {

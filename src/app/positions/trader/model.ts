@@ -52,6 +52,15 @@ export function parseTrader(body: unknown): TraderAnswer | null {
   return { address, lives, total, days, more, unread };
 }
 
+/**
+ * The day of a record's newest position where the answer neither has that day's rows nor names it among those to be read: the day under way, whose rows are in today's file
+ * alone (`LivesSource.readToday`). Null where the newest is of a day that has a file of its own, and for an empty record.
+ */
+export function underWay(a: TraderAnswer): string | null {
+  const day = a.lives.reduce((newest, k) => k.day > newest ? k.day : newest, '');
+  return !day || a.days.has(day) || a.more.includes(day) || a.unread.includes(day) ? null : day;
+}
+
 /** A row of the BTC record: a followed position, and the place it is read from (`rows`, `i`: its group and account size), or none where no file holds it yet. */
 export interface RecordRow { key: LifeKey; life: Life | null; rows: LifeRows | null; i: number }
 /**

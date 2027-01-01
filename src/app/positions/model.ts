@@ -111,6 +111,10 @@ export interface BlockBar {
   /** One of the eight groups: the share of the block's positions (0 to 1) whose trader's group is not on record, where it is worth saying (`UNTOLD_SAID`). */
   untold?: { split: FlowSplit; share: number };
   anchor: Anchor;
+  /** One of the eight groups: the positions whose trader's group is not on record, and all of them, which `untold` is the share of (blocks added up need both). */
+  record?: { untold: number; seen: number };
+  /** Several blocks chosen together, added up (`addBlocks`): which, oldest first, and the one chosen last. */
+  several?: { of: readonly BlockBar[]; last: BlockBar };
   /** Today's: the positions no count has in it yet, read from the trades of `floor` dollars and up (positions.ts `withNewer`). */
   newer?: { long: number; short: number; floor: number };
 }
@@ -129,13 +133,44 @@ export function blockBars(day: PositionsDay, group: PositionsGroup, provisional:
     return { seen: Math.max(seen, c.open), open: c.open, usd: c.usd, ...(group === 'all' && c.unlabelled > 0 ? { late: c.unlabelled } : {}) };
   };
   return day.blocks.map(b => {
-    const split = splitOf(group), untold = untoldOf(b.long, group) + untoldOf(b.short, group), share = untold / Math.max(1, b.long.all.seen + b.short.all.seen);
+    const split = splitOf(group), untold = untoldOf(b.long, group) + untoldOf(b.short, group), seen = b.long.all.seen + b.short.all.seen, share = untold / Math.max(1, seen);
     return {
       start: b.start, end: b.start + BLOCK_MS, day: day.day, provisional, long: side(b.long), short: side(b.short),
       unlabelled: b.long.all.unlabelled + b.short.all.unlabelled, anchor: day.anchor,
-      ...(cellFor(b.long, group) && cellFor(b.short, group) ? {} : { unread: true as const }), ...(split && share >= UNTOLD_SAID ? { untold: { split, share: Math.min(1, share) } } : {}),
+      ...(cellFor(b.long, group) && cellFor(b.short, group) ? {} : { unread: true as const }), ...(split ? { record: { untold, seen } } : {}), ...(split && share >= UNTOLD_SAID ? { untold: { split, share: Math.min(1, share) } } : {}),
     };
   });
+}
+/**
+ * Blocks chosen together (`blocks`, `last` the one chosen last) as one that says their sum: every position is of the one block it was first seen open in, so
+ * none is counted twice. Each block's still open stays as its own day counted it. A single block is given back as it is.
+ */
+export function addBlocks(blocks: readonly BlockBar[], last: BlockBar): BlockBar {
+  if (blocks.length < 2) return blocks[0] ?? last;
+  const of = [...blocks].sort((a, b) => a.start - b.start), first = of[0]!, end = of[of.length - 1]!, sum = (each: (b: BlockBar) => number): number => of.reduce((n, b) => n + each(b), 0);
+  const side = (at: (b: BlockBar) => SideBar): SideBar => { const late = sum(b => at(b).late ?? 0); return { seen: sum(b => at(b).seen), open: sum(b => at(b).open), usd: sum(b => at(b).usd), ...(late > 0 ? { late } : {}) }; };
+  const newer = of.flatMap(b => b.newer ?? []), told = of.find(b => b.untold)?.untold, share = sum(b => b.record?.untold ?? 0) / Math.max(1, sum(b => b.record?.seen ?? 0));
+  return {
+    start: first.start, end: end.end, day: end.day, provisional: of.some(b => b.provisional), long: side(b => b.long), short: side(b => b.short), unlabelled: sum(b => b.unlabelled), anchor: end.anchor,
+    ...(told && share >= UNTOLD_SAID ? { untold: { split: told.split, share: Math.min(1, share) } } : {}),
+    ...(newer.length ? { newer: { long: newer.reduce((n, b) => n + b.long, 0), short: newer.reduce((n, b) => n + b.short, 0), floor: newer[0]!.floor } } : {}),
+    several: { of, last },
+  };
+}
+/** A stretch of time, [from, to). */
+export interface Span { from: number; to: number }
+/** The stretches of a block, or of several added up: those that touch are one. */
+export function spansOf(b: BlockBar): Span[] {
+  const out: Span[] = [];
+  for (const { start, end } of b.several?.of ?? [b]) { const last = out[out.length - 1]; if (last && last.to === start) last.to = end; else out.push({ from: start, to: end }); }
+  return out;
+}
+/** `spans` as a word, to tell one choice of them from another. */
+export const spansKey = (spans: readonly Span[] | undefined): string => spans?.map(s => `${s.from}-${s.to}`).join('+') ?? '';
+/** Whether a dot is of one of `spans`: by its moment, or (`counted`) one read from the trades by the check it is counted by, as `placeDots` reads one stretch. */
+export function inSpans(d: PositionsDots, i: number, spans: readonly Span[], counted: boolean): boolean {
+  const has = (t: number): boolean => spans.some(s => t >= s.from && t < s.to), found = counted ? d.foundAt : undefined;
+  return found ? has(found[i]!) : has(d.t[i]!) || (d.when !== undefined && has(momentOf(d, i)));
 }
 /** From this share of a block's positions whose trader's group is not on record, the pane says so beside the counts of one of the eight. */
 export const UNTOLD_SAID = 0.03;
@@ -377,12 +412,12 @@ const placed = (n: number): Placed => ({ n, x: new Float32Array(n), y: new Float
 /** The dots of one block as a histogram of entry prices: `bins` rows from `lo` to `hi`, the longs' and the shorts' counts in each. */
 export interface Histogram { lo: number; hi: number; longs: number[]; shorts: number[]; max: number; n: number }
 /**
- * The entry prices of `group`'s dots opened within [from, to): the range from the 2nd to the 98th percentile (a stray entry far off does not
+ * The entry prices of `group`'s dots opened within `spans`: the range from the 2nd to the 98th percentile (a stray entry far off does not
  * squeeze the rest into one row), padded a little, in `bins` rows; null without a dot.
  */
-export function entryHistogram(sets: readonly PositionsDots[], group: PositionsGroup, from: number, to: number, bins = 13): Histogram | null {
+export function entryHistogram(sets: readonly PositionsDots[], group: PositionsGroup, spans: readonly Span[], bins = 13): Histogram | null {
   const prices: number[] = [], sides: number[] = [];
-  for (const d of sets) for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! < to; i++) if (dotShown(d, i, group)) { prices.push(d.price[i]!); sides.push(d.side[i]!); }
+  for (const { from, to } of spans) for (const d of sets) for (let i = lowerBound(d.t, d.n, from); i < d.n && d.t[i]! < to; i++) if (dotShown(d, i, group)) { prices.push(d.price[i]!); sides.push(d.side[i]!); }
   if (!prices.length) return null;
   const sorted = [...prices].sort((a, b) => a - b);
   const q = (f: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))]!;

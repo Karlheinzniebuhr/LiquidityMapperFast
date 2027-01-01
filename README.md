@@ -190,7 +190,7 @@ The app runs in **two modes** behind the same `DataSource` interface:
 | **Where feeds connect** | Directly from your browser in a Web Worker | Single Node.js process bound to `127.0.0.1:8787` |
 | **Coins** | 147 coins (BTC + alts listed on ≥ 9 default markets) | Records **BTC**; other coins automatically use browser mode |
 | **Venues** | Up to **12** markets (11 recommended defaults + MEXC) | Up to **29** markets across **20** exchanges |
-| **Local retention** | **24 hours** per coin in IndexedDB (single-tab Web Lock) | **7 rolling days** in SQLite (`data/runtime/`, ~2 GB disk) |
+| **Local retention** | **24 hours** per coin in IndexedDB (single-tab Web Lock) | **7 rolling days** in SQLite (`data/runtime/`, ~3 GB disk) |
 | **Records while tab closed** | No (tab must stay open) | Yes (while the server process runs) |
 | **Hosting needed** | Any HTTPS static host (Cloudflare Pages, etc.) | Local machine (or a dedicated small VPS) |
 
@@ -521,7 +521,9 @@ npm run i18n:guide -- <code>                # generate a translation template fo
 
 Found a bug, have an idea, or want to improve a translation? [Open an issue](https://github.com/Karlheinzniebuhr/LiquidityMapperFast/issues) or reach out to [@karlbooklover](https://x.com/karlbooklover) on X. If you submit a pull request, please keep all four TypeScript projects strict, preserve the layer boundaries enforced by `tests/layer-boundaries.test.mts`, and note how you verified your change. If LiquidityMapperFast is useful to you, a star on GitHub helps other traders find it.
 
-**Code:** MIT — see [LICENSE](LICENSE).
+**Code:** MIT — see [LICENSE](LICENSE). It covers the code and the documentation published in this repository, and only that.
 
 > [!IMPORTANT]
 > **Hosted data:** The data recorded and served by `liquiditymapper.com`'s own servers (recorded history, liquidation levels, and stop / take-profit levels) is **not** covered by the MIT licence. Any site, app, or fork that displays data fetched from those services must show a visible attribution reading **Data: liquiditymapper.com**, linked to `https://liquiditymapper.com/`, wherever the data appears. See the [data credit terms](https://liquiditymapper.com/terms/#data-credit).
+>
+> **Servers, Plus and Pro:** The MIT licence gives no permission to reverse engineer or rebuild the servers behind `liquiditymapper.com`, or what they make for Plus and Pro. The servers are not in this repository, and all rights in them are reserved. See [What is not open source](https://liquiditymapper.com/terms/#not-open). For permission, write to support@liquiditymapper.com.

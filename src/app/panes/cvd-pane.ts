@@ -756,7 +756,7 @@ export class CvdPane {
       // Beside the phone's Flow tab, on a wide touch screen, a tap on a row's name keeps the row; on its line it pins the moment, as everywhere.
       tap: p => { if (!isPhone() && !this.range?.armed && p.x < this.#plot.x && this.#view() === 'traders') this.#clickRow(p.y); else this.#pinAt(p, true); },
       doubleTap: () => { this.#unpin(); this.#stopFling(); this.#scroll = 0; this.invalidate(); },
-      hold: p => this.#pinAt(p, false), holdMove: p => this.#pinAt(p, false),
+      hold: p => { const was = this.#pin; this.#pinAt(p, false); return () => { this.#pin = was; this.invalidate(); }; }, holdMove: p => this.#pinAt(p, false),
       panStart: p => {
         mode = null; from = p; last = p;
         if (this.range?.armed && p.x >= this.#plot.x && this.#timeAt(p.x) !== null) { mode = 'select'; this.range.begin({ t: this.#timeAt(p.x)!, p: null }); }

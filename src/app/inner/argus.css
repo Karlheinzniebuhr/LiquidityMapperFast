@@ -1,5 +1,7 @@
 /* Argus (inner/argus.ts), for the members of its plan alone: this file comes with its code. All of it is in the ink of what it stands in. */
 .split.ar-split > .ar-key { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); }
+/* How it stands, in words: only where its key is a row (mobile.css, a phone's Settings). */
+.ar-says { display: none; }
 .ar-ring { flex: none; align-self: stretch; width: 18px; height: auto; margin: -2px 0; }
 .ar-ring circle { fill: none; stroke: currentColor; }
 .ar-ring .ar-track-ring { stroke-width: 1.2; opacity: .5; }

@@ -1,0 +1,20 @@
+{
+ "id": "2027-01-01-pick-blocks",
+ "date": "2027-01-01",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "PnL positions: hold Ctrl (⌘ on a Mac) and click to pick several blocks in the New positions pane. The chart lights all of them, and the table adds them up.",
+  "de": "PnL-Positionen: Mit gedrückter Strg-Taste (⌘ auf einem Mac) wählst du im Panel „Neue Positionen“ per Klick mehrere Blöcke aus. Der Chart hebt sie alle hervor, und die Tabelle zählt sie zusammen.",
+  "es": "Posiciones PnL: mantén pulsada Ctrl (⌘ en un Mac) y haz clic para elegir varios bloques en el panel Nuevas posiciones. El gráfico los resalta todos y la tabla los suma.",
+  "fr": "Positions PnL : maintenez Ctrl (⌘ sur Mac) et cliquez pour choisir plusieurs tranches dans le panneau Nouvelles positions. Le graphique les met toutes en évidence et le tableau les additionne.",
+  "it": "Posizioni PnL: tieni premuto Ctrl (⌘ su Mac) e fai clic per scegliere più blocchi nel pannello Nuove posizioni. Il grafico li evidenzia tutti e la tabella li somma.",
+  "ja": "PnL ポジション：新規ポジションのパネルで、Ctrl（Mac では ⌘）を押しながらクリックすると、複数のブロックを選べます。チャートではそのすべてが強調され、表には合計が表示されます。",
+  "ko": "PnL 포지션: 신규 포지션 패널에서 Ctrl(Mac에서는 ⌘)을 누른 채 클릭하면 여러 블록을 선택할 수 있습니다. 차트에서 모두 강조되고 표에는 합계가 표시됩니다.",
+  "pt": "Posições PnL: segure Ctrl (⌘ no Mac) e clique para escolher vários blocos no painel Novas posições. O gráfico destaca todos eles e a tabela os soma.",
+  "ru": "Позиции PnL: удерживайте Ctrl (⌘ на Mac) и нажимайте на блоки в панели «Новые позиции», чтобы выбрать несколько. График подсветит их все, а таблица их сложит.",
+  "tr": "PnL pozisyonları: Yeni pozisyonlar panelinde birden çok dilim seçmek için Ctrl (Mac'te ⌘) tuşunu basılı tutup tıklayın. Grafik hepsini vurgular, tablo da onları toplar.",
+  "uk": "Позиції PnL: утримуйте Ctrl (⌘ на Mac) і натискайте на блоки в панелі «Нові позиції», щоб вибрати кілька. Графік підсвітить їх усі, а таблиця їх підсумує.",
+  "zh": "PnL 仓位：在“新仓位”面板中按住 Ctrl（Mac 上为 ⌘）并点击，可选择多个时段。图表会突出显示所有选中的时段，表格则将它们合计。"
+ }
+}

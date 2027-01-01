@@ -25,7 +25,7 @@ async function loadWasm(): Promise<Kernels> {
   return {
     spreadLevels: (lo, hi, usd, inst, nInst, step, bin0, nBins) => glue.spread_levels(lo, hi, usd, inst, nInst, step, bin0, nBins),
     blurRows: (data, w, h, sigma) => glue.blur_rows(data, w, h, sigma),
-    rasterColumns: a => glue.raster_columns(a.steps, a.colInst, a.colTime, a.colCount, a.bins, a.bid, a.ask, a.stepMs, a.t0, a.t1, a.p0, a.p1, a.w, a.h, a.sigma),
+    rasterColumns: a => glue.raster_columns(a.steps, a.colInst, a.colTime, a.colCount, a.bins, a.bid, a.ask, a.stepMs, a.t0, a.t1, a.p0, a.p1, a.w, a.h, a.sigma, a.spreadFar),
     mergeByDistance: (lo, usd, mid, step, isBid) => glue.merge_by_distance(lo, usd, mid, step, isBid),
   };
 }
@@ -168,7 +168,7 @@ test('wasm raster_columns draws the recorded USD where and when it was observed'
   const grid = kernels.rasterColumns({ steps: Float64Array.of(10), colInst: Uint32Array.of(0, 0), colTime: Float64Array.of(first.t, second.t),
     colCount: Uint32Array.of(first.bins.length, second.bins.length), bins: Int32Array.from([...first.bins, ...second.bins]),
     bid: Float32Array.from([...first.bid, ...second.bid]), ask: Float32Array.from([...first.ask, ...second.ask]),
-    stepMs: COLUMN_MS, t0: T0, t1: T0 + 2 * COLUMN_MS, p0: 100, p1: 140, w: 2, h: 4, sigma: 0 });
+    stepMs: COLUMN_MS, t0: T0, t1: T0 + 2 * COLUMN_MS, p0: 100, p1: 140, w: 2, h: 4, sigma: 0, spreadFar: false });
   const cell = (x: number, row: number) => [grid[(row * 2 + x) * 2]!, grid[(row * 2 + x) * 2 + 1]!];
   assert.deepEqual(cell(0, 0), [200, 0]); assert.deepEqual(cell(1, 0), [400, 0]);
   assert.deepEqual(cell(0, 3), [0, 50]); assert.deepEqual(cell(1, 3), [0, 0], 'the ask was not observed in the second minute');
@@ -242,7 +242,7 @@ test('smoothing inside the raster kernel equals smoothing its output afterwards,
   const columns = recorder.query('x:BTC', T0, T0 + 6 * COLUMN_MS);
   const args = { steps: Float64Array.of(10), colInst: Uint32Array.from(columns.map(() => 0)), colTime: Float64Array.from(columns.map(c => c.t)), colCount: Uint32Array.from(columns.map(c => c.bins.length)),
     bins: Int32Array.from(columns.flatMap(c => [...c.bins])), bid: Float32Array.from(columns.flatMap(c => [...c.bid])), ask: Float32Array.from(columns.flatMap(c => [...c.ask])),
-    stepMs: COLUMN_MS, t0: T0, t1: T0 + 6 * COLUMN_MS, p0: 60, p1: 1000, w: 90, h: 120 };
+    stepMs: COLUMN_MS, t0: T0, t1: T0 + 6 * COLUMN_MS, p0: 60, p1: 1000, w: 90, h: 120, spreadFar: false };
   const inside = kernels.rasterColumns({ ...args, sigma: 4 }), afterwards = kernels.blurRows(kernels.rasterColumns({ ...args, sigma: 0 }), 90, 120, 4);
   assert.equal(inside.length, afterwards.length);
   let worst = 0, mass = 0;

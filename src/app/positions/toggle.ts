@@ -27,8 +27,8 @@ export const minSizeTip = (): string => t('Shows only positions of this size and
 
 /** `offer`: the files or the names changed, so what the open panel offers of the groups may have; nothing else in it is made again. */
 export interface PositionsToggle { readonly root: HTMLElement; sync(): void; offer(): void; destroy(): void }
-/** Favourites section dependencies for the PnL positions panel. */
-export interface FavouritesPanel { store: FavouriteStore; source: FavouriteSource; open: (address: string) => void; sync?: () => void }
+/** Favourites section dependencies for the PnL positions panel. `open`: a trader's card, by the button this panel opens by, so that it takes the list's place. */
+export interface FavouritesPanel { store: FavouriteStore; source: FavouriteSource; open: (address: string, by: HTMLElement) => void; sync?: () => void }
 
 /** The split button for `positions`; `status` says how the layer stands (a line for its panel), or null. */
 export function createPositionsToggle(positions: Positions, status: () => string | null, favourites?: FavouritesPanel): PositionsToggle {
@@ -156,7 +156,7 @@ export function createPositionsToggle(positions: Positions, status: () => string
         const rows = el('div', { class: 'pos-fav-rows', role: 'list' });
         for (const fav of [...list].sort((a, b) => b.added - a.added)) {
           const open = el('button', { type: 'button', class: 'pos-fav-addr', textContent: shortAddress(fav.address), tip: fav.address });
-          open.onclick = () => { favourites.open(fav.address); };
+          open.onclick = () => { favourites.open(fav.address, key); };
           const ans = favourites.source.answer(fav.address);
           const pending = !ans && favourites.source.pending(fav.address);
           const countText = ans ? String(ans.total) : pending ? '…' : '–';

@@ -30,16 +30,18 @@ import type { BarFitSnapshot } from './bar/prompt.ts';
 import { lazy } from './lazy.ts';
 import { alignRows } from './ui/fit-grid.ts';
 import { setTip } from './tip.ts';
+import { Press } from './press.ts';
 import { InstallButton } from './install.ts';
 import { BarQuote, type QuoteForm } from './bar-quote.ts';
 import { toggleAuthor } from './author.ts';
-import { PLUS_NAME, togglePlus } from './plus/panel.ts';
+import { PLUS_NAME, pressPlus, togglePlus } from './plus/panel.ts';
+import { PRO_KEY, PRO_NAME } from './plus/name.ts';
 import { plusKey } from './plus/button.ts';
 import { shotKey, takePicture } from './screenshot/button.ts';
 import { lone } from './ui/lone.ts';
 import { plus } from './plus/pass.ts';
 import { plusPlaced } from './plus/config.ts';
-import { plusLit } from './plus/tiers.ts';
+import { plusLit, tierLit } from './plus/tiers.ts';
 import { mayDownload } from './data/access.ts';
 import type { SetId } from './data/csv.ts';
 import { HELP, helpButton, setTourStarter, showGuide, showTour, type HelpId } from './help.ts';
@@ -83,7 +85,7 @@ import type { FlowBook } from './flow-book.ts';
 import type { KeyLevelHistory } from './keylevels/history.ts';
 import { INLINE_CHIPS, chipPlan, exchangeGroups } from './chips.ts';
 import { openMenu, type MenuItem } from './menu.ts';
-import { setSelectPreview } from './touch-select.ts';
+import { LIST_CLOSED, setSelectPreview } from './touch-select.ts';
 import { buildCandleColorsPanel } from './candle-colours-panel.ts';
 import { buildSoundPanel } from './sound/panel.ts';
 import type { Sounds } from './sound/sounds.ts';
@@ -96,7 +98,7 @@ import { CONTRAST } from './heatmap/window.ts';
 import { CHART_HIDDEN, CHART_TYPES, chartChoiceName, chartChoiceOf, chartChoicePatch, chartTypeGlyph, chartTypeName, chartTypeTip, readChartChoice, type ChartChoice } from './chart-type.ts';
 import { compactBar, isCoarse, isPhone, layoutMode, onLayoutMode } from './device.ts';
 import { DOCK_TABS, axisOf, type DockTab } from './dock.ts';
-import { sheetPlan, type SheetPlan } from './sheet-plan.ts';
+import { plusSection, sheetPlan, type PlusPart, type PlusSection, type SheetPlan } from './sheet-plan.ts';
 import { createLevelsControl, levelsMap, type LevelsControl } from './levels-control.ts';
 import { effectiveChoice, isHandheldPhone, savesData, type PhoneHistory } from './history-window.ts';
 import { closeSheet, openSheet, type Sheet } from './sheet.ts';
@@ -425,6 +427,21 @@ function settingsKey(name: string): HTMLButtonElement {
   return el('button', { type: 'button', class: 'split-cfg', ariaLabel: label, tip: label });
 }
 
+/** A section of a phone's Settings: its heading, with `action` at the end of that line, and its rows. */
+function sheetSection(key: string, title: string, children: HTMLElement[], action?: HTMLElement): HTMLElement {
+  const sec = el('section', { class: 'sheet-sec' }, el('div', { class: 'sheet-sec-head' }, el('h4', { textContent: title }), ...(action ? [action] : [])), ...children);
+  sec.dataset.sec = key; return sec;
+}
+const sheetTiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
+
+/** The place of one of the plan's keys whose code is still on its way (sheet-plan.ts `plusSection`): its shape and its name, dim, and nothing to press. Argus's is as tall as what it says as a rule, which takes two lines on a narrow phone in some languages (mobile.css hides the words). */
+function heldPlace(part: PlusPart): HTMLElement {
+  const name = CONTROL_BY_ID.get(part)!.label(), place = part === 'argus'
+    ? el('span', { class: 'split ar-split' }, el('button', { type: 'button', class: 'ar-key' }, el('span', { textContent: name, class: 'ar-name' }), el('span', { class: 'ar-says', textContent: t('No warning. Checked {time}', { time: '00:00' }) })))
+    : splitButton(el('button', { type: 'button', class: 'led-btn', textContent: name }), settingsKey(name));
+  place.classList.add('coming'); place.inert = true; return place;
+}
+
 /**
  * One deck of the full top bar: a framed group (a fieldset, whose legend sits in the frame line) of up to two rows of controls. Its frame is
  * the theme's (chrome.css): an etched group box on the bevel, a double rule in text mode, a hairline pair in the editor.
@@ -607,7 +624,7 @@ export class Toolbar {
   /** Says when the site serves a newer build than this tab runs (update-notice.ts): in the status bar on a computer, under the bar otherwise. */
   readonly #update = new UpdateNotice(() => this.openNews());
   readonly #shot = shotKey(() => takePicture());
-  #author = el('button', { type: 'button', class: 'author-btn', textContent: t('Author'), tip: t('Who made this, and where to find the code. Free to use, no account, open source.') });
+  #author = el('button', { type: 'button', class: 'author-btn', textContent: t('Author'), tip: t('Who made this, and where to find the code. The map and its tools are free and open source, and need no account.') });
   #scope = el('div', { class: 'seg scope', tip: t('Which markets the liquidity views draw. A filter on the enabled venues: it never switches a venue on or off.') });
   #soundButton = el('button', { class: 'led-btn sound-btn', textContent: t('Sounds'), tip: t('Sound notifications') });
   #soundPanel: Panel | null = null;
@@ -923,7 +940,7 @@ export class Toolbar {
   #expand = el('button', { type: 'button', class: 'bar-expand', ariaLabel: t('Show the controls'), tip: t('Show the controls'), onclick: () => this.store.set({ barCollapsed: false }) });
   #sheet: Sheet | null = null;
   /** A phone's tab on screen (main.ts `syncTapeTab`): what the Settings sheet holds there (sheet-plan.ts), and what it was last filled for. */
-  #dockTab: DockTab = 'map'; #sheetKey = '';
+  #dockTab: DockTab = 'map'; #sheetKey = ''; #sheetPlus = '';
   /** The liquidation levels' control the sheet holds on the Liq tab: let go when the sheet closes or is filled again. */
   #sheetLevels: LevelsControl | null = null;
   /** Where Recenter lives on the full toolbar's screens: in a corner of the map it acts on, not among the venues (null until the map exists). */
@@ -1007,9 +1024,6 @@ export class Toolbar {
 
   constructor(private store: Store, private venueControl: VenueControl) {
     this.quote = new BarQuote(store);
-    // Whether a press is under way, for a refresh of the open panel that waits for one to end (`refreshOpenPanel`).
-    window.addEventListener('pointerdown', () => { this.#pressing = true; }, true);
-    for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, () => { this.#pressing = false; }, true);
     // The Guide's link to the tour starts it as the Tour button does (the bar unfolded for it).
     setTourStarter(() => this.startTour());
     newsSeen.onChange = () => this.#lightNews(); this.#lightNews();
@@ -1283,28 +1297,30 @@ export class Toolbar {
     return panel;
   }
 
-  /** Redraw the lamp panel that is open, after its feature was switched from the keyboard, so its switch says what the lamp does. */
-  refreshOpenPanel(): void {
+  /** Redraw the lamp panel that is open, after its feature was switched from the keyboard, so its switch says what the lamp does; with a press under way once that is answered. */
+  refreshOpenPanel(): void { this.#press.whenOver(this.#redrawOpen); }
+  readonly #redrawOpen = (): void => {
     if (!this.#open || openedPanel() !== this.#open.panel) return;
     // A field being worked in the panel (a date half typed, a colour picker open) is not pulled away by a refresh from the page (history
-    // that landed, a profile taken again): the refresh waits until the field is left (Sol, review 2026-11-11).
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && this.#open.panel.body.contains(active) && active.matches('input:not([type=checkbox]):not([type=radio]), select, textarea')) {
-      if (this.#refreshWaits !== active) {
-        this.#refreshWaits = active;
+    // that landed, a profile taken again): the refresh waits until the field is left (Sol, review 2026-11-11). One whose list the page draws has
+    // given it the focus, and hears what is chosen there (touch-select.ts): the refresh waits until that is closed.
+    const { panel } = this.#open, { body } = panel, active = document.activeElement, listed = body.querySelector<HTMLElement>('select.open');
+    const field = listed ?? (active instanceof HTMLElement && body.contains(active) && active.matches('input:not([type=checkbox]):not([type=radio]), select, textarea') ? active : null);
+    if (field) {
+      if (this.#refreshWaits !== field) {
+        this.#refreshWaits = field;
         // Not inside the blur: a press on the panel's Move or Add blurs the field first, and a redraw then would remove the button before its
-        // click (Sol, review round 2). After the press is over (its click dispatched), and only for the panel still open.
-        const panel = this.#open.panel, later = (): void => { window.setTimeout(() => { if (this.#refreshWaits === active) this.#refreshWaits = null; if (this.#open?.panel === panel) this.refreshOpenPanel(); }, 0); };
-        active.addEventListener('blur', () => { if (this.#pressing) window.addEventListener('pointerup', later, { once: true, capture: true }); else later(); }, { once: true });
+        // click (Sol, review round 2). Asked for again after it, and only for the panel still open.
+        field.addEventListener(listed ? LIST_CLOSED : 'blur', () => { window.setTimeout(() => { if (this.#refreshWaits === field) this.#refreshWaits = null; if (this.#open?.panel === panel) this.refreshOpenPanel(); }, 0); }, { once: true });
       }
       return;
     }
     this.#open.redraw();
-  }
+  };
   /** The field of the open panel a refresh waits to be left (`refreshOpenPanel`), if any. */
   #refreshWaits: HTMLElement | null = null;
-  /** A pointer is down somewhere on the page (a press under way; `refreshOpenPanel` waits for it to end). Kept by the constructor's listeners. */
-  #pressing = false;
+  /** The press under way, wherever on the page: what comes by itself (`refreshOpenPanel`, `syncPositionsAccess`) waits for its end. */
+  readonly #press = new Press(window);
   /** Redraw the Volume profile panel if it is the one open: what of the profiles has no room changed (a resize), and its sketch and note say so. */
   refreshTradedPanel(): void { if (this.#tradedPanel && this.#open?.panel === this.#tradedPanel) this.refreshOpenPanel(); }
   /** Set while the panels close for an anchor to be placed on a phone, so their closing does not disarm it. */
@@ -1567,6 +1583,8 @@ export class Toolbar {
   /** The $100 plan's two (inner/): Skiron's split button and Argus's clock, in the same deck, for its members alone; set by the page. */
   #inner: Record<InnerControl, HTMLElement | null> = { skiron: null, argus: null };
   innerOffered: (() => boolean) | null = null;
+  /** Asks again for their code where it could not be fetched; set by the page. */
+  innerAgain: (() => void) | null = null;
   /** What those features add to the list of the Bar button: the switch of what they show in the bottom bar. */
   innerSwitch: (() => BarSwitch | null) | null = null;
   /** Their part of the Design Studio (inner/stripe/studio.ts). */
@@ -1578,12 +1596,25 @@ export class Toolbar {
   #innerNode(id: InnerControl): HTMLElement | null { return this.innerOffered?.() === true ? this.#inner[id] : null; }
   /** What the Plus deck holds for this visitor, or '' where it is not there. */
   #plusDeckKey(): string { return [this.#hasPositions() ? 'positions' : '', ...INNER_CONTROLS.filter(id => this.#innerNode(id))].filter(Boolean).join(); }
-  placePositions(button: HTMLElement | null): void { this.#positions = button; this.#arrange(); }
-  placeInner(id: InnerControl, button: HTMLElement | null): void { this.#inner[id] = button; this.#arrange(); }
+  placePositions(button: HTMLElement | null): void { this.#positions = button; this.syncPositionsAccess(); }
+  placeInner(id: InnerControl, button: HTMLElement | null): void { this.#inner[id] = button; this.syncPositionsAccess(); }
   /** Open what its button opens, from another place (a phone's member pop-up). */
   openInner(id: InnerControl): boolean { const node = this.#innerNode(id), key = node instanceof HTMLButtonElement ? node : node?.querySelector('button'); key?.click(); return key != null; }
-  /** Rebuild the desktop bar whenever a membership activates or expires so the dedicated Plus deck, and what it holds, appears or hides cleanly. */
-  syncPositionsAccess(): void { if (this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); }
+  /**
+   * A membership came, ended or changed, or a part of it arrived: the desktop's bar is built again so that the Plus deck, and what it holds, appears or goes cleanly; on a
+   * phone the plan's section of an open Settings sheet is made anew (its bar holds none of it and stays as it is). No hand asked for it, so the press under way is answered first.
+   */
+  syncPositionsAccess(): void { this.#press.whenOver(this.#followAccess); }
+  readonly #followAccess = (): void => {
+    // Building the bar closes a folded deck's pop-up: with one open it waits until that is closed (`#toggleDeckPopover`).
+    if (!compactBar()) { if (!this.#deckPopover && this.#plusDeckKey() !== this.#plusDeckShown) this.#arrange(); return; }
+    if (this.#sheet && this.#sheetPlus !== this.#plusKey()) this.#fillPlus(this.#sheet.body);
+  };
+  #plusNode(part: PlusPart): HTMLElement | null { return part === 'positions' ? this.#positions : this.#innerNode(part); }
+  /** Whether that part is here, or on its way: the $100 plan's code comes with its pass. */
+  #plusHas(part: PlusPart): boolean | 'coming' { return this.#plusNode(part) !== null || (part !== 'positions' && this.innerOffered?.() === true && 'coming'); }
+  /** The plan's own section of a phone's Settings on the tab on screen, or null. */
+  #plusSection(): PlusSection | null { return plusSection(tierLit(), this.#plan().map, part => this.#plusHas(part)); }
 
   #arrange(): void {
     this.#closeDeckPopover();
@@ -2022,6 +2053,8 @@ export class Toolbar {
         if (record) this.#restoreDeckPopoverRows(record);
         else cleanup();
         if (this.#deckPopover === record) this.#deckPopover = null;
+        // What waited for it (`syncPositionsAccess`), and not from in here: the bar may be the one closing it, on its way to being built again.
+        window.setTimeout(() => { this.syncPositionsAccess(); }, 0);
       },
     }, (_tools, body) => {
       // Tag the panel shell BEFORE `openPanel` measures `natural()` height so philosophy padding/gaps apply on frame 1.
@@ -2122,9 +2155,12 @@ export class Toolbar {
   #plan(): SheetPlan { return sheetPlan({ phone: isPhone(), handheld: isHandheldPhone(), tab: this.#dockTab, axis: axisOf(layoutMode()) }); }
   /** What the sheet would be filled with now: its plan, and whether the tab's pane has settings of its own to open (the Tape's list has, its chart not). */
   #planKey(): string { return `${JSON.stringify(this.#plan())}|${this.ownSettings?.(this.#dockTab) ? 1 : 0}`; }
+  /** What the plan's own section would hold in it, or '' where there is none. */
+  #plusKey(): string { const plus = this.#plusSection(); return plus ? `${tierLit()}|${JSON.stringify(plus)}` : ''; }
 
   #toggleSheet(): void {
     if (this.#sheet) { this.#sheet.close(); return; }
+    this.innerAgain?.();
     // The sheet's own heading says "Venues", so the button beside it says what it does.
     this.#venuesLabel.textContent = t('Choose…'); this.#venuesCount.hidden = true;
     this.#sheet = openSheet(t('Settings'), body => this.#fillSheet(body), () => {
@@ -2152,19 +2188,12 @@ export class Toolbar {
         window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done);
       });
     }
-    this.#sheetKey = this.#planKey();
-    const top = body.getBoundingClientRect().top;
-    const kept = [...body.querySelectorAll<HTMLElement>(':scope > .sheet-sec')].find(s => s.getBoundingClientRect().bottom > top + 1);
-    const keptKey = kept?.dataset.sec ?? '', keptAt = kept ? kept.getBoundingClientRect().top - top : 0;
+    this.#sheetKey = this.#planKey(); this.#sheetPlus = this.#plusKey();
+    const putBack = this.#sheetPlace(body);
     this.#sheetLevels?.destroy(); this.#sheetLevels = null;
     // Settings is a list of labelled rows, each control the same element the desktop toolbar holds (see #arrange).
     const field = (label: string, control: HTMLElement, stacked = false): HTMLElement => el('div', { class: stacked ? 'sheet-field stack' : 'sheet-field' }, el('span', { class: 'sheet-label', textContent: label }), control);
-    const section = (key: string, title: string, children: HTMLElement[], action?: HTMLElement): HTMLElement => {
-      const sec = el('section', { class: 'sheet-sec' }, el('div', { class: 'sheet-sec-head' }, el('h4', { textContent: title }), ...(action ? [action] : [])), ...children);
-      sec.dataset.sec = key;
-      return sec;
-    };
-    const tiles = (...children: HTMLElement[]): HTMLElement => el('div', { class: 'sheet-tiles' }, ...children);
+    const section = sheetSection, tiles = sheetTiles;
     // My data: a tool of its own on a phone, which has no Layouts panel; beside Layouts on a tablet.
     const backup = button(t('My data'), () => { this.#sheet?.close(); this.openBackup(this.#more); }, t('Everything the page keeps in this browser, to one file and back'));
     // On a phone Plus has the fold arrow's place in the bar: folding it is here.
@@ -2192,8 +2221,10 @@ export class Toolbar {
     const popupGlass = buildPopupGlass(this.store, { layout: 'sheet' });
     this.#wavesSheetFollow = popupGlass.follow;
     this.#heatctl.replaceChildren();
+    const plus = this.#plusSection(), plusSec = plus ? [this.#plusSec(plus)] : [];
     body.replaceChildren(
       ...own,
+      ...(plus?.first ? plusSec : []),
       section('tools', t('Tools'), [tiles(this.#tour, this.#flipTile, ...(plan.range ? [this.#range] : []), ...(plan.map && this.goTo ? [button(t('Go to'), () => { this.#sheet?.close(); this.openGoTo(); }, t('Go to a date and time'))] : []), this.#guide, this.#news, ...(plan.screenshot ? [this.#shot] : []), this.#author, this.#install.root, ...(isPhone() ? [backup] : []), ...(isPhone() && plusPlaced() ? [fold] : []))]),
       section('panels', t('Panels'), [this.#toggles, el('p', { class: 'sheet-note', textContent: t('Depth, OI, Delta, L/S and Stats are under More in the bar. Switched on here, each has a tab of its own.') }),
         ...(isPhone() ? [field(t('Tape'), el('label', { class: 'switch', tip: t('A tab with every order as it arrives.') }, this.#tapeTab, el('i')))] : [])]),
@@ -2202,8 +2233,8 @@ export class Toolbar {
       // A tab that covers the map: its sections are on the Map tab, one press away (the sheet stays open, filled for the map).
       ...(plan.toMap ? [section('map', t('Map'), [el('p', { class: 'sheet-note', textContent: t('The chart and heatmap settings are on the Map tab.') }),
         tiles(button(t('Open the map'), () => { this.showMap?.(); this.#sheet?.body.querySelector('[data-sec="chart"]')?.scrollIntoView({ block: 'start' }); }))])] : []),
-      // The PnL positions (under the tiers alone) after Liq levels, as in the Chart deck; on a phone too since 2026-12-22 (Karl), without their pane.
-      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(this.#positions ? [this.#positions] : []), ...INNER_CONTROLS.flatMap(id => this.#innerNode(id) ?? []), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
+      ...(plus?.first ? [] : plusSec),
+      ...(plan.map ? [section('chart', t('Chart'), [tiles(...(['footprint', 'trades', 'liquidations', ...(liqLevelsUrl() ? ['liqLevels'] as const : [])] as const).map(f => this.#splits![f]), ...(['absorption', 'traded', 'tpo', 'keyLevels', 'vwap'] as const).map(f => this.#splits![f]), this.#scriptsSplit)])] : []),
       ...(plan.map ? [section('heatmap', t('Heatmap'), [
         // Under the Liquidations layer its own shading takes the Colours' row and the book's Source row rests (liq-map.ts); `sync` keeps both
         // in step when Layer is flipped in the open sheet, which is not filled again for it.
@@ -2236,8 +2267,39 @@ export class Toolbar {
         // sheet can be opened (the compact bar; app/history-window.ts).
         field(t('History'), this.#historySeg)]));
     this.#layerRows(this.store.state.layer === 'liquidation');
-    const again = keptKey ? body.querySelector<HTMLElement>(`:scope > [data-sec="${keptKey}"]`) : null;
-    if (again) body.scrollTop += again.getBoundingClientRect().top - top - keptAt;
+    putBack();
+  }
+  /**
+   * The plan's own section (sheet-plan.ts `plusSection`): the plan's key grown to a panel (mobile.css `.sheet-sec[data-tier]`), its heading leading to the rest of
+   * what the plan opened, in the window behind that key. Without a plan one row that names what there is and leads to what the plans are.
+   */
+  #plusSec(plus: PlusSection): HTMLElement {
+    const tier = tierLit(), way = (name: string, press: { onclick: (e: MouseEvent) => void }): HTMLElement => el('button', { type: 'button', class: 'sheet-way', ...press }, el('span', { textContent: name }), el('span', { ariaHidden: 'true', class: 'pp-arrow', textContent: '→' }));
+    const sec = plus.parts.length
+      ? sheetSection('plus', tier === 'pro' ? PRO_KEY : PLUS_NAME, [sheetTiles(...plus.parts.map(part => this.#plusNode(part) ?? heldPlace(part)))], way(tier === 'pro' ? t('More in Pro') : t('More in Plus'), { onclick: () => { this.#sheet?.close(); pressPlus(this.#more); } }))
+      : sheetSection('plus', `${PLUS_NAME} · ${PRO_NAME}`, [sheetTiles(way((['positions', 'skiron', 'argus'] as const).map(id => CONTROL_BY_ID.get(id)!.label()).join(' · '), { onclick: e => { togglePlus(e.currentTarget as HTMLElement); } }))]);
+    sec.dataset.tier = tier; return sec;
+  }
+  /** A membership came, changed or ended under the open sheet: its section alone is made anew, so everything else there keeps its focus, a list it has open and its place. */
+  #fillPlus(body: HTMLElement): void {
+    this.#sheetPlus = this.#plusKey();
+    const at = (key: string): HTMLElement | null => body.querySelector<HTMLElement>(`:scope > [data-sec="${key}"]`), was = at('plus'), focused = document.activeElement, inside = was?.contains(focused) === true, putBack = this.#sheetPlace(body, 'plus');
+    const plus = this.#plusSection(), sec = plus && this.#plusSec(plus);
+    // Of the same plan only what is on it changes: the light under its heading does not rise again for every part that arrives.
+    if (was && sec && was.dataset.tier === sec.dataset.tier) was.lastElementChild!.replaceWith(sec.lastElementChild!);
+    else { was?.remove(); if (sec) at(plus.first ? 'tools' : 'chart')!.before(sec); }
+    putBack(); if (focused instanceof HTMLElement && focused !== document.activeElement && body.contains(focused)) focused.focus({ preventScroll: true });
+    // What had it there is gone: the section's first key has it, not the page.
+    else if (inside && !body.contains(focused)) at('plus')?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+  }
+  /**
+   * Keeps what is in the sheet's view where it is while the sheet is filled again: gives what puts it back, by the section at the top of the view (never `but`, the one that
+   * changes). At the very top it stays at the top: a section that comes first is then seen as it comes.
+   */
+  #sheetPlace(body: HTMLElement, but = ''): () => void {
+    const top = body.getBoundingClientRect().top, kept = body.scrollTop > 0 ? [...body.querySelectorAll<HTMLElement>(':scope > .sheet-sec')].find(s => s.dataset.sec !== but && s.getBoundingClientRect().bottom > top + 1) : undefined;
+    if (!kept) return () => { /* nothing to keep */ };
+    const at = kept.getBoundingClientRect().top - top; return () => { const again = body.querySelector<HTMLElement>(`:scope > [data-sec="${kept.dataset.sec ?? ''}"]`); if (again) body.scrollTop += again.getBoundingClientRect().top - top - at; };
   }
 
   /** The candles the map draws (candle-switch.ts), told as they change. */

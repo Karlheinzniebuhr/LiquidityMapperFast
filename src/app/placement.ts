@@ -85,3 +85,13 @@ export function besideBox(box: Box, need: number, width: number, view: View): Dr
   const top = clamp(box.top, EDGE, view.height - EDGE - height);
   return { left: clamp(x, EDGE, view.width - width - EDGE), top, maxHeight: Math.max(Math.min(FLOOR, view.height - 2 * EDGE), view.height - top - EDGE) };
 }
+
+/**
+ * The box a panel `width` wide is placed beside when it is about `box` and must leave `own` in sight too: a step at the chart's edge, and the circle of the position it closes.
+ * Left of the box alone it would stand over a position opened lately, which is right there (Karl, 2026-12-31: the trade did not show): then the box begins at that circle, and the
+ * panel stands left of both. Where the window has no such room, or the panel does not reach the circle, `box` as it is.
+ */
+export function clearOf(box: Box, own: Box, width: number): Box {
+  const covered = own.left < box.left - GAP && own.right > box.left - GAP - width;
+  return covered && own.left - GAP - EDGE >= width ? { ...box, left: own.left } : box;
+}

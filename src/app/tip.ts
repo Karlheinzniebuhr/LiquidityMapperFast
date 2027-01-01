@@ -9,6 +9,8 @@
  * never presses it. Moving the finger first (to scroll, say) cancels it; the next touch anywhere closes the tip.
  */
 
+import { onceAwakeFor } from './press.ts';
+
 const SHOW_DELAY_MS = 380, FOLLOW_MS = 600, GAP = 8, MARGIN = 8, MIN_SIDE_W = 140;
 const LONG_PRESS_MS = 450, PRESS_SLOP = 10, TOUCH_VISIBLE_MS = 6000;
 
@@ -106,8 +108,10 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   if (canPopover) box.popover = 'manual';
   doc.body.append(box);
   let current: HTMLElement | null = null, timer = 0, watcher: MutationObserver | null = null, visible = false, lastShown = 0;
-  /** A long press in progress, the element a finger is holding a tip for, the touch tip's own hide timer, and the click after a long press that is to be swallowed. */
-  let press: { node: HTMLElement; x: number; y: number; id: number } | null = null, held: HTMLElement | null = null, touchTip = false, touchHide = 0;
+  /** A finger on an element with a tip, and where and when (by its own clock) it landed. */
+  interface Landed { readonly node: HTMLElement; readonly id: number; readonly x: number; readonly y: number; readonly at: number }
+  /** A long press in progress, the one whose tip the finger still holds, the touch tip's own hide timer, and the click after a long press that is to be swallowed. */
+  let press: Landed & { stop: () => void } | null = null, held: Landed | null = null, touchTip = false, touchHide = 0;
   let swallowed: { node: HTMLElement; until: number } | null = null;
   /** Where a mouse or pen last went down, for a control drawn again under it (`over`). */
   let pressedAt: { x: number; y: number } | null = null;
@@ -186,29 +190,33 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     return node?.closest('.toolbar.bar-editing') ? null : node;
   };
 
-  const cancelPress = (): void => { if (press) { window.clearTimeout(press.id); press = null; } };
-  const pressDown = (event: PointerEvent): void => {
-    if (event.pointerType !== 'touch') return;
-    const node = target(event); cancelPress();
-    if (!node) return;
-    const id = window.setTimeout(() => {
-      const long = press; press = null;
-      if (!long) return;
-      hide(); touchTip = true; held = long.node; show(long.node);
-      touchHide = window.setTimeout(hide, TOUCH_VISIBLE_MS);
-    }, LONG_PRESS_MS);
-    press = { node, x: event.clientX, y: event.clientY, id };
+  const cancelPress = (): void => { press?.stop(); press = null; };
+  /** The finger has lain still long enough: its element's tip shows, to be read after it lifts as well. */
+  const pressed = (): void => {
+    const long = press; cancelPress(); if (!long?.node.isConnected) return;
+    hide(); touchTip = true; held = long; show(long.node); touchHide = window.setTimeout(hide, TOUCH_VISIBLE_MS);
   };
-  const pressMove = (event: PointerEvent): void => { if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP) cancelPress(); };
-  /** The finger that held a tip lifted: the click some browsers still send for it must not press the button the tip was about. */
+  const pressDown = (event: PointerEvent): void => {
+    // A click still to come of a finger before would have been sent by now: the next one is this press's own.
+    swallowed = null; if (event.pointerType !== 'touch') return;
+    const node = target(event); cancelPress();
+    if (node) press = { node, id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, stop: onceAwakeFor(LONG_PRESS_MS, pressed) };
+  };
+  const strays = (from: Landed, event: PointerEvent): boolean => Math.hypot(event.clientX - from.x, event.clientY - from.y) > PRESS_SLOP;
+  const pressMove = (event: PointerEvent): void => { if (press?.id === event.pointerId && strays(press, event)) cancelPress(); };
+  /**
+   * A finger lifted. The click some browsers still send for one that held a tip must not press the button the tip was about. The page may have heard of
+   * the lift too late or too early for its timer (`onceAwakeFor`), so the finger's own times say what it did: one that lay there long enough has its tip
+   * now, and of one that did not the tip goes and the button has its click.
+   */
   const lifted = (event: PointerEvent): void => {
-    cancelPress();
-    if (event.pointerType === 'touch' && held) swallowed = { node: held, until: Date.now() + 700 };
-    held = null;
+    const long = (from: Landed): boolean => event.timeStamp - from.at >= LONG_PRESS_MS;
+    if (press?.id === event.pointerId) { if (event.type === 'pointerup' && long(press) && !strays(press, event)) pressed(); else cancelPress(); }
+    if (held?.id === event.pointerId) { if (!long(held)) hide(); else if (event.type === 'pointerup') swallowed = { node: held.node, until: Date.now() + 700 }; held = null; }
   };
   const swallow = (event: MouseEvent): void => {
-    const s = swallowed; swallowed = null;
-    const raw = originOf(event);
+    // Not the keyboard's, which counts no clicks.
+    const s = event.detail === 0 ? null : swallowed, raw = originOf(event); if (s) swallowed = null;
     if (s && Date.now() < s.until && raw instanceof Node && s.node.contains(raw)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     // Any click on a button or interactive control dismisses the hover tooltip immediately and arms the press guard (including keyboard activation).
     if (!touchTip) {
@@ -242,7 +250,7 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
   };
   // A finger always "leaves" when it lifts, which would close a tip it had just opened.
   const leave = (event: PointerEvent): void => { if (event.pointerType !== 'touch' && !event.relatedTarget) hide(); };
-  const stop = (): void => hide();
+  const stop = (): void => hide(), away = (): void => { cancelPress(); hide(); };
   const down = (event: PointerEvent): void => {
     hide();
     // A press on a row of a list the page draws (menu.ts) leaves the guard on the control the list belongs to: closing the list gives that
@@ -325,13 +333,13 @@ export function installTips(doc: Document = document, keyCaps: (shortcut: string
     return detach;
   };
   attachShadowTarget = attach;
-  window.addEventListener('blur', stop);
+  window.addEventListener('blur', away);
   return () => {
     hide();
     if (attachShadowTarget === attach) attachShadowTarget = null;
     for (const detach of [...shadowUnbinds]) detach();
     unbindDoc();
     cancelPress();
-    window.removeEventListener('blur', stop); box.remove();
+    window.removeEventListener('blur', away); box.remove();
   };
 }

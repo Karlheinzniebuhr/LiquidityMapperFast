@@ -22,7 +22,7 @@
 import type { Bounds } from '../view.ts';
 import type { Palette } from '../theme.ts';
 import { blockUsd, countedUsd, type PositionsDots } from './format.ts';
-import { MERGE_ABOVE, placeDots, placePicked, type Placed, type LitGroup, type PlotMap, type PositionsGroup } from './model.ts';
+import { MERGE_ABOVE, inSpans, placeDots, placePicked, spansKey, type Placed, type LitGroup, type PlotMap, type PositionsGroup, type Span } from './model.ts';
 import { Splat, depthOf, type DotLook, type Rect, type Rgb } from './splat.ts';
 import { GlDots } from './gl-dots.ts';
 
@@ -64,7 +64,8 @@ export const CLOSED_KEEPS = { rest: 0.3, lit: 0.34 } as const;
  * group is one of the eight (by all-time profit or by account size), and the picture's dots, those of the traders it is part of, stay dimmed under it. `live`: the span of the positions read
  * from the trades themselves, whose times are their own and not a check's (a bar's).
  */
-export interface LitSpan { from: number; to: number; side?: 1 | -1; lo?: number; hi?: number; group?: LitGroup; over?: true; live?: { from: number; to: number } }
+/** `spans`: several stretches of it, in place of the whole (blocks chosen together); `from` and `to` are then where the first begins and the last ends. */
+export interface LitSpan { from: number; to: number; spans?: readonly Span[]; side?: 1 | -1; lo?: number; hi?: number; group?: LitGroup; over?: true; live?: { from: number; to: number } }
 /**
  * What the Range panel lights on the map (range-card.ts): the dots of `items`, the largest first, or else those `only` names (of every group: the panel compares them all), over a veil that
  * quiets all else the map draws (`spot`). `key` names the set (the lit picture is drawn once for each), `back` how far the light has gone back
@@ -213,9 +214,9 @@ export class PositionsLayer {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
     ctx.fillStyle = p.bg; ctx.globalAlpha = p.dark ? this.veil.dark : this.veil.light; ctx.fillRect(0, 0, pw, ph); ctx.globalAlpha = 1;
-    if (active && Number.isFinite(active.from) && Number.isFinite(active.to)) {
-      // The lit block's time, faintly across the plot, under its dots.
-      const x0 = xOf(active.from), x1 = xOf(active.to);
+    if (active && Number.isFinite(active.from) && Number.isFinite(active.to)) for (const span of active.spans ?? [active]) {
+      // The lit block's time, faintly across the plot, under its dots; each stretch of several.
+      const x0 = xOf(span.from), x1 = xOf(span.to);
       ctx.fillStyle = p.text; ctx.globalAlpha = p.dark ? 0.04 : 0.035; ctx.fillRect(x0, 0, x1 - x0, ph);
       ctx.globalAlpha = p.dark ? 0.16 : 0.13; ctx.fillRect(Math.round(x0), 0, 1, ph); ctx.fillRect(Math.round(x1), 0, 1, ph);
     }
@@ -381,7 +382,7 @@ export class PositionsLayer {
 
   /** The lit block's dots, in the picture's frame (placed with it): drawn once per block and picture, kept while both hold. */
   #litFor(plate: Plate, o: { palette: Palette; sets: readonly PositionsDots[]; group: LitGroup }, pic: Picture, active: LitSpan): Lit {
-    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}|${active.live ? `${active.live.from}-${active.live.to}` : ''}`;
+    const key = `${pic.serial}|${active.from}|${active.to}|${active.side ?? 0}|${active.lo ?? ''}|${active.hi ?? ''}|${active.group ?? ''}|${active.live ? `${active.live.from}-${active.live.to}` : ''}|${spansKey(active.spans)}`;
     if (plate.lit?.key === key) return plate.lit;
     const started = now();
     const canvas = plate.lit?.canvas ?? document.createElement('canvas');
@@ -390,7 +391,7 @@ export class PositionsLayer {
       ...(active.side !== undefined ? { side: active.side } : {}), ...(active.live ? { live: active.live } : {}),
       // What the pane counted, by its value at its day's count, and what opened since: a position that had closed by then is none of a block's. A row of
       // sizes counts only what the count holds, so it lights only that.
-      ...(counted ? { counted: !active.live, only: (d: PositionsDots, i: number) => { const usd = sized ? countedUsd(d, i) : blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
+      ...(counted ? { counted: !active.live, only: (d: PositionsDots, i: number) => { if (active.spans && !inSpans(d, i, active.spans, true)) return false; const usd = sized ? countedUsd(d, i) : blockUsd(d, i); return usd >= lo && usd < hi; } } : {}) }, pic.plot, pic.ratio, pic.w, pic.h, null);
     plate.lit = { canvas, key, at, placed };
     this.litRenders++;
     this.lastLitMs = now() - started;

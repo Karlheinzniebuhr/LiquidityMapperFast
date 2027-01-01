@@ -6,7 +6,7 @@ import { FREE_DAYS, plusPlaced, plusTiers } from './config.ts';
 import { PLUS_NAME, PRO_KEY } from './name.ts';
 import { pressPlus } from './panel.ts';
 import { plus } from './pass.ts';
-import { plusLit, proLit } from './tiers.ts';
+import { plusLit, tierLit } from './tiers.ts';
 
 /**
  * The Plus key of a top bar. The page has two bars, the live view's (toolbar.ts) and the Macro view's (macro/bar.ts), and each has one of these: the
@@ -25,10 +25,10 @@ export function plusKey(): HTMLButtonElement {
 
 /** The keys as the plan has them (`data-tier`; styles.css draws what each looks like, mobile.css the compact bar's own size). */
 function lightPlus(): void {
-  const on = plusLit(), m = plus(), pro = proLit(), word = pro ? PRO_KEY : PLUS_NAME;
+  const tier = tierLit(), on = tier !== 'none', m = plus(), pro = tier === 'pro', word = pro ? PRO_KEY : PLUS_NAME;
   for (const key of keys) {
     if (key.textContent !== word) { key.textContent = word; setTip(key, pro ? t('Pro is on in this browser.') : aboutPlus()); }
-    key.classList.toggle('on', on); key.dataset.tier = pro ? 'pro' : on ? 'plus' : 'none';
+    key.classList.toggle('on', on); key.dataset.tier = tier;
     key.dataset.light = on ? 'on' : m.state === 'checking' && !m.unverified ? 'checking' : 'off';
   }
 }

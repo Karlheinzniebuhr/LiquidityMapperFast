@@ -127,7 +127,8 @@ import { takePicture } from './screenshot/button.ts';
 import { COMPASS_SECTION, PLUS_ENT, PLUS_LEVELS_FROM, loopbackPage, plusTiers } from './plus/config.ts';
 import { Positions } from './positions/positions.ts';
 import { innerFeeds } from './inner/feeds.ts';
-import { TraderCard } from './positions/trader/card.ts';
+import { clearOf } from './placement.ts';
+import { CARD_WIDTH, TraderCard } from './positions/trader/card.ts';
 import { TraderSource } from './positions/trader/source.ts';
 import { FavouriteStore } from './positions/trader/favourites.ts';
 import { FavouriteSource, favouritesActive } from './positions/trader/favourite-source.ts';
@@ -408,10 +409,11 @@ async function main(): Promise<void> {
   }
   const positionsToggle = positions ? createPositionsToggle(positions, () => positionsStatus(positions), favouriteStore && favouriteSource ? {
     store: favouriteStore, source: favouriteSource, sync: syncFavourites,
-    open: address => { if (currentCoin().coin === 'BTC' && plusPass(Date.now()) !== null) traderCard?.showWallet(address); },
+    open: (address, by) => { if (currentCoin().coin === 'BTC' && plusPass(Date.now()) !== null) traderCard?.showWallet(address, { by }); },
   } : undefined) : null;
   if (positions && positionsToggle) {
-    toolbar.placePositions(positionsToggle.root);
+    // Without a service to read them from there is no key either.
+    toolbar.placePositions(positions.switchState === 'hidden' ? null : positionsToggle.root);
     toolbar.positionsOffered = () => positions.offered; toolbar.syncPositionsAccess();
     heat.positionsLayer = (ctx, pw, ph) => { positions.paintOnMap(ctx, heat.view, pw, ph, pixelRatio()); };
     heat.positionsOver = (ctx, pw, ph) => { positions.paintOver(ctx, heat.view, pw, ph, pixelRatio(), heat.volumeTop ?? ph); };
@@ -437,7 +439,7 @@ async function main(): Promise<void> {
         // BTC's alone: the card is BTC's, and it closes when the chart leaves BTC (below).
         minutes: (from, to, loaded) => { if (currentCoin().coin !== 'BTC') return false; const target = priceTarget(currentCoin(), store.state.marketId, 'perp'); return target ? hub.spanRead({ ...target, own: target.id === store.state.marketId }, 60_000, from, to, loaded) : false; },
         rings: r => { positions.setTraderRings(r); named?.cardSaid(r); heat.invalidate(); },
-        show: goToLife,
+        show: (key, life) => { named?.show(key, life); goToLife(life); },
         only: { get: () => { try { return localStorage.getItem(onlyKey) === '1'; } catch { return false; } }, set: on => { try { localStorage.setItem(onlyKey, on ? '1' : '0'); } catch { /* not kept */ } } },
       }, key => lives.life(key.day, key.id));
       traderCard = card;
@@ -452,10 +454,16 @@ async function main(): Promise<void> {
       const opens = new OpenTraders({ source: traderSource, lives, live: (address, long) => positions.openOf(address, long), now: pageNow });
       const link = named = new NamedLink({
         wallets, opens, live: positions.live, lifeOf: id => positions.livedOf(id), on: () => positions.drawn, card, clock: () => performance.now(),
+        beside: (box, life) => {
+          const plot = heat.plotRect(), c = plot && positions.circleOf(life, heat.view, plot.w, plot.h);
+          if (!box || !plot || !c) return box;
+          const clear = clearOf({ left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h }, { left: plot.x + c.x - c.r, top: plot.y + c.y - c.r, right: plot.x + c.x + c.r, bottom: plot.y + c.y + c.r }, CARD_WIDTH);
+          return { ...box, x: clear.left, w: clear.right - clear.left };
+        },
         allowed: () => currentCoin().coin === 'BTC' && !replaying() && plusPass(Date.now()) !== null,
         bringIn: (at, from) => { heat.bringIn(at, from); }, holding: () => { sizes.letGo(); positionsPane?.letGo(); column?.letGoRow(); }, changed: () => { heat.invalidate(); column?.trades.pair.linkChanged(); },
       });
-      wallets.onChange = () => { link.answered(); }; opens.onChange = () => { heat.invalidate(); };
+      wallets.onChange = () => { link.answered(); }; opens.onChange = () => { link.answered(); }; lives.listen(() => { if (link.waits) link.answered(); });
       positions.live?.listen(said => { if (said) { link.heard(); column?.trades.pair.linkChanged(); } });
       plus().subscribe(() => { wallets.clear(); opens.clear(); link.accessChanged(); });
       store.subscribe((_, changed) => { if (changed.has('marketId') || changed.has('replay')) link.release(); });
@@ -1484,7 +1492,8 @@ async function main(): Promise<void> {
       });
       led.offer(true);
     };
-    toolbar.innerOffered = () => inner.open;
+    // Where that code could not be fetched it is asked for again as a phone's Settings opens, where its keys have their places, and once the connection is back.
+    toolbar.innerOffered = () => inner.open; toolbar.innerAgain = begin; window.addEventListener('online', begin);
     plus().subscribe(() => { begin(); led.offer(inner.open); toolbar.syncPositionsAccess(); for (const then of told) then(); heat.invalidate(); });
     begin();
   }

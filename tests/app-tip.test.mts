@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installTips, PressGuard, placeTip } from '../src/app/tip.ts';
 import { HELP } from '../src/app/help.ts';
+import { pageClock } from './page-clock.mts';
 
 const viewport = { w: 1000, h: 700 };
 
@@ -71,37 +72,73 @@ test('while the pressed control\x27s own list is open, the guard holds wherever 
 });
 
 
-test('a button the pointer only crosses shows no tip, then or later; one it rests on does, until the pointer leaves it for an element without one', async () => {
-  const tipOf = new Map<unknown, unknown>(), listeners = new Map<string, (event: unknown) => void>(), known = ['window', 'Element', 'HTMLSelectElement', 'MutationObserver'] as const;
+/** A page of a few elements, some with a tip, that shows whether one is up; `tell` sends an event through all that listens for it, as the page would. */
+function tipPage() {
+  const tipOf = new Map<unknown, unknown>(), listeners = new Map<string, ((event: unknown) => void)[]>(), known = ['window', 'Element', 'Node', 'HTMLSelectElement', 'MutationObserver'] as const;
   const before = known.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
-  class FakeElement { closest(of: string): unknown { return of === '[data-tip]' ? tipOf.get(this) ?? null : null; } matches(): boolean { return false; } querySelector(): null { return null; } readonly classList = { contains: () => false }; }
+  class FakeElement { closest(of: string): unknown { return of === '[data-tip]' ? tipOf.get(this) ?? null : null; } matches(): boolean { return false; } contains(other: unknown): boolean { return other === this; } querySelector(): null { return null; } readonly classList = { contains: () => false }; }
   const set = (name: string, value: unknown): void => { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }); };
-  set('Element', FakeElement); set('HTMLSelectElement', class {}); set('MutationObserver', class { observe(): void {} disconnect(): void {} });
+  set('Element', FakeElement); set('Node', FakeElement); set('HTMLSelectElement', class {}); set('MutationObserver', class { observe(): void {} disconnect(): void {} });
   set('window', { setTimeout: (run: () => void, ms: number) => setTimeout(run, ms), clearTimeout: (id: NodeJS.Timeout) => clearTimeout(id), addEventListener() {}, removeEventListener() {} });
   let shown = false;
   const box = { className: '', style: {}, offsetWidth: 80, offsetHeight: 20, setAttribute() {}, replaceChildren() {}, remove() {}, classList: { add: () => { shown = true; }, remove: () => { shown = false; } } };
-  const doc = { createElement: () => box, body: { append() {} }, documentElement: { clientWidth: 1000, clientHeight: 800 }, activeElement: null, addEventListener: (type: string, listen: (event: unknown) => void) => { if (type === 'pointerover' || (type === 'pointerdown' && !listeners.has(type))) listeners.set(type, listen); }, removeEventListener() {} };
-  const stop = installTips(doc as unknown as Document), over = (target: unknown, x = 20): void => listeners.get('pointerover')!({ pointerType: 'mouse', target, clientX: x, clientY: 20 });
-  const wait = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
+  let away: (() => void)[] = []; Object.assign((globalThis as unknown as { window: object }).window, { addEventListener: (type: string, listen: () => void) => { if (type === 'blur') away.push(listen); }, removeEventListener: (_: string, listen: () => void) => { away = away.filter(a => a !== listen); } });
+  const doc = { createElement: () => box, body: { append() {} }, documentElement: { clientWidth: 1000, clientHeight: 800 }, activeElement: null, addEventListener: (type: string, listen: (event: unknown) => void) => { listeners.set(type, [...listeners.get(type) ?? [], listen]); }, removeEventListener() {} };
+  const stop = installTips(doc as unknown as Document), plain = (): FakeElement => new FakeElement();
+  const button = (tip: string) => { const b = Object.assign(plain(), { dataset: { tip }, isConnected: true, getBoundingClientRect: () => ({ left: 10, right: 40, top: 10, bottom: 30 }) }); tipOf.set(b, b); return b; };
+  return {
+    button, plain, shown: () => shown, tell: (type: string, event: object): void => { for (const listen of listeners.get(type) ?? []) listen({ type, pointerId: 1, ...event }); }, leave: () => { for (const listen of away) listen(); },
+    done: () => { stop(); known.forEach((name, k) => { if (before[k]) Object.defineProperty(globalThis, name, before[k]!); else delete (globalThis as Record<string, unknown>)[name]; }); },
+  };
+}
+
+test('a button the pointer only crosses shows no tip, then or later; one it rests on does, until the pointer leaves it for an element without one', async () => {
+  const page = tipPage(), over = (target: unknown, x = 20): void => { page.tell('pointerover', { pointerType: 'mouse', target, clientX: x, clientY: 20 }); }, wait = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
   try {
-    const button = Object.assign(new FakeElement(), { dataset: { tip: 'Show the last 5m' }, getBoundingClientRect: () => ({ left: 10, right: 40, top: 10, bottom: 30 }) }), map = new FakeElement();
-    tipOf.set(button, button);
+    const button = page.button('Show the last 5m'), map = page.plain();
     over(button); over(map); await wait(500);
-    assert.equal(shown, false, 'crossed on the way to the map');
+    assert.equal(page.shown(), false, 'crossed on the way to the map');
     over(button); await wait(500);
-    assert.equal(shown, true, 'rested on');
+    assert.equal(page.shown(), true, 'rested on');
     over(map);
-    assert.equal(shown, false, 'left');
+    assert.equal(page.shown(), false, 'left');
     // Karl, 2026-12-17: Table | Sizes | Usual are drawn again by a press, and the new button's tip opened over the figures just asked for.
-    const again = Object.assign(new FakeElement(), { dataset: button.dataset, getBoundingClientRect: button.getBoundingClientRect, isConnected: true }); tipOf.set(again, again);
-    over(button); listeners.get('pointerdown')!({ pointerType: 'mouse', target: button, clientX: 20, clientY: 20 }); Object.assign(button, { isConnected: false }); over(again); await wait(500);
-    assert.equal(shown, false, 'pressed and drawn again under a resting pointer');
+    const again = page.button('Show the last 5m');
+    over(button); page.tell('pointerdown', { pointerType: 'mouse', target: button, clientX: 20, clientY: 20 }); Object.assign(button, { isConnected: false }); over(again); await wait(500);
+    assert.equal(page.shown(), false, 'pressed and drawn again under a resting pointer');
     over(map); over(again); await wait(500);
-    assert.equal(shown, true, 'come back to');
+    assert.equal(page.shown(), true, 'come back to');
     over(map);
-  } finally {
-    stop(); known.forEach((name, k) => { if (before[k]) Object.defineProperty(globalThis, name, before[k]!); else delete (globalThis as Record<string, unknown>)[name]; });
-  }
+  } finally { page.done(); }
+});
+
+// 2026-12-31: a page at work for half a second right after a finger landed heard of its lift behind the timer that was to open the hint; one tap in two was lost that way.
+test('a finger held on a button shows its hint and does not press it; a short tap presses it, also one whose lift a busy page hears of late', t => {
+  const { awake, busy } = pageClock(t), page = tipPage();
+  try {
+    const key = page.button('Settings'), now = (): number => performance.now(), finger = (type: string, x = 20, at = now(), id = 1): void => { page.tell(type, { pointerType: 'touch', pointerId: id, target: key, clientX: x, clientY: 20, timeStamp: at, relatedTarget: null }); };
+    /** Its click, and whether the key gets it. */
+    const pressed = (detail = 1): boolean => { let gets = true; const no = (): void => { gets = false; }; page.tell('click', { target: key, detail, preventDefault: no, stopImmediatePropagation: no }); return gets; };
+    finger('pointerdown'); awake(449); assert.equal(page.shown(), false); awake(1); assert.equal(page.shown(), true); finger('pointerup'); assert.equal(pressed(), false); assert.equal(page.shown(), true, 'it stays to be read');
+    finger('pointerdown'); assert.equal(page.shown(), false, 'the next touch closes it'); awake(90); finger('pointerup'); assert.equal(pressed(), true); awake(1000); assert.equal(page.shown(), false);
+    // Down for 90 ms while the page is at work, which hears of the lift 80 ms behind that; the work may begin with the finger, or just before the hint would come.
+    for (const work of [500, 1000, 5000]) for (const before of [0, 60, 380, 440]) { const at = now(); finger('pointerdown'); awake(before); busy(work); awake(80); assert.equal(page.shown(), false, `at work for ${work} ms, from ${before} ms on`); finger('pointerup', 20, at + 90); assert.equal(page.shown(), false); assert.equal(pressed(), true); awake(1000); assert.equal(page.shown(), false); }
+    // Told of later still, when the hint is there already: the finger's own times say it was a tap, so the hint goes and the key is pressed.
+    const at = now(); finger('pointerdown'); awake(500); assert.equal(page.shown(), true); finger('pointerup', 20, at + 90); assert.equal(page.shown(), false); assert.equal(pressed(), true);
+    // And one that lay there long enough while the page was at work gets its hint when it lifts, and the key is not pressed; not where it had gone on, or was taken for scrolling.
+    const held = (type: string, x: number): boolean => { const from = now(); finger('pointerdown'); busy(850); finger(type, x, from + 750); return page.shown(); };
+    assert.equal(held('pointerup', 22), true); assert.equal(pressed(), false); awake(5999); assert.equal(page.shown(), true, 'it stays to be read'); awake(1); assert.equal(page.shown(), false); assert.equal(held('pointerup', 60), false); assert.equal(held('pointercancel', 20), false);
+    // Another finger's lift says nothing about the one that holds; the window being left ends the wait.
+    finger('pointerdown'); awake(450); assert.equal(page.shown(), true); finger('pointerup', 20, now(), 2); awake(2000); finger('pointerup'); assert.equal(pressed(), false, 'its own click is still the hint\'s');
+    finger('pointerdown'); page.leave(); awake(1000); assert.equal(page.shown(), false);
+    // Only the click that finger may still have sent is the hint's: not that of a press after it, nor the keyboard's, nor any where the browser took the finger away.
+    const hint = (end = 'pointerup'): void => { finger('pointerdown'); awake(450); assert.equal(page.shown(), true); awake(300); finger(end); };
+    hint(); finger('pointerdown'); awake(90); finger('pointerup'); assert.equal(pressed(), true, 'a tap right after it'); hint(); assert.equal(pressed(0), true, 'Enter on the key'); assert.equal(pressed(), false, 'which is not the click awaited'); hint('pointercancel'); assert.equal(pressed(), true);
+    // A key that has gone from the page meanwhile has no hint.
+    finger('pointerdown'); key.isConnected = false; awake(1000); assert.equal(page.shown(), false); key.isConnected = true; finger('pointerup');
+    // One that moves on to scroll, told as late, opens nothing either.
+    finger('pointerdown'); busy(1000); awake(80); finger('pointermove', 60); awake(1000); assert.equal(page.shown(), false);
+  } finally { page.done(); }
 });
 
 test('side-placed tooltips for vertical .menu dropdowns sit cleanly beside the menu box, flip left near the right edge, clamp vertically, and fall back on full-width sheets', () => {

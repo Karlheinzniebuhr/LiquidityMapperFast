@@ -186,11 +186,11 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
 
 ## The pieces
 
-- **The levels service** (a separate Rust project on hiverust, reached through the Cloudflare tunnel) is the gate: it serves a free
+- **The levels service** (a separate Rust project, reached through a Cloudflare tunnel) is the gate: it serves a free
   day and the live files to anyone, and a paid day or file only with a valid pass in `Authorization: Bearer`, which it checks itself
   with the Worker's key (since 2026-11-17; "the gate" below means it), and the same paid days and files without a pass under the data
   link (above). Its refusal is the one this page knows: 403 `{"error":"plus_required"}`.
-- **The Worker** (a Cloudflare Worker, a project of its own) answers on `plus.liquiditymapper.com` (and `plus.hiverust.dev`, its name until 2026-11-22, for older pages); no data request passes through it. It gives a key and a
+- **The Worker** (a Cloudflare Worker, a project of its own) answers on `plus.liquiditymapper.com`; no data request passes through it. It gives a key and a
   pass after a checkout (`POST /v1/pass`), renews a pass for a key
   (`POST /v1/pass/renew`), finds a membership by the receipt's email and invoice number (`POST /v1/restore`), hands a pass the data link
   (`GET /v1/link`), and keeps each subscription's state from Paddle's notifications.
@@ -225,7 +225,9 @@ at or after `floor(now / 86,400,000) * 86,400,000 - FREE_DAYS * 86,400,000`.
   which plan's pass is in force. `none`: a plain key, on the compact bar with an accent edge and word. `plus`: solid in the accent. `pro`: the word PRO on a night
   plate, a light rising along its lower edge (once as it comes on; still with reduced motion). While a pass is being checked a light runs under the word on the
   compact bar (`data-light`).
-- **The Plus button** (the toolbar's, a tile of a phone's Settings): a browser without a key opens the presentation; one with a key, a
+- **In a phone's Settings** what the plan switches has a section of its own in the same look (`data-tier` on it, `plusSection` in `sheet-plan.ts`; docs/reference.md
+  "Phones and tablets"), whose heading leads to the member's window; without a plan one row there leads to the presentation.
+- **The Plus button** (the toolbar's, on a phone the last key of its bar): a browser without a key opens the presentation; one with a key, a
   small status pop-up: on, "Plus is on in this browser, until <date>.", the key masked (Reveal holds for the key it was pressed for; Copy,
   or the key shown selected where the browser gives no clipboard), Replace key, and Remove from this browser, which asks first and says it
   does not cancel a subscription; ended, when it ended, that everything free stays, and a key field; being checked, the check, or once a

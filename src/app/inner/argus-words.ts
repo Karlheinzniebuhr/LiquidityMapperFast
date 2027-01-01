@@ -19,8 +19,8 @@ export const kindShort = (kind: ArgusKind): string => kind === 'bigger' ? t('Big
 
 /** How big an hour's move was. */
 export const moveText = (v: number): string => `${fixedFormat(2).format(v)} %`;
-/** A moment of today by its time alone, any other with its date. */
-export const lookedAt = (at: number, now = Date.now()): string => clock(at, at < startOfDay(now));
+/** A moment of today by its time alone, any other with its date: in one piece, with spaces that no line ends at (`rowParts` too takes the dot of "30. Dez. 20:38" for no end). */
+export const lookedAt = (at: number, now = Date.now()): string => clock(at, at < startOfDay(now)).replaceAll(' ', '\u00a0');
 export const minutesLeft = (left: number): string => t('{n} min left', { n: left });
 
 /** What Argus can say now: what its list says, that a replay is on, that the list is on its way, or that there is none to be had. */
@@ -42,6 +42,11 @@ export function clockWords(says: Says): string {
   if (says.running.length) return `${phrases(says, kindName).join('. ')}. ${untilWords(says.left, says.until)}`;
   return says.overdue ? lookedWords(says.checked) : t('No warning. Checked {time}', { time: lookedAt(says.checked) });
 }
+
+/** The same under its name in a phone's Settings, where a row has room for a few words. */
+export const rowWords = (says: Says): string => typeof says === 'object' && says.running.length ? [...phrases(says, kindShort), minutesLeft(says.left)].join(' · ') : clockWords(says);
+/** Its parts, each with the space after it. The lines of that row end between them, never within one: Russian says "of warnings, none", and a first line must not read "warnings". */
+export const rowParts = (words: string): readonly string[] => words.match(/.+?(?:[.·](?= )|。|$) */gu) ?? [];
 
 /** A mark's one line: what was said and when; or how many stand there together, from the first to the last. */
 export function markWords(set: readonly ArgusWarning[]): string {

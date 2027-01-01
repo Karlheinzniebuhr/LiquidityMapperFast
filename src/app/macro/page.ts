@@ -6,6 +6,7 @@ import { compactBar, isHandset } from '../device.ts';
 import { closeMenus, openMenu, type MenuItem } from '../menu.ts';
 import { closePanel, openPanel, rangeRow, segmented, switchRow, type Panel } from '../ui.ts';
 import { dismissToast, toast } from '../toast.ts';
+import { onceAwakeFor } from '../press.ts';
 import type { Store } from '../store.ts';
 import type { BatchInk, CandleKind } from '../candle-paint.ts';
 import { DAY, dayAt, emptyDays, firstDays, type Days } from './candles.ts';
@@ -298,7 +299,7 @@ export class MacroPage {
   barsMoved(): void { this.deps.barsMoved(); }
   /** Let go of what is open over the chart, before the live view comes back. */
   quiet(): void { window.clearTimeout(this.#opening); this.#cards.close(); this.scripts.quiet(); this.compass.quiet(); this.ahead.quiet(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.quiet(); closeMenus(); closePanel(); }
-  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.letGo(); this.#cards.close(); this.scripts.quiet(); this.scripts.refresh(); this.compass.quiet(); this.ahead.quiet(); this.followed.drop(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); countIn(null); }
+  hide(): void { this.tour.stop(); this.course.stop(false); this.#shown = false; this.chart.leave(); this.#cards.close(); this.scripts.quiet(); this.scripts.refresh(); this.compass.quiet(); this.ahead.quiet(); this.followed.drop(); this.horizon.quiet(); this.#allStrip.quiet(); this.drawing.hide(); this.#replay.stop(); setHidden(this.root, true); window.clearInterval(this.#timer); countIn(null); }
 
   /** What a hand has chosen: it comes back when the view is opened again (state.ts, `opensOnCoin`). */
   choose(coin: MacroCoin): Promise<void> { this.#picked = true; this.settings.set({ market: { shown: coin, live: this.deps.coin() } }); return this.setCoin(coin); }
@@ -636,7 +637,7 @@ export class MacroPage {
   movedLine(x: number, y: number): { id: string; name: string } | null { const l = this.chart.lineUnder(x, y), id = l ? this.#lineOwner.get(l.id) : undefined, r = id ? this.ready(id) : null; return r && this.by(id!) !== this.home(id!) ? { id: id!, name: r.i.name() } : null; }
   /** Open what a press asked for. A finger's is followed by a click in the same place, which would land on what has just opened under it, or beside it and close it: that click comes first. */
   soon(run: () => void, touch: boolean): void {
-    if (!touch) { run(); return; } const { over } = this.chart, go = (): void => { window.clearTimeout(late); over.removeEventListener('click', go); run(); }, late = window.setTimeout(go, 350); over.addEventListener('click', go);
+    if (!touch) { run(); return; } const { over } = this.chart, go = (): void => { late(); over.removeEventListener('click', go); run(); }, late = onceAwakeFor(350, go); over.addEventListener('click', go);
   }
   /**
    * A press on the chart: a line over the price, or a level in a strip, shows what followed the earlier times it was crossed, and of a level that there was

@@ -135,7 +135,7 @@ export abstract class TimePane {
    * cards go with it.
    */
   protected dispose(): void {
-    this.#covered = true; this.#endPan();
+    this.#covered = true; this.#endPan(); this.#untouch();
     paneFrames.cancel(this.#job);
     if (this.#pinned) this.#unpin();
     this.undrawn();
@@ -170,7 +170,7 @@ export abstract class TimePane {
   protected set pointer(p: { x: number; y: number } | null) { this.#pointer = p; this.#handAt = performance.now(); }
   /** The Range tool (set by the page), and a stretch of time being selected here: where the drag began, and where a finger last was. */
   #range: RangeTool | null = null;
-  #selecting: { x: number; id: number } | null = null;
+  #selecting: { x: number; id: number; /** Whether it ever went as far as a drag does. */ moved: boolean } | null = null;
   #touchSelect: { start: Pt; at: Pt } | null = null;
 
   /**
@@ -192,12 +192,12 @@ export abstract class TimePane {
     // the main button moves the time axis the panes share with the map, as a finger's does: not from a table's rows it chooses (`ownsPress`), and
     // only once it has gone DRAG_MIN_PX, so a click (a table's row, a Bar stats candle) and a double click (maximize) stay what they were.
     this.canvas.addEventListener('pointerdown', e => {
-      this.rangeGesture = false;
+      this.rangeGesture = this.rangeClick = false;
       if (e.pointerType === 'touch') return;
       this.#endPan();
       const x = e.clientX - this.canvas.getBoundingClientRect().left - this.#left;
       if (this.#range && selects(this.#range.armed, e) && x >= 0 && x <= this.plotW) {
-        this.rangeGesture = true; this.#selecting = { x, id: e.pointerId }; this.#range.begin({ t: this.#timeAt(x), p: null }, source); this.canvas.setPointerCapture(e.pointerId);
+        this.rangeGesture = true; this.#selecting = { x, id: e.pointerId, moved: false }; this.#range.begin({ t: this.#timeAt(x), p: null }, source); this.canvas.setPointerCapture(e.pointerId);
         return;
       }
       this.#mouseAt(e);
@@ -225,13 +225,16 @@ export abstract class TimePane {
     this.canvas.addEventListener('pointerup', e => {
       const sel = this.#selecting; if (!sel || !this.#range) return;
       const x = e.clientX - this.canvas.getBoundingClientRect().left - this.#left; this.#selecting = null;
-      this.#range.end({ t: this.#timeAt(x), p: null }, Math.abs(x - sel.x) < DRAG_MIN_PX);
+      const small = Math.abs(x - sel.x) < DRAG_MIN_PX; this.#range.end({ t: this.#timeAt(x), p: null }, small);
+      // One that went out and came back was a drag: no block is picked by it.
+      this.rangeClick = small && !sel.moved;
       if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
     });
     this.canvas.addEventListener('pointermove', e => {
       if (e.pointerType === 'touch') return;
       const r = this.canvas.getBoundingClientRect(), x = e.clientX - r.left - this.#left, y = e.clientY - r.top;
       this.#mouseAt(e);
+      if (this.#selecting) this.#selecting.moved ||= Math.abs(x - this.#selecting.x) >= DRAG_MIN_PX;
       if (this.#selecting) this.#range?.move({ t: this.#timeAt(x), p: null });
       const pan = this.#pan;
       if (pan && e.pointerId === pan.id) {
@@ -252,8 +255,10 @@ export abstract class TimePane {
     });
     // Off its table no time was read, so letting go of the time draws nothing: the pane draws itself again.
     this.canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') { this.pointer = null; if (this.store.state.hover) this.store.set({ hover: null }); else this.invalidate(); } });
-    bindTouch(this.canvas, new GestureRecognizer(this.#touchHandlers()), () => this.#left);
+    this.#untouch = bindTouch(this.canvas, new GestureRecognizer(this.#touchHandlers()), () => this.#left);
   }
+  /** Lets go of the fingers on it: a hold still waited for ends with the pane. */
+  #untouch: () => void = () => { /* no finger yet */ };
 
   /** Let the panes' finger gestures, mouse drags and wheel turns move the map's time axis (called once the map exists). */
   useTimeGestures(time: ReturnType<HeatPane['timeGestures']>, wheel: HeatPane['timeWheel']): void { this.#time = time; this.#wheel = wheel; }
@@ -294,8 +299,8 @@ export abstract class TimePane {
     return {
       down: p => this.#time?.down?.(p),
       tap: p => { if (this.claimTap(p)) return; if (this.#pinned && !this.#pinTaken() && Math.hypot(this.#pinned.x - p.x, this.#pinned.y - p.y) < 28) this.#unpin(); else pin(p); },
-      doubleTap: p => { this.#unpin(); this.#time?.doubleTap?.(p); },
-      hold: pin, holdMove: pin,
+      doubleTap: (p, began) => { this.#unpin(); this.#time?.doubleTap?.(p, began); },
+      hold: p => { const again = this.#reads(); pin(p); return again; }, holdMove: pin,
       panStart: p => {
         this.#unpin();
         if (this.#range?.armed && p.x <= this.plotW) { this.#touchSelect = { start: p, at: p }; this.#range.begin({ t: this.#timeAt(p.x), p: null }, this.#source); return; }
@@ -312,6 +317,11 @@ export abstract class TimePane {
       pinchEnd: () => this.#time?.pinchEnd?.(),
       cancel: () => { if (this.#touchSelect) { this.#touchSelect = null; this.#range?.cancel(); } this.#time?.cancel?.(); },
     };
+  }
+  /** What is read here and on the page as it is now, and how to read it again: a finger taken to rest may turn out to have tapped. */
+  #reads(): () => void {
+    const pinned = this.#pinned, own = this.#pinReads, { pointer } = this, { hover } = this.store.state, rows = this.rowsLit();
+    return () => { this.#pinned = pinned; this.#pinReads = own; this.pointer = pointer; rows(); this.store.set({ hover }); this.invalidate(); };
   }
   #unpin(): void {
     this.#dropPin();
@@ -353,6 +363,8 @@ export abstract class TimePane {
   }
   /** Whether the last press began a Range selection: the click it ends in is the selection's, not a click on the pane. */
   protected rangeGesture = false;
+  /** Of a press that began a selection: it went nowhere, so it was a click (Ctrl and a click picks a further block, `addsPick`). */
+  protected rangeClick = false;
   /** Whether the pane answers the pointer at `x` (plot coordinates) itself, rather than as a time on the axis the panes share. */
   protected ownsPoint(_x: number): boolean { return false; }
   /** Whether a mouse press at `x` (plot coordinates) is the pane's own (a table's row it chooses), rather than the start of a drag on the time axis. */
@@ -363,6 +375,8 @@ export abstract class TimePane {
   protected dragged(_dy: number): void {}
   /** A finger's pin was set, moved or let go of: what a tap held for the pane itself goes with it (the Depth pane's row, pane-table.ts `holdTap`). */
   protected pinChanged(): void {}
+  /** How to light again the rows a tap has lit in its tables (`#reads`). */
+  protected rowsLit(): () => void { return () => { /* it has none */ }; }
   /** Header element, the grip target for drag-reordering. */
   get header(): HTMLElement { return this.head; }
   get plotW(): number { return Math.max(1, this.w - gutter(this.store.state)); }
@@ -985,6 +999,7 @@ export class DepthPane extends TimePane {
   }
   /** A finger's row lit by its tap goes when the finger pins, scrubs or lets go of a reading on the chart. */
   protected override pinChanged(): void { this.#table.release(); }
+  protected override rowsLit(): () => void { return this.#table.keeps(); }
   #clickRow(row: number): void { const s = this.#settings(); this.#set({ focus: s.focus === row ? null : row }); }
 
   /**

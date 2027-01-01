@@ -223,6 +223,8 @@ export class CycleMarks {
   }
   /** Keep the time of a ring, or of none. */
   keep(d: Dot | null, touch = false): void { this.#kept = d ? keyOf(d) : ''; this.#tapped = d !== null && touch; if (!this.#tapped) this.#card?.hide(); this.page.chart.invalidateOver(); }
+  /** How to keep again what is kept now. */
+  keeps(): () => void { const kept = this.#kept, tapped = this.#tapped; return () => { this.#kept = kept; this.#tapped = tapped; this.page.chart.invalidateOver(); }; }
   /** The mark whose time is kept, however it was asked for (`markOf`); '' where none is. */
   get kept(): string { return this.#kept ? markIn(this.#kept) : ''; }
   /** A finger touched something else: the card of what it tapped goes. */

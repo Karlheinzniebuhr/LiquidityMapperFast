@@ -1,0 +1,20 @@
+{
+ "id": "2026-12-31-phone-plus-section",
+ "date": "2026-12-31",
+ "kind": "better",
+ "plus": true,
+ "text": {
+  "en": "On a phone, Plus and Pro features now have a section of their own at the top of Settings: PnL positions with Plus; Argus, Skiron and PnL positions with Pro. Argus says there whether a warning is running, and More in Plus or More in Pro leads to the rest.",
+  "de": "Auf dem Handy haben die Funktionen von Plus und Pro jetzt einen eigenen Bereich ganz oben in den Einstellungen: mit Plus PnL-Positionen, mit Pro Argus, Skiron und PnL-Positionen. Argus sagt dort, ob gerade eine Warnung läuft, und „Mehr in Plus“ oder „Mehr in Pro“ führt zu den übrigen.",
+  "es": "En el móvil, las funciones de Plus y Pro tienen ahora su propia sección al principio de Ajustes: con Plus, Posiciones PnL; con Pro, Argus, Skiron y Posiciones PnL. Argus dice ahí si hay un aviso en curso, y «Más en Plus» o «Más en Pro» lleva a las demás.",
+  "fr": "Sur téléphone, les fonctions Plus et Pro ont désormais leur propre section en haut de Réglages : Positions PnL avec Plus ; Argus, Skiron et Positions PnL avec Pro. Argus y indique si une alerte est en cours, et « Autres fonctions Plus » ou « Autres fonctions Pro » mène au reste.",
+  "it": "Sul telefono, le funzioni di Plus e Pro hanno ora una sezione tutta loro in cima alle Impostazioni: con Plus Posizioni PnL, con Pro Argus, Skiron e Posizioni PnL. Argus dice lì se c'è un avviso in corso, e «Altro in Plus» o «Altro in Pro» porta alle altre.",
+  "ja": "スマートフォンで、Plus と Pro の機能が「設定」の一番上に専用のセクションとしてまとまりました。Plus では PnL ポジション、Pro では Argus、Skiron、PnL ポジションです。Argus は警告が出ているかどうかをその場で示し、「Plus のその他の機能」または「Pro のその他の機能」から残りの機能に進めます。",
+  "ko": "휴대전화에서 Plus와 Pro 기능이 이제 설정 맨 위에 별도 섹션으로 모여 있습니다. Plus에서는 PnL 포지션, Pro에서는 Argus, Skiron, PnL 포지션입니다. Argus는 지금 경고가 있는지 그 자리에서 보여 주고, 'Plus 기능 더 보기'나 'Pro 기능 더 보기'를 누르면 나머지 기능으로 이어집니다.",
+  "pt": "No celular, os recursos do Plus e do Pro agora têm uma seção própria no topo de Configurações: com Plus, Posições PnL; com Pro, Argus, Skiron e Posições PnL. O Argus diz ali se há um aviso em andamento, e “Mais no Plus” ou “Mais no Pro” leva aos demais.",
+  "ru": "На телефоне у функций Plus и Pro теперь свой раздел вверху «Настроек»: с Plus это «Позиции PnL», с Pro это Argus, Skiron и «Позиции PnL». Argus прямо там показывает, действует ли сейчас предупреждение, а «Ещё в Plus» или «Ещё в Pro» ведёт к остальным функциям.",
+  "tr": "Telefonda Plus ve Pro özelliklerinin artık Ayarlar'ın en üstünde kendi bölümü var: Plus ile PnL pozisyonları; Pro ile Argus, Skiron ve PnL pozisyonları. Argus orada süren bir uyarı olup olmadığını söyler, “Plus'ta daha fazlası” ya da “Pro'da daha fazlası” ise diğer özelliklere götürür.",
+  "uk": "На телефоні функції Plus і Pro тепер мають власний розділ угорі «Налаштувань»: з Plus це «Позиції PnL», з Pro це Argus, Skiron і «Позиції PnL». Argus одразу там показує, чи діє зараз попередження, а «Ще в Plus» або «Ще в Pro» веде до решти функцій.",
+  "zh": "在手机上，Plus 和 Pro 的功能现在在“设置”最上方有了自己的专区：Plus 有 PnL 仓位；Pro 有 Argus、Skiron 和 PnL 仓位。Argus 会在那里直接显示当前有无预警，“更多 Plus 功能”或“更多 Pro 功能”则带你前往其余功能。"
+ }
+}

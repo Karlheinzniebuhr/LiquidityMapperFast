@@ -18,8 +18,8 @@ import { amount, inCoins, signedAmount, unitFloor } from '../units.ts';
 import { nicknamesOn } from '../trader-names.ts';
 import { wrapText } from '../text-fit.ts';
 import { DAY_MS, dayText } from '../positions/format.ts';
-import { MIN_SIZES, STRENGTH_EVEN, UNLABELLED_SAID, bandOf, blockAt, blockIn, countScale, dominance, entryHistogram, leadOf, shownEnd, splitOf, type BlockBar, type PositionsGroup } from '../positions/model.ts';
-import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText } from '../positions/inspector.ts';
+import { MIN_SIZES, STRENGTH_EVEN, UNLABELLED_SAID, addBlocks, bandOf, blockAt, blockIn, countScale, dominance, entryHistogram, leadOf, shownEnd, spansOf, splitOf, type BlockBar, type PositionsGroup } from '../positions/model.ts';
+import { PositionsInspector, blockCard, blockLines, blockTable, blockTime, countText, pickWords } from '../positions/inspector.ts';
 import { GroupsPanel, groupsButtonText, type PanelBand } from '../positions/groups-panel.ts';
 import { GroupPick } from '../positions/group-pick.ts';
 import { pickOfBand, unreadShort, unreadWords } from '../positions/group-words.ts';
@@ -34,9 +34,11 @@ import type { FlowSplit, UnusualBand, UnusualResult } from '../group-flows.ts';
 import { hlName, traderName } from '../hl-sides.ts';
 import { FlowSlotCache, bandIndex, flowAccentFrom, flowEdge, flowLanes, flowStep, inLane, laneAt, laneBoxes, laneFigures, laneOfPick, laneStrength, liveFigures, makersSeen, otherName, samePick, slotCover, unusualLaneBands, unusualSlots, type FlowLane, type FlowSlot, type LaneBox, type LaneMarks, type LiveFigure } from '../live-lanes.ts';
 import { unlitWords, type LitAt } from '../positions/group-circles.ts';
+import type { LitSpan } from '../positions/layer.ts';
 import { FlowRangeCard } from '../positions/flow-range-card.ts';
 import { laneCardLines, laneRangeLines, laneTableCells, laneTableFoot, laneTableRowCap, laneTableRows, liveCaption, liveText, type LaneRangeHeld } from '../live-lanes-words.ts';
-import type { RangeSelection } from '../range/selection.ts';
+import { macPointer } from '../heatmap/cell-menu.ts';
+import { addsPick, type RangeSelection } from '../range/selection.ts';
 import type { RangeLine } from '../range/stats.ts';
 import { durationText } from '../range/oi-lines.ts';
 import { TimePane, setText } from './lower-panes.ts';
@@ -162,8 +164,8 @@ export class PositionsPane extends TimePane {
   #hatch: { color: string; pattern: CanvasPattern | null } | null = null;
   /** The blocks of the days last painted: the one list the hover's hit test and the click's both read. */
   #bars: BlockBar[] = [];
-  /** The block pinned by a click (its start), or null. */
-  #pinned: number | null = null;
+  /** The blocks pinned by a click (their starts), the one clicked last at the end: a click pins one, with Ctrl (Cmd on a Mac) or Shift one more (Karl, 2026-12-31). */
+  #pins: readonly number[] = [];
   /** The table's place as the pointer came onto it (`#overTable`), or null off it. */
   #came: { at: TablePlace; of: string } | null = null;
   /** The block the pointer rests on from a drag just made: not lit until it leaves it. */
@@ -196,7 +198,7 @@ export class PositionsPane extends TimePane {
     this.#pick = new GroupPick(() => positions, group => { positions.prefs.set({ group }); });
     this.#seg.append(this.#pick.root);
     this.#moCard.onFocus = () => this.invalidate();
-    setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
+    setTip(this.#title, `${t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.')} ${pickWords()}`);
     this.#plusLink.addEventListener('click', () => { togglePlus(this.#plusLink); });
     this.#groupsBtn.addEventListener('click', () => { this.#groupsPanel?.toggle(this.#groupsBtn); });
     if (this.#groupsPanel) {
@@ -275,7 +277,7 @@ export class PositionsPane extends TimePane {
     this.#moHelp.hidden = true;
     this.head.append(this.#viewSeg, this.#seg, this.#title, this.#posHelp, this.#moHelp, this.#legend, this.#liveSel, this.#flowNote, this.#plusLink, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel);
     addTune(this.head, [this.#liveSel, this.#sizes, this.#all8Btn, this.#splitSeg, this.#groupsBtn, this.#tableLabel], t('PnL positions'), { fold: true });
-    this.#inspector.onClose = () => { this.#pin(null); };
+    this.#inspector.onClose = () => { this.#pin(); };
     // Other traders, split or view switched: the block pinned goes, and the lane shown alone; a split change clears a band picked from the other split.
     let shown = `${positions.prefs.value.on}|${positions.prefs.value.group}|${positions.prefs.value.view}|${positions.prefs.value.groupsSplit}`;
     let detail = positions.prefs.value.detail;
@@ -285,16 +287,18 @@ export class PositionsPane extends TimePane {
       if (next !== shown || v.detail !== detail) { detail = v.detail; this.#rowsLetGo(); }
       if (next !== shown) {
         shown = next;
-        this.#pinned = null;
+        this.#pins = [];
         this.#moPin = null; this.#moCell = null; this.#moLock = null; this.#solo = null; this.#named = null; this.#laneKey = '';
         this.#unpinTouch();
       }
       this.invalidate();
     });
-    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. The same
+    // A click on a block pins it (another click, or one beside the blocks, lets it go); not the end of a drag that moved the axis. With Ctrl (Cmd on a
+    // Mac) or Shift held it adds the block to those pinned, or takes it out: Ctrl's press began a Range selection, which a press that went nowhere is not. The same
     // hit test as the hover's (`blockAt`: half-open at the 6-hour boundaries, today's clipped to its shown part), so both pick one block.
     this.canvas.addEventListener('click', e => {
-      if (this.rangeGesture) return;
+      const more = !this.#inFlowView && addsPick(e, macPointer());
+      if (this.rangeGesture && !(more && this.rangeClick)) return;
       if (this.#inFlowView) { this.#flowClick(e); return; }
       const x = e.clientX - this.canvas.getBoundingClientRect().left - leftGutter(this.store.state);
       const tapped = performance.now() - this.#tappedAt < 800; // the click a tap on a row ends in
@@ -302,8 +306,12 @@ export class PositionsPane extends TimePane {
       if (tapped || this.#onTable(x, e.clientY - this.canvas.getBoundingClientRect().top)) return;
       // The pointer read as the hover reads it (TimePane): nothing left of the plot, the plot's right edge over the count axis.
       const hit = x < 0 ? null : blockAt(this.#bars, this.view.tOf(Math.min(x, this.plotW), this.plotW), pageNow());
-      this.#pin(hit && !hit.unread && hit.start !== this.#pinned ? hit.start : null);
+      const start = hit && !hit.unread ? hit.start : null, pins = this.#pins;
+      if (more) { if (start !== null) this.#pin(...(pins.includes(start) ? pins.filter(p => p !== start) : [...pins, start])); return; }
+      this.#pin(...(start !== null && !(pins.length === 1 && pins[0] === start) ? [start] : []));
     });
+    // Two of them in quick succession, on narrow blocks side by side, are no double click: that makes the pane large.
+    this.canvas.addEventListener('dblclick', e => { if (!this.#inFlowView && addsPick(e, macPointer())) e.stopPropagation(); });
     // Left of the plot the panes read nothing and ask no pane, and neither does a drag over the plot (TimePane reads the moment under it): a row lit a
     // moment before goes dark there too.
     this.canvas.addEventListener('pointermove', e => {
@@ -337,14 +345,15 @@ export class PositionsPane extends TimePane {
       if (!this.#inFlowView || !this.#takesEsc || this.#solo === null || e.key !== 'Escape' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement || document.querySelector('dialog[open], .menu, .look-studio-host')) return;
       this.#solo = this.#named = this.#focused = null; this.#laneKey = ''; this.#unpinTouch(); this.invalidate(); e.preventDefault(); // the name pressed lets go with it
     });
-    // New positions: the same two keys for the block pinned, while it is in view; the arrows stop at the first and last block there.
+    // New positions: the same two keys for the blocks pinned, while one is in view; the arrows go on from the one clicked last, alone, and stop at the first
+    // and last block there.
     document.addEventListener('keydown', e => {
       const at = document.activeElement; // a checkbox just ticked keeps the focus and has no use for these keys
       const field = (at instanceof HTMLInputElement && at.type !== 'checkbox') || at instanceof HTMLSelectElement || at instanceof HTMLTextAreaElement;
-      if (this.#inFlowView || !this.#bars.some(b => b.start === this.#pinned && blockIn(b, this.view, pageNow())) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open], .look-studio-host')) return;
-      if (e.key === 'Escape') { this.#pin(null); e.preventDefault(); return; }
+      if (this.#inFlowView || !this.#bars.some(b => this.#pins.includes(b.start) && blockIn(b, this.view, pageNow())) || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || field || document.querySelector('dialog[open], .look-studio-host')) return;
+      if (e.key === 'Escape') { this.#pin(); e.preventDefault(); return; }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const bars = this.#bars.filter(b => !b.unread), next = bars[bars.findIndex(b => b.start === this.#pinned) + (e.key === 'ArrowLeft' ? -1 : 1)];
+      const bars = this.#bars.filter(b => !b.unread), last = this.#inView(this.#bars).at(-1)!, next = bars[bars.indexOf(last) + (e.key === 'ArrowLeft' ? -1 : 1)];
       if (next && blockIn(next, this.view, pageNow())) { this.#pin(next.start); e.preventDefault(); }
     });
     // What the trades or a check tell can change "not counted yet": drawn again with the map, only in New positions and only where the circles were worked
@@ -398,7 +407,9 @@ export class PositionsPane extends TimePane {
     else if (this.#came && (!this.#place || this.#came.of !== of || !onPlace(this.#came.at, x, y))) this.#came = null;
     return this.#came !== null;
   }
-  #pin(start: number | null): void { const held = this.#pinned !== null; this.#pinned = start; if (start !== null) this.onHold?.(); else if (held) this.#unpinTouch(); this.invalidate(); }
+  /** The blocks pinned that stand in view, in the order they were clicked. */
+  #inView(bars: readonly BlockBar[]): BlockBar[] { return this.#pins.flatMap(p => bars.find(b => b.start === p && blockIn(b, this.view, pageNow())) ?? []); }
+  #pin(...starts: readonly number[]): void { const held = this.#pins.length > 0; this.#pins = starts; if (starts.length) this.onHold?.(); else if (held) this.#unpinTouch(); this.invalidate(); }
   /** The lane the group locked is in, or null. */
   #laneOfLock(): string | null { const lock = this.#moLock; return lock && lock.kind !== 'preset' ? laneOfPick(this.#moRange?.lanes ?? [], lock) : null; }
   /** Let go of a group locked in another lane than `lane`, the one just chosen. */
@@ -441,7 +452,7 @@ export class PositionsPane extends TimePane {
 
   /** Let go of all that is held here, in either view: a bar of Flow history was clicked instead, and the chart shows one choice at a time. */
   letGo(): void { this.#dropHeld(); this.invalidate(); }
-  #dropHeld(): void { this.#moPin = null; this.#moCell = null; this.#moLock = null; this.#pinned = null; this.#unsolo(null); this.#rowsLetGo(); this.#unpinTouch(); }
+  #dropHeld(): void { this.#moPin = null; this.#moCell = null; this.#moLock = null; this.#pins = []; this.#unsolo(null); this.#rowsLetGo(); this.#unpinTouch(); }
   /**
    * Let go of the bar or block a finger tapped here: its reading stays where it was tapped (a mouse's goes with the mouse), so it would go on lighting
    * that bar's group over whatever is chosen next.
@@ -501,12 +512,13 @@ export class PositionsPane extends TimePane {
     this.#pauseLiveFlows();
     this.#table.clear(); this.#table.release();
     this.#flowTable.clear(); this.#flowTable.release();
-    this.#moShown = false; this.#pinned = null; // a hidden pane takes no arrow keys or Esc
+    this.#moShown = false; this.#pins = []; // a hidden pane takes no arrow keys or Esc
     if (!this.#keptAway) { this.#moPin = null; this.#moCell = null; this.#moLock = null; this.#solo = null; }
     this.#lanesShown(false);
     this.#card.hide(); this.#inspector.hide(); this.#groupsPanel?.close(); this.positions.setActive(null);
   }
   protected override pinChanged(): void { this.#rowsLetGo(); }
+  protected override rowsLit(): () => void { const again = [this.#table.keeps(), this.#flowTable.keeps()]; return () => { for (const light of again) light(); }; }
   /** A finger on Longs or Shorts lights that side until a tap elsewhere; on a row of Market orders, that group (one side of it on Bought or Sold). */
   protected override claimTap(p: { x: number; y: number }): boolean {
     const on = (this.#inFlowView ? this.#flowTable.tap(p) : this.#table.tap(p)) || this.#onTable(p.x, p.y); // its titles, foot and lines too: not the block under them
@@ -574,7 +586,7 @@ export class PositionsPane extends TimePane {
     } else {
       // Beside the buttons of the two views the first says what is counted; without them the title does.
       setText(this.#title, flowOffered ? t('per 6 hours') : t('New positions, per 6 hours'));
-      setTip(this.#title, t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.'));
+      setTip(this.#title, `${t('Per 6-hour UTC block: the outline counts the positions first seen open in the block, the fill those still open when the day ended (today: at the latest snapshot), longs up and shorts down. Hover a block to light its positions on the chart.')} ${pickWords()}`);
     }
   }
   /**
@@ -649,7 +661,7 @@ export class PositionsPane extends TimePane {
     this.#pauseLiveFlows();
     this.#lanesShown(false);
     if (absent || !pos.paneShown) {
-      this.#pinned = null; // nothing is drawn (a replay, another coin): no block stays held, or it took Esc and the arrow keys out of sight
+      this.#pins = []; // nothing is drawn (a replay, another coin): no block stays held, or it took Esc and the arrow keys out of sight
       this.#legendOf(false);
       this.#message(absent === 'replay' ? t('PnL positions show the live market only.')
         : t('The PnL positions are part of Plus.'));
@@ -1175,7 +1187,8 @@ export class PositionsPane extends TimePane {
     if (sel?.pane === 'positions' && sel.draft) this.#quiet = under?.start ?? null; else if ((under?.start ?? null) !== this.#quiet) this.#quiet = null;
     const hovered = under && under.start === this.#quiet ? null : under;
     // A pinned block the view has left is not read: it stands again when the view comes back to it, as a bar of Market orders does.
-    const pinned = this.#pinned !== null ? bars.find(b => b.start === this.#pinned && blockIn(b, v, now)) ?? null : null, at0 = pinned ?? hovered;
+    // Several are read as one: their sum in the table, all of them lit.
+    const pins = this.#inView(bars), pinned = pins.length ? addBlocks(pins, pins[pins.length - 1]!) : null, at0 = pinned ?? hovered, read = pinned ? new Set(pins) : new Set(hovered ? [hovered] : []);
     // A block whose file does not tell the group chosen apart has nothing to light.
     const active = at0?.unread ? null : at0;
     // The table, and the side of it under the pointer (as the last frame placed it): that side is lit here and on the map.
@@ -1194,8 +1207,8 @@ export class PositionsPane extends TimePane {
       const end = shownEnd(bar, now);
       const x0 = v.xOf(bar.start, pw) + gap, x1 = v.xOf(end, pw) - (end === bar.end ? gap : 0);
       if (x1 < 0 || x0 > pw || x1 - x0 < 1) continue;
-      const lit = active?.start === bar.start, dim = active && !lit ? 0.45 : 1;
-      if (lit || at0?.start === bar.start) paintColumn(ctx, p, x0 - gap, x1 + gap, pw, 0, h);
+      const lit = active !== null && read.has(bar), dim = active && !lit ? 0.45 : 1;
+      if (read.has(bar)) paintColumn(ctx, p, x0 - gap, x1 + gap, pw, 0, h);
       if (bar.unread) continue;
       // The side that leads among those still open drawn stronger, the other paler (`dominance`); today's paler again, told by their dashes.
       const strength = dominance(bar.long.open, bar.short.open);
@@ -1316,12 +1329,14 @@ export class PositionsPane extends TimePane {
     this.#switchH = this.h >= 50 ? 16 : this.h >= 42 ? 13 : 0;
     const shown: PositionsDetail = this.#switchH ? detail : 'table', spec = this.#detailSpec(shown, read, pinned !== null);
     const at = this.#table.draw(ctx, p, { w: this.w, h: this.h, plotW: this.plotW, axisW: scaleW(this.store.state), pointing: this.pointer !== null || this.#switchHot, rest: !hv && !this.#switchHot }, spec);
-    this.#detailShown(at && this.#switchH ? { at, read, pinned: pinned !== null, detail: shown } : null);
+    this.#detailShown(at && this.#switchH ? { at, read: shown === 'usual' ? read?.several?.last ?? read : read, pinned: pinned !== null, detail: shown } : null);
     return at;
   }
 
   /** What the table says for the view chosen: its heads, rows and lines, and what each row lights when pointed at (`#rowLights`). */
-  #detailSpec(detail: PositionsDetail, at: BlockBar | null, pinned: boolean): TableSpec {
+  #detailSpec(detail: PositionsDetail, chosen: BlockBar | null, pinned: boolean): TableSpec {
+    // What is usual is said of one 6-hour block of the day: of several, the one chosen last.
+    const at = detail === 'usual' ? chosen?.several?.last ?? chosen : chosen;
     const p = this.palette, prefs = this.positions.prefs.value, restKey = `${this.store.state.marketId}|${this.positions.group}|${detail}`, footless = this.#switchH > 0;
     // A block whose file does not tell the group chosen apart: dashes, never noughts, and why.
     const read = !at || at.unread ? null : this.positions.withNewer(at), foot = at ? `${blockWords(at, pinned, 'full')}${at.unread ? ` · ${unreadShort(this.positions.group)}` : ''}` : t('no data');
@@ -1402,15 +1417,16 @@ export class PositionsPane extends TimePane {
   #settle(active: BlockBar | null, side: 1 | -1 | 0 = 0, told = false, lights: { side?: 1 | -1; lo?: number; hi?: number } | null = null): void {
     // A size lights its positions of the block the view reads (the rows are of that block), every block's only for a side of the figures.
     const sized = lights && (lights.lo !== undefined || lights.hi !== undefined) ? lights : null, read = sized ? active ?? this.#read : null;
-    this.positions.setActive(sized && read ? { from: read.start, to: read.end, ...(sized.lo !== undefined ? { lo: sized.lo } : {}), ...(sized.hi !== undefined ? { hi: sized.hi } : {}) }
-      : active ? { from: active.start, to: active.end, ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
+    const lit = (b: BlockBar): Pick<LitSpan, 'from' | 'to' | 'spans'> => ({ from: b.start, to: b.end, ...(b.several ? { spans: spansOf(b) } : {}) });
+    this.positions.setActive(sized && read ? { ...lit(read), ...(sized.lo !== undefined ? { lo: sized.lo } : {}), ...(sized.hi !== undefined ? { hi: sized.hi } : {}) }
+      : active ? { ...lit(active), ...(side ? { side } : {}) } : side ? { from: -Infinity, to: Infinity, side } : null);
     if (!told) this.#table.release(); // a row a finger lit goes with the table
-    const pinned = active !== null && this.#pinned === active.start, pointer = this.pointer, plot = this.heat.plotRect();
+    const last = active?.several?.last ?? active, pinned = last !== null && this.#pins.includes(last.start), pointer = this.pointer, plot = this.heat.plotRect();
     if (!active || told || pinned || !pointer) this.#card.hide(); else this.#card.show(blockCard(this.positions.withNewer(active)), pointer.x, pointer.y);
     if (!active || told || !pinned || !plot) { this.#inspector.hide(); return; }
     const v = this.view, x = (time: number): number => plot.x + (time - v.t0) / (v.t1 - v.t0) * plot.w;
-    const hist = entryHistogram(this.positions.sets(), this.positions.group, active.start, active.end);
+    const hist = entryHistogram(this.positions.sets(), this.positions.group, spansOf(active));
     this.#inspector.show({ bar: this.positions.withNewer(active), lead: leadOf(active.long.open, active.short.open), hist, price: this.store.state.mark.price, unlabelled: active.unlabelled },
-      x(active.start), x(active.end), plot, { top: this.root.getBoundingClientRect().top, canvas: this.canvas.getBoundingClientRect().top }, this.positions.palette);
+      x(last!.start), x(last!.end), plot, { top: this.root.getBoundingClientRect().top, canvas: this.canvas.getBoundingClientRect().top }, this.positions.palette);
   }
 }

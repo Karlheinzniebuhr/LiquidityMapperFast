@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
 import ts from 'typescript';
 import { LANGUAGES, type Entry } from '../src/app/i18n.ts';
-import { appRoot, keysInSource, plainTexts, sources, template } from '../scripts/i18n-keys.mts';
+import { keysBySide, plainTexts, sources, template } from '../scripts/i18n-keys.mts';
+import { PACKS, SIDES, astray, packsIn } from '../scripts/text-packs.mts';
 import { INDICATORS } from '../src/app/macro/catalog.ts';
-
-const packsDir = path.join(appRoot, 'i18n');
 
 /**
  * Files that carry the page's words: everything but the guide's long text, the language machinery, workers and brand tables, and the scripts'
@@ -18,73 +16,78 @@ const packsDir = path.join(appRoot, 'i18n');
  * heatmap WebGL2 core (`heatmap/gl.ts`: its diagnostic errors are caught by `canvas.ts` and logged to `console.info`, never shown to the user),
  * and the columns and README of the data downloads (`data/csv.ts`: files read the same in every language).
  */
-const SKIPPED = /^(format\.ts|guide\/|venues\.ts|i18n|boot\.ts|worker\/|wire\.ts|watermark\.ts|theme\.ts$|browser\/feeds|script\/lang\/|script\/daily\.ts$|agent\/|fps\/report\.ts|run-local\/prompt\.ts|ai-connect\/prompt\.ts|bar\/prompt\.ts|heatmap\/gl\.ts$|data\/csv\.ts)/;
+const SKIPPED = /^(format\.ts|(?:closed\/)?guide\/|venues\.ts|i18n|boot\.ts|worker\/|wire\.ts|watermark\.ts|theme\.ts$|browser\/feeds|script\/lang\/|script\/daily\.ts$|agent\/|fps\/report\.ts|run-local\/prompt\.ts|ai-connect\/prompt\.ts|bar\/prompt\.ts|heatmap\/gl\.ts$|data\/csv\.ts)/;
 
-/** Every English text the page asks to have translated (the calls to t() and tn() in the source, the guide's own chrome included). */
-const keysInPage = (): Set<string> => new Set(keysInSource().keys());
+/**
+ * Every English text the page asks to have translated (the calls to t() and tn() in the source, the guide's own chrome included). What closed
+ * files alone ask for (src/app/closed-parts.ts) is apart: it stands in packs of its own, and only there.
+ */
+const asked = keysBySide(), folders = PACKS.page;
+const packs = { open: packsIn<Entry>(folders.open), closed: packsIn<Entry>(folders.closed) };
+/** Every pack of the page, with what its side of the page asks for. */
+const everyPack = SIDES.flatMap(side => [...packs[side]].map(([code, pack]) => ({ pack, code, keys: asked[side], file: `${folders[side]}/${code}.json` })));
 
 const placeholders = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]!).sort();
 const forms = (entry: Entry): string[] => typeof entry === 'string' ? [entry] : Object.values(entry).filter((v): v is string => typeof v === 'string');
 
-function packs(): Map<string, Record<string, Entry>> {
-  const found = new Map<string, Record<string, Entry>>();
-  if (!fs.existsSync(packsDir)) return found;
-  for (const name of fs.readdirSync(packsDir)) if (/^[a-z]{2}\.json$/.test(name)) found.set(name.slice(0, 2), JSON.parse(fs.readFileSync(path.join(packsDir, name), 'utf8')) as Record<string, Entry>);
-  return found;
-}
-
 test('the page has words to translate, and every one of them is a plain English sentence', () => {
-  const keys = keysInPage();
-  assert.ok(keys.size > 350, `only ${keys.size} texts found`);
-  for (const key of keys) {
+  assert.ok(asked.open.size > 350, `only ${asked.open.size} texts found`);
+  for (const key of [...asked.open.keys(), ...asked.closed.keys()]) {
     assert.ok(!/<|>/.test(key), `markup in a key: ${key}`);
   }
 });
 
 test('every language the page lists has a pack, and every pack belongs to a listed language', () => {
-  const found = packs();
-  for (const { code } of LANGUAGES) if (code !== 'en') assert.ok(found.has(code), `no pack for ${code}`);
-  for (const code of found.keys()) assert.ok(LANGUAGES.some(l => l.code === code), `a pack for ${code}, which is not listed`);
-  assert.ok(!found.has('en'), 'English is the source text and has no pack');
+  for (const side of SIDES) {
+    if (asked[side].size) for (const { code } of LANGUAGES) if (code !== 'en') assert.ok(packs[side].has(code), `no pack for ${code} in ${folders[side]}`);
+    for (const code of packs[side].keys()) assert.ok(LANGUAGES.some(l => l.code === code), `a pack for ${code} in ${folders[side]}, which is not listed`);
+    assert.ok(!packs[side].has('en'), 'English is the source text and has no pack');
+  }
 });
 
-test('a pack has no text the page no longer asks for, and says every placeholder the English does', () => {
-  const keys = keysInPage();
-  for (const [code, pack] of packs()) {
+test('every pack says every text its side of the page asks for, and no other (the guide\'s long text is apart)', () => {
+  for (const { code } of LANGUAGES) {
+    if (code === 'en') continue;
+    const wrong = astray(code, folders, { open: packs.open.get(code) ?? {}, closed: packs.closed.get(code) ?? {} }, asked);
+    assert.deepEqual(wrong.slice(0, 8), [], `${code}: ${wrong.length} texts of ${asked.open.size + asked.closed.size}`);
+  }
+});
+
+test('a translation says every placeholder the English does, and holds no markup', () => {
+  for (const { pack, file } of everyPack) {
     for (const [key, entry] of Object.entries(pack)) {
-      assert.ok(keys.has(key), `${code}: "${key}" is not in the page any more`);
       for (const text of forms(entry)) {
-        assert.deepEqual(placeholders(text), placeholders(key), `${code}: placeholders of "${key}"`);
-        assert.ok(text.trim().length > 0, `${code}: "${key}" is empty`);
-        assert.ok(!/[<>]/.test(text), `${code}: markup in the translation of "${key}"`);
-        assert.ok(!/&\w+;|&#/.test(text), `${code}: an entity in the translation of "${key}"`);
+        assert.deepEqual(placeholders(text), placeholders(key), `${file}: placeholders of "${key}"`);
+        assert.ok(text.trim().length > 0, `${file}: "${key}" is empty`);
+        assert.ok(!/[<>]/.test(text), `${file}: markup in the translation of "${key}"`);
+        assert.ok(!/&\w+;|&#/.test(text), `${file}: an entity in the translation of "${key}"`);
       }
     }
   }
 });
 
-test('every pack says every text the page asks for (the guide\'s long text is the one thing still in English)', () => {
-  const keys = keysInPage();
-  for (const [code, pack] of packs()) {
-    const missing = [...keys].filter(key => !(key in pack));
-    assert.deepEqual(missing.slice(0, 8), [], `${code} lacks ${missing.length} of ${keys.size}`);
-  }
-});
-
 test('a count that changes the wording has the forms its language needs', () => {
-  const keys = keysInPage();
-  for (const [code, pack] of packs()) {
+  for (const { pack, code, keys, file } of everyPack) {
     const needed = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
     for (const [key, entry] of Object.entries(pack)) {
       if (!keys.has(key) || typeof entry === 'string') continue;
-      for (const form of needed) assert.ok(typeof entry[form] === 'string', `${code}: "${key}" lacks the "${form}" form`);
+      for (const form of needed) assert.ok(typeof entry[form] === 'string', `${file}: "${key}" lacks the "${form}" form`);
     }
   }
 });
 
 test('a text asked for as it stands is one plain text in every pack, not a count\'s forms (t() would show it in English)', () => {
   const plain = plainTexts();
-  for (const [code, pack] of packs()) assert.deepEqual([...plain].filter(key => typeof pack[key] === 'object'), [], `${code}: give these to tn(), or one text in the pack`);
+  for (const { pack, file } of everyPack) assert.deepEqual([...plain].filter(key => typeof pack[key] === 'object'), [], `${file}: give these to tn(), or one text in the pack`);
+});
+
+test('a text in the pack of the other side is told with the file it belongs in; so is one that is missing or left over', () => {
+  const files = { open: 'a', closed: 'b' }, both = { open: new Set(['Map', 'Book']), closed: new Set(['Secret']) };
+  const wrong = (open: Record<string, string>, closed: Record<string, string>): string[] => astray('de', files, { open, closed }, both);
+  assert.deepEqual(wrong({ Map: 'Karte', Book: 'Buch' }, { Secret: 'Geheim' }), []);
+  assert.deepEqual(wrong({ Map: 'Karte', Book: 'Buch', Secret: 'Geheim' }, {}), ['"Secret" is in a/de.json and belongs in b/de.json: closed files alone ask for it']);
+  assert.deepEqual(wrong({ Map: 'Karte' }, { Secret: 'Geheim', Book: 'Buch' }), ['"Book" is in b/de.json and belongs in a/de.json: open files ask for it']);
+  assert.deepEqual(wrong({ Map: 'Karte', Old: 'Alt' }, { Secret: 'Geheim' }), ['"Old" is in a/de.json, and nothing asks for it any more', '"Book" is missing from a/de.json']);
 });
 
 /** ---- text the page shows that is not going through t() ---------------------------------------------------------------------------- */
@@ -149,10 +152,9 @@ test('no text a person reads is left outside t() (add a new sentence to the page
 });
 
 test('the template for a new language has every text, and a form for each way that language counts', () => {
-  const keys = keysInPage();
   for (const code of ['ru', 'uk', 'ja', 'es']) {
-    const pack = template(code);
-    assert.deepEqual(Object.keys(pack).sort(), [...keys].sort(), code);
+    const pack = template(code, asked.open);
+    assert.deepEqual(Object.keys(pack).sort(), [...asked.open.keys()].sort(), code);
     const counted = pack['{n} notes'];
     const forms = new Intl.PluralRules(code).resolvedOptions().pluralCategories;
     if (forms.length > 1) { assert.ok(typeof counted === 'object'); assert.deepEqual(Object.keys(counted as object).sort(), [...forms].sort(), code); assert.equal((counted as Record<string, string>).one, '{n} note'); }

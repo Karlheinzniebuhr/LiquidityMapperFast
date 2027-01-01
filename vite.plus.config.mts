@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { textPacks } from './scripts/text-packs.mts';
 
 /**
  * The Plus page (plus/: the offer, the checkout and the key; src/app/plus/page.ts), built after the app into the same `dist` and as a
@@ -15,6 +16,8 @@ export default defineConfig({
   base: './',
   // The public files are the app build's to copy (the Plus page's picture and the legal pages among them).
   publicDir: false,
+  // The packs are the app's own, so both builds make the same files of them.
+  plugins: [textPacks()],
   build: { outDir: path.resolve('dist'), emptyOutDir: false, sourcemap: process.env.HLM_SOURCEMAP !== 'off', target: 'es2022',
     rollupOptions: { input: { plus: path.resolve('src/app/plus/index.html') } } },
   json: { stringify: true },

@@ -288,6 +288,10 @@ export class AheadView implements ChartGuest {
   /** Let go of the place kept by a press on it. */
   #release(x: number, y: number): void { this.#left = { x, y }; this.#aim = null; this.#rested = 0; this.#drop(); }
   drop(): void { this.#grip = null; this.#rests = null; this.#led = false; }
+  keeps(): () => void {
+    const kept = this.#kept, pressed = this.#pressed, aim = this.#aim, lit = this.#lit, tapped = this.#tapped, times = this.map.times.keeps();
+    return () => { this.#kept = kept; this.#pressed = pressed; this.#aim = aim; this.#lit = lit; this.#tapped = tapped; times(); this.#say(); };
+  }
   click(x: number, y: number, touch: boolean, before: { readonly x: number; readonly y: number } | null = null, more = false): boolean {
     // A tap on a mark shows its card, and another one puts it away; under a mouse it is there already. Neither moves the place.
     const { chart } = this.page, mark = this.#markAt(x, y, touch), same = this.#tapped && mark === this.#lit; this.#dim(); if (mark >= 0) { if (!same) { this.#lit = mark; this.#tapped = touch; } chart.invalidateOver(); return true; }

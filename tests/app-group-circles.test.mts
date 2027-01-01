@@ -201,7 +201,7 @@ test('the legend over a lane\'s circles: whose they are, and that they are not t
 test('the circles at rest go while a lane lights another group\'s, and only circles drawn make the marks over them step back', () => {
   const layer = source('src/app/positions/layer.ts');
   assert.match(layer, /ctx\.globalAlpha = o\.quiet \? DIMMED : !active \|\| !anyLit \? 1 : active\.group === undefined \|\| active\.over \? DIMMED : 0;/);
-  assert.match(layer, /\|\$\{active\.group \?\? ''\}\|\$\{active\.live \? `\$\{active\.live\.from\}-\$\{active\.live\.to\}` : ''\}`;/, 'another lane\'s circles are another picture');
+  assert.match(layer, /\|\$\{active\.group \?\? ''\}\|\$\{active\.live \? `\$\{active\.live\.from\}-\$\{active\.live\.to\}` : ''\}\|\$\{spansKey\(active\.spans\)\}`;/, 'another lane\'s circles are another picture');
   assert.match(layer, /group: active\.group \?\? o\.group, palette: o\.palette, lit: true/);
   assert.match(layer, /anyLit = drawn\.some\(d => d\.lit\);/);
   assert.match(source('src/app/positions/positions.ts'), /get circlesLit\(\): boolean \{ return this\.drawn && this\.layer\.lit && !this\.#oneLit; \}/);
@@ -316,8 +316,8 @@ test('what is let go of with what: a clicked bar with its lane, a lane alone wit
   const pane = source('src/app/panes/positions-pane.ts');
   assert.match(pane, /if \(this\.#moCell !== null && !lanes\.some\(l => l\.id === this\.#moCell\)\) \{ this\.#moPin = null; this\.#moCell = null; \}/, 'All 8 on or off: the lane is gone, the bar with it');
   assert.match(pane, /const only = clicked !== null/, 'a bar without its lane never narrows what is pointed at');
-  assert.match(pane, /this\.#pinned = null;\n\s*this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null;/);
-  assert.match(pane, /this\.#moShown = false; this\.#pinned = null; \/\/ a hidden pane takes no arrow keys or Esc\n    if \(!this\.#keptAway\) \{ this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null; \}/);
+  assert.match(pane, /this\.#pins = \[\];\n\s*this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null;/);
+  assert.match(pane, /this\.#moShown = false; this\.#pins = \[\]; \/\/ a hidden pane takes no arrow keys or Esc\n    if \(!this\.#keptAway\) \{ this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#solo = null; \}/);
   // Only a maximized pane over this one leaves what was kept lit; let go of meanwhile, it goes out on the chart.
   assert.match(pane, /this\.#keptAway = this\.isCovered && this\.#inFlowView && this\.#keeps \? this\.#lit\?\.held \?\? null : null;/);
   assert.match(pane, /const held = !this\.#keeps \? null : this\.#moPin === null && this\.#keptAway\.bar \? \{ pick: this\.#keptAway\.pick \} : this\.#keptAway;/);
@@ -345,11 +345,11 @@ test('what is held goes with what is drawn (Neon, round 3)', () => {
   assert.match(pane, /if \(!this\.#inFlowView \|\| !this\.#takesEsc \|\| this\.#solo === null \|\| e\.key !== 'Escape'/, 'a lane shown alone');
   assert.match(pane, /this\.#moPin === null \|\| !this\.#moShown \|\| this\.#moStep === null\) return;/, 'the arrows, from a bar the view has left');
   // A block pinned and out of view is no more read than a bar is (Neon's fifth round): one rule draws it and gives it its keys.
-  assert.match(pane, /if \(this\.#inFlowView \|\| !this\.#bars\.some\(b => b\.start === this\.#pinned && blockIn\(b, this\.view, pageNow\(\)\)\)/, 'a block out of view');
+  assert.match(pane, /if \(this\.#inFlowView \|\| !this\.#bars\.some\(b => this\.#pins\.includes\(b\.start\) && blockIn\(b, this\.view, pageNow\(\)\)\)/, 'a block out of view');
   assert.match(pane, /if \(next && blockIn\(next, this\.view, pageNow\(\)\)\) \{/, 'the arrows never carry the pin out of sight');
-  assert.match(pane, /const pinned = this\.#pinned !== null \? bars\.find\(b => b\.start === this\.#pinned && blockIn\(b, v, now\)\) \?\? null : null/);
+  assert.match(pane, /#inView\(bars: readonly BlockBar\[\]\): BlockBar\[\] \{ return this\.#pins\.flatMap\(p => bars\.find\(b => b\.start === p && blockIn\(b, this\.view, pageNow\(\)\)\) \?\? \[\]\); \}/);
   assert.match(pane, /#paintFlow\(pw: number\): void \{\n {4}this\.#moShown = false;/, 'before the recording no bar is on show, so Esc lets go of the group too');
-  assert.match(pane, /if \(absent \|\| !pos\.paneShown\) \{\n {6}this\.#pinned = null;/, 'a replay draws no block: none stays held');
+  assert.match(pane, /if \(absent \|\| !pos\.paneShown\) \{\n {6}this\.#pins = \[\];/, 'a replay draws no block: none stays held');
   assert.match(pane, /if \(this\.#solo === id && off\.includes\(id\)\) positions\.prefs\.set\(/, 'a lane switched off, asked for alone, is switched on');
   assert.match(pane, /seen\(laneById\(this\.#solo\)\)\?\.pick/);
   assert.match(pane, /lanes\.map\(l => `\$\{l\.id\}:\$\{l\.name\}`\)/, 'nicknames reach an open Range card');
@@ -397,10 +397,10 @@ test('one choice is held at a time, here, in the Groups panel and in Flow histor
   // The table reads a bar only for a pointer on this pane, never a finger's reading on the chart; the block a drag ended on answers again once left.
   assert.match(pane, /const hv = state\.hover\?\.source === 'positions' && this\.pointer \? state\.hover : null, newest = inView/);
   assert.match(pane, /else if \(\(under\?\.start \?\? null\) !== this\.#quiet\) this\.#quiet = null;/);
-  assert.match(pane, /this\.#pinned = start; if \(start !== null\) this\.onHold\?\.\(\); else if \(held\) this\.#unpinTouch\(\);/, 'a block pinned');
+  assert.match(pane, /this\.#pins = starts; if \(starts\.length\) this\.onHold\?\.\(\); else if \(held\) this\.#unpinTouch\(\);/, 'a block pinned');
   assert.match(pane, /onHover = band => \{ this\.#framedBand = band; this\.invalidate\(\); \};\n[^\n]*\n\s*this\.#groupsPanel\.onChoose = \(\) => \{ this\.#named = null; this\.#dropHeld\(\); this\.onHold\?\.\(\); this\.invalidate\(\); \};/, 'a group chosen in the Groups panel, never one only pointed at');
   assert.match(pane, /letGo\(\): void \{ this\.#dropHeld\(\); this\.invalidate\(\); \}/, 'a bar of Flow history clicked');
-  assert.match(pane, /#dropHeld\(\): void \{ this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#pinned = null; this\.#unsolo\(null\); this\.#rowsLetGo\(\); this\.#unpinTouch\(\); \}/);
+  assert.match(pane, /#dropHeld\(\): void \{ this\.#moPin = null; this\.#moCell = null; this\.#moLock = null; this\.#pins = \[\]; this\.#unsolo\(null\); this\.#rowsLetGo\(\); this\.#unpinTouch\(\); \}/);
   // The panel's own group is lit only while nothing else is held, in this pane or in Flow history; a row or a tag pressed there lets go of the rest.
   // Opening the panel chooses nothing, nor does pointing at a row of it (Neon, sixth round: pointing made Flow history drop its bar).
   assert.match(pane, /this\.#framedBand\?\.pointed === pointed && \(pointed \|\| !this\.flowHeld\?\.\(\)\)/);

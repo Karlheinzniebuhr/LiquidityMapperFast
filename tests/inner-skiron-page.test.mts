@@ -51,6 +51,8 @@ test('it is on the chart while a pass opens it: the hook and the button; it goes
     const main = p.start(); assert.equal(p.heat.skiron, null, 'nothing without a pass'); assert.equal(p.legend(), ''); assert.equal(p.s.asked.length, 0);
     p.pass('A'); assert.ok(p.heat.skiron); assert.equal(main.textContent, 'Skiron'); assert.equal(main.dataset.state, 'on', 'on from the start');
     p.pass(null); assert.equal(p.heat.skiron, null); assert.equal(p.legend(), ''); assert.ok(p.heat.root.querySelector('.skiron-why')!.hidden);
+    // Its keys may still stand in a folded deck that is open: they neither switch it nor open its settings.
+    main.click(); assert.equal(main.dataset.state, 'on'); assert.equal(p.data.get(KEPT), undefined, 'nothing is kept of it'); p.placed[0]!.querySelector('.split-cfg')!.click(); assert.equal(p.page.body.querySelectorAll('.panel').length, 0);
   }, { pass: null });
 });
 

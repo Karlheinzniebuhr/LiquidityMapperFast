@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   GAP_COLUMNS, HEAT_LIT, SCORE_SENTINEL, WALLS_SAMPLES,
-  apartScores, decombColumn, gapGeometry, gapSpan, hasCombBins, mergeScores, pickGapColumns, readHeatLit, readHeatScale, sumPairs, wallsBox, wallsScores,
+  apartInto, gapGeometry, gapSpan, mergeScores, pickGapColumns, readHeatLit, readHeatScale, sumPairs, wallsBox, wallsScores,
 } from '../src/app/heatmap/scales.ts';
 import { colourWindow } from '../src/app/heatmap/window.ts';
 import { gridInCoins } from '../src/app/heatmap/coins.ts';
@@ -12,56 +15,36 @@ import { depthBandsByStore, pixelMids, type DepthStore } from '../src/app/depth-
 import { readSettings } from '../src/app/store.ts';
 import { bucketWidth } from '../src/shared/merge.ts';
 
-test('decombColumn keeps dollars exactly, leaves near bins untouched, and spreads far bins across their exact bucket', () => {
-  const step = 20, mid = 100_000;
-  // Near touch (width <= step): 4999 (99,980), 5001 (100,020).
-  // 10% away (dist = 10,000 -> target = 40 -> bucketWidth = 40 = 2 * step): 5500 (110,000) -> [5500, 5501].
-  // 20% away (dist = 20,060 -> target = 80.24 -> bucketWidth = 160 = 8 * step): 6003 (120,060) -> [6000..6007].
-  assert.equal(bucketWidth(20, step) <= step, true);
-  assert.equal(bucketWidth(10_000, step), 40);
-  assert.equal(bucketWidth(20_060, step), 160);
+/** The scores of cells holding these dollars (all of them bids) under 'apart', as one group's picture. */
+const apartScores = (v: Float32Array, lo: number, hi: number): Float32Array => {
+  const s = new Float32Array(v.length).fill(SCORE_SENTINEL);
+  apartInto(Float32Array.from({ length: v.length * 2 }, (_, i) => (i % 2 ? 0 : v[i / 2]!)), lo, hi, s);
+  return s;
+};
 
-  const bins = Int32Array.of(4999, 5001, 5500, 6003);
-  const bid = Float32Array.of(1_200, 0, 400, 80);
-  const ask = Float32Array.of(0, 1_500, 600, 800);
-  assert.equal(hasCombBins(bins, step, mid), true);
-  assert.equal(hasCombBins(Int32Array.of(4999, 5001), step, mid), false);
-
-  const out = decombColumn(bins, bid, ask, step, mid);
-  // Strictly ascending bins.
-  for (let i = 1; i < out.bins.length; i++) assert.ok(out.bins[i]! > out.bins[i - 1]!);
-
-  // Exact dollar conservation.
-  const sum = (a: ArrayLike<number>): number => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]!; return s; };
-  assert.ok(Math.abs(sum(out.bid) - sum(bid)) < 1e-3);
-  assert.ok(Math.abs(sum(out.ask) - sum(ask)) < 1e-3);
-
-  const byBin = new Map<number, [number, number]>();
-  for (let i = 0; i < out.bins.length; i++) byBin.set(out.bins[i]!, [out.bid[i]!, out.ask[i]!]);
-
-  // Near bins untouched, no extra adjacent bins created.
-  assert.deepEqual(byBin.get(4999), [1_200, 0]);
-  assert.equal(byBin.has(4998), false);
-  assert.deepEqual(byBin.get(5001), [0, 1_500]);
-  assert.equal(byBin.has(5002), false);
-
-  // 2-step bucket [5500, 5501].
-  assert.deepEqual(byBin.get(5500), [200, 300]);
-  assert.deepEqual(byBin.get(5501), [200, 300]);
-
-  // 8-step bucket [6000..6007].
-  for (let b = 6000; b <= 6007; b++) {
-    assert.deepEqual(byBin.get(b), [10, 100], `bin ${b}`);
-  }
-  assert.equal(byBin.has(5999), false);
-  assert.equal(byBin.has(6008), false);
-
-  // Overlapping input bins in one bucket coalesce cleanly with exact total dollars.
-  const overlap = decombColumn(Int32Array.of(5603, 5600), Float32Array.of(100, 300), Float32Array.of(200, 600), step, mid);
-  assert.deepEqual([...overlap.bins], [5600, 5601, 5602, 5603]);
-  for (let i = 0; i < 4; i++) {
-    assert.equal(overlap.bid[i], 100);
-    assert.equal(overlap.ask[i], 200);
+test('the raster kernel shipped gives each entry of the far book back to all the bins its merge bucket held, the near ones as they are', async () => {
+  let dir = path.join('src', 'app', 'wasm');
+  for (let root = import.meta.dirname; !fs.existsSync(path.join(dir, 'hlm_kernels_bg.wasm')); root = path.dirname(root)) dir = path.join(root, 'src', 'app', 'wasm');
+  const glue = await import(pathToFileURL(path.resolve(dir, 'hlm_kernels.js')).href) as { default(options: { module_or_path: Uint8Array }): Promise<unknown>; raster_columns(...a: unknown[]): Float32Array };
+  await glue.default({ module_or_path: fs.readFileSync(path.join(dir, 'hlm_kernels_bg.wasm')) });
+  // A book about 100,000 in steps of 20: at the touch a bin is a bin; 10 % away a bucket is two bins wide, 20 % away eight.
+  const step = 20, mid = 100_000, bins = Int32Array.of(3_997, 4_500, 4_999, 5_001, 5_500, 6_003), bid = Float32Array.of(80, 400, 1_200, 0, 0, 0), ask = Float32Array.of(0, 0, 0, 1_500, 600, 800);
+  assert.deepEqual([20, 10_000, 20_060].map(d => bucketWidth(d, step) / step).map(k => Math.max(1, k)), [1, 2, 8]);
+  // A row for each bin from 3,980 on.
+  const first = 3_980, rows = 2_050, run = (far: boolean): Float32Array =>
+    glue.raster_columns(Float64Array.of(step), Uint32Array.of(0), Float64Array.of(0), Uint32Array.of(bins.length), bins, bid, ask, 60_000, 0, 60_000, first * step, (first + rows) * step, 1, rows, 0, far);
+  const want = (far: boolean): number[] => {
+    const out = new Array<number>(rows * 2).fill(0);
+    bins.forEach((b, i) => {
+      const width = bucketWidth(Math.abs(b * step - mid), step), k = far && width > step ? Math.round(width / step) : 1, from = k > 1 ? Math.round(Math.floor(b * step / width) * width / step) : b;
+      for (let j = 0; j < k; j++) { out[(from + j - first) * 2]! += bid[i]! / k; out[(from + j - first) * 2 + 1]! += ask[i]! / k; }
+    });
+    return out;
+  };
+  for (const far of [true, false]) {
+    const got = run(far), sum = (side: number): number => got.reduce((s, v, i) => s + (i % 2 === side ? v : 0), 0);
+    want(far).forEach((v, i) => assert.ok(Math.abs(got[i]! - v) < 0.01, `bin ${first + (i >> 1)}${i % 2 ? ' ask' : ' bid'}, far ${far}: ${got[i]}, by hand ${v}`));
+    assert.ok(Math.abs(sum(0) - 1_680) < 0.1 && Math.abs(sum(1) - 2_900) < 0.1, 'every dollar kept');
   }
 });
 

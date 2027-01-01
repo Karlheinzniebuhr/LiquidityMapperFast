@@ -168,6 +168,8 @@ export class BookSides {
   /** Whether a press at a point does something. */
   reads(x: number, y: number): boolean { return this.#at(x, y) !== null || (this.pinned && this.#laid !== null && y < this.#laid.zone.y + this.#laid.zone.h); }
   letGo(): boolean { const was = this.#read; this.#read = null; return was !== null; }
+  /** What is read now, put back when called. */
+  keep(): () => void { const was = this.#read; return () => { this.#read = was; }; }
   /** The keyboard: a row up or down, or the other side; the first key reads the nearest bids. */
   move(rows: number, side = 0): void {
     const l = this.#laid; if (!l) return;

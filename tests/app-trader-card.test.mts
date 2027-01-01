@@ -319,6 +319,31 @@ class FakeEl extends FakeNode {
   click(): void { const e = { target: this }; this.onclick?.(e); for (const fn of this.listeners.get('click') ?? []) fn(e); }
 }
 
+test('a card opened by its address reads today\'s file for a position of today, which no answer has, and opens beside the circle clicked or by the list it was chosen in', async () => {
+  const g = globalThis as unknown as { document?: unknown; requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown }, saved = [g.document, g.requestAnimationFrame, g.cancelAnimationFrame];
+  g.document = { createElement: (tag: string) => new FakeEl(tag), createTextNode: (text: string) => new FakeNode(text) }; g.requestAnimationFrame = () => 1; g.cancelAnimationFrame = () => {}; setTimeZone('utc');
+  const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+  try {
+    const rows = parseLives({ v: 1, coin: 'BTC', day: '2026-01-06', asOf: DAY + 2 * DAY_MS, floor: 10_000, group: GROUP, row: ROW, rows: [row(3, 5, 120, { day: 1 })] })!.rows;
+    let there = false, came = (): void => {}, body = new FakeEl('div'), fails = false; const read: string[] = [], near: unknown[] = [], anchors: unknown[] = [], chart = new FakeEl('div'), key = new FakeEl('button');
+    const source = { ask: async () => parseTrader(answer())!, day: async () => 'failed' as const, account: async () => null, portfolio: async () => null, refresh: () => {},
+      lives: { holds: (d: string) => there && d === '2026-01-06', readToday: (d: string) => { read.push(d); return there ? null : new Promise<void>(done => { came = () => { there = !fails; done(); }; }); } } } as unknown as TraderSource;
+    const card = new TraderCard({ source, anchor: () => chart as unknown as HTMLElement, minutes: () => false, palette: () => paletteOf('light'), rings: () => {}, show: () => {}, only: { get: () => false, set: () => {} },
+      panel: (anchor, opts, fill) => {
+        const tools = new FakeEl('div'); body = new FakeEl('div'); tools.connectedRoot = body.connectedRoot = true; anchors.push(anchor); fill(tools as unknown as HTMLElement, body as unknown as HTMLElement);
+        return { close: () => { opts.onClose?.(); }, reposition: () => {}, placeNear: (b: unknown) => { near.push(b); } } as unknown as ReturnType<typeof import('../src/app/ui.ts').openPanel>;
+      } }, k => there && k.day === '2026-01-06' && k.id === 3 ? { life: lifeOf(rows, 0, DAY + 2 * DAY_MS), rows, i: 0 } : null);
+    const box = { x: 700, y: 300, w: 14, h: 14 }, beside = { left: 700, top: 300, right: 714, bottom: 314, width: 14, height: 14 };
+    card.showWallet(ADDRESS, { box }); assert.deepEqual(near, [beside]); await flush();
+    assert.deepEqual(read, ['2026-01-06']); assert.ok(body.textContent.includes('2026-01-06 · reading…'), body.textContent); assert.equal(card.selected, null);
+    came(); await flush(); assert.equal(card.selected, '2026-01-06|3'); assert.ok(body.textContent.includes('▲ BTC Long · first seen Jan 6 00:05'), body.textContent); assert.ok(!body.textContent.includes('not read here'));
+    card.showWallet(ADDRESS, { box: { ...box, y: 500 } }); assert.equal(near.length, 2, 'the same trader\'s circle elsewhere: the card goes there'); card.close();
+    card.showWallet(ADDRESS, { by: key as unknown as HTMLElement }); assert.deepEqual(anchors, [chart, key]); assert.equal(near.length, 2); await flush(); card.close();
+    // It does not come: the card says so, and is about the newest position a file tells of.
+    there = false; fails = true; card.showWallet(ADDRESS, { box }); await flush(); came(); await flush(); assert.equal(card.selected, '2026-01-05|2'); assert.ok(body.textContent.includes('2026-01-06 · could not be read'), body.textContent); card.close();
+  } finally { [g.document, g.requestAnimationFrame, g.cancelAnimationFrame] = saved; setTimeZone('local'); }
+});
+
 test('TraderCard opens on a clicked live position without auto-selecting another row or stopping on an empty BTC record', async () => {
   const g = globalThis as unknown as { document?: unknown; requestAnimationFrame?: unknown; cancelAnimationFrame?: unknown };
   const saved = [g.document, g.requestAnimationFrame, g.cancelAnimationFrame];

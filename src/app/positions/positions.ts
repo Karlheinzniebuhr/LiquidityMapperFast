@@ -7,7 +7,7 @@ import { language, t, tn } from '../i18n.ts';
 import { paletteOf, type Palette } from '../theme.ts';
 import type { Bounds } from '../view.ts';
 import type { Box } from '../placement.ts';
-import { blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, splitOf, toldDay, unlabelledShare, whoShown, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
+import { addBlocks, blockBars, dotRadius, dotShown, dotsFrom, halfOf, lowerBound, spansKey, splitOf, toldDay, unlabelledShare, whoShown, type BlockBar, type LitGroup, type PositionsGroup } from './model.ts';
 import { PositionsLayer, type LitPick, type LitSpan, type Sets } from './layer.ts';
 import { PositionsPrefs } from './settings.ts';
 import { PositionsSource } from './source.ts';
@@ -15,7 +15,7 @@ import { positionsAbsent, positionsStand, positionsSwitch, type PositionsAbsent,
 import type { FlowSplit } from '../group-flows.ts';
 import { DAY_MS, DOT_GROUP, NOT_TOLD, closedAt, countedUsd, dayText, placeOf, type Life, type PositionsDay, type PositionsDots } from './format.ts';
 import { groupLabel, unreadWords } from './group-words.ts';
-import { pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
+import { addSizes, pastDays, sizeRows, slotOf, usualOf, type SizeRows, type Usual } from './detail.ts';
 import { positionsLegend, type BarCircles, type LegendBlock } from './legend.ts';
 import { paintGroupStrip, type GroupStrip } from './group-strip.ts';
 import { GroupCircles, checksOf, circlesOf, firstOf, unlitWords, type LitAt } from './group-circles.ts';
@@ -30,7 +30,7 @@ import { lifeWorth } from './lives.ts';
 import type { Clicked, TraderRings } from './trader/card.ts';
 import { FAVOURITE_STAR_RADIUS, normalizeAddress, splitFavouriteStars, starPoints, type FavouriteDot, type FavouriteRings, type StarCenter } from './trader/favourites.ts';
 import { LIVES_DAYS, LivesSource } from './lives-source.ts';
-import { FOUND_BEFORE_MS, FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found, goneBy } from './live-orders.ts';
+import { FOUND_BEFORE_MS, FOUND_WITHIN_MS, LiveOrders, carriedOn, forgetGone, liveDots, seenLast, seenTwice, whoseOf, type CheckDot, type LivePosition, type Found, type Gone, goneBy } from './live-orders.ts';
 import type { Print } from '../prints.ts';
 import { pageNow } from '../replay/clock.ts';
 import type { InfoLine } from '../infobox.ts';
@@ -136,7 +136,7 @@ export class Positions {
   #sizes = new WeakMap<PositionsDots, { minUsd: number; dots: PositionsDots }>();
   #barsKey = '';
   #barsHeld: DayBars[] = [];
-  #sizesHeld: { key: string; rows: SizeRows | null } = { key: '', rows: null };
+  readonly #sizesHeld = { key: '', rows: new Map<number, SizeRows | null>() };
   #usualHeld: { key: string; usual: Usual | null } = { key: '', usual: null };
 
   /** `lives`: the positions followed until they close; `live`: the orders told apart, and the positions they opened (both null: every dot as its day's file tells it). */
@@ -201,7 +201,7 @@ export class Positions {
   /** What the pane lights: the map draws again (its dots lit, the rest dimmed) only when it changes. */
   setActive(next: LitSpan | null): void {
     const was = this.#active;
-    if (next?.from === was?.from && next?.to === was?.to && next?.side === was?.side && next?.lo === was?.lo && next?.hi === was?.hi) return;
+    if (next?.from === was?.from && next?.to === was?.to && next?.side === was?.side && next?.lo === was?.lo && next?.hi === was?.hi && spansKey(next?.spans) === spansKey(was?.spans)) return;
     this.#active = next;
     this.#told();
   }
@@ -736,28 +736,34 @@ export class Positions {
     return held;
   }
 
-  #newerHeld: { key: string; bar: BlockBar; of: BlockBar } | null = null;
-  /** A block of the day under way with what its count does not have in it yet: the circles it lights besides those counted. Any other block as it is. */
+  /** By block: several chosen together are read in one drawing. */
+  readonly #newerHeld = { key: '', bars: new Map<BlockBar, BlockBar>() };
+  /** A block of the day under way with what its count does not have in it yet: the circles it lights besides those counted. Any other block as it is; of several added up, each of them. */
   withNewer(b: BlockBar): BlockBar {
+    if (b.several) { const { of, last } = b.several; return of.some(o => o.provisional) ? addBlocks(of.map(o => this.withNewer(o)), last) : b; }
     if (!b.provisional || b.unread || !this.live) return b;
-    const group = this.group, key = `${this.#drawnKey}|${group}|${b.start}|${this.live.floor}`;
-    if (this.#newerHeld?.key === key && this.#newerHeld.of === b) return this.#newerHeld.bar;
+    const group = this.group, key = `${this.#drawnKey}|${group}|${this.live.floor}`, held = this.#newerHeld;
+    if (held.key !== key) { held.key = key; held.bars.clear(); }
+    const kept = held.bars.get(b);
+    if (kept) return kept;
     let long = 0, short = 0;
     for (const d of this.drawnSets()) if (d.newer) for (let i = lowerBound(d.t, d.n, b.start); i < d.n && d.t[i]! < b.end; i++) if (d.newer[i] && dotShown(d, i, group)) { if (d.side[i]! > 0) long++; else short++; }
     const bar = long + short > 0 ? { ...b, newer: { long, short, floor: Math.max(this.live.floor, this.prefs.value.minUsd) } } : b;
-    this.#newerHeld = { key, bar, of: b };
+    held.bars.set(b, bar);
     return bar;
   }
   /**
    * A block's positions still open by size (`edges`, positions/detail.ts), for the chosen traders, from its day's dots whatever the smallest size
-   * the map shows; null while that day's dots are not held, or do not tell the group chosen apart. Kept while neither the files, the choice nor the block change.
+   * the map shows; null while that day's dots are not held, or do not tell the group chosen apart. Kept while neither the files, the choice nor the rows change. Of several blocks added up, the sum of theirs.
    */
   sizesFor(b: BlockBar, edges: readonly number[]): SizeRows | null {
-    const group = this.group, key = `${this.source.version}|${group}|${b.start}|${edges.join(',')}`;
-    if (this.#sizesHeld.key === key) return this.#sizesHeld.rows;
+    if (b.several) return addSizes(b.several.of.map(o => this.sizesFor(o, edges)));
+    const group = this.group, key = `${this.source.version}|${group}|${edges.join(',')}`, held = this.#sizesHeld;
+    if (held.key !== key) { held.key = key; held.rows.clear(); }
+    if (held.rows.has(b.start)) return held.rows.get(b.start)!;
     const today = this.source.today, dots = b.provisional ? (today?.totals.day === b.day ? today.dots : null) : this.source.days().find(d => d.totals.day === b.day)?.dots ?? null;
     const rows = dots && (splitOf(group) !== 'pnl' || dots.banded) && (splitOf(group) !== 'size' || dots.account) ? sizeRows(dots, group, b.start, b.end, edges) : null;
-    this.#sizesHeld = { key, rows };
+    held.rows.set(b.start, rows);
     return rows;
   }
 
@@ -883,6 +889,8 @@ export class Positions {
   #placeOf(life: Life, view: Bounds, pw: number, ph: number): Ringed {
     return { x: (life.t - view.t0) / (view.t1 - view.t0) * pw, y: (view.p1 - life.first) / (view.p1 - view.p0) * ph, r: dotRadius(lifeWorth(life)), ink: life.side > 0 ? this.#palette.bid : this.#palette.ask };
   }
+  /** The same for a panel that must not cover it (named-link.ts); null where it is out of the plot. */
+  circleOf(life: Life, view: Bounds, pw: number, ph: number): { x: number; y: number; r: number } | null { const c = this.#placeOf(life, view, pw, ph); return edgeOf(c, pw, ph) === null ? { x: c.x, y: c.y, r: c.r } : null; }
   /** Its circle ringed and its line to now, as when it is pointed at; then on to the step it waits at (`wayToStep`), or the order at its own moment and price. */
   #paintOne(ctx: CanvasRenderingContext2D, view: Bounds, pw: number, ph: number): void {
     const one = this.one(), p = this.#palette;
@@ -926,16 +934,16 @@ export class Positions {
   }
   /** A position read from the trades as its circle stands, by its number: the one an order of the Tape opened, changed or closed. */
   livedOf(id: number): Life | null { const p = this.live?.positionOf(id); return p ? this.#lifeOf(p, this.#drawn().later) : null; }
-  #openHeld: { key: string; open: Map<string, OpenOf | 'gone' | null> } | null = null;
+  #openHeld: { key: string; open: Map<string, OpenOf | Gone | null> } | null = null;
   /** The position `address` holds open on that side among those read from the trades (open-traders.ts); `gone` where the newest of theirs has closed or is on the other side; null where they tell of none. */
-  openOf(address: string, long: boolean): OpenOf | 'gone' | null {
+  openOf(address: string, long: boolean): OpenOf | Gone | null {
     if (!this.live) return null;
     const who = `${address}|${long}`;
     if (this.#openHeld?.key !== this.#drawnKey) this.#openHeld = { key: this.#drawnKey, open: new Map() };
     const known = this.#openHeld.open.get(who);
     if (known !== undefined) return known;
     const { later, fresh, freshIds } = this.#drawn(), all = this.live.positions;
-    let open: OpenOf | 'gone' | null = goneBy(all, address, long) ? 'gone' : null;
+    let open: OpenOf | Gone | null = goneBy(all, address, long);
     for (let i = all.length - 1; i >= 0 && !open; i--) {
       const p = all[i]!;
       if (p.address !== address || p.long !== long || p.end) continue;
@@ -960,7 +968,7 @@ export class Positions {
   dotAt(x: number, y: number, view: Bounds, pw: number, ph: number, touch: boolean): PointedDot | null {
     if (!this.drawn) return null;
     // While an area's lines are drawn its circles are the ones lit, but for while a flow row has its orders lit: none is then (`paintOver`).
-    const lane = this.#lane, own = this.#narrow, box = !this.#pick && !this.#hushed && this.#lined ? this.#traces : null, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}` : '', box ? `${box.t0}|${box.t1}|${box.p0}|${box.p1}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
+    const lane = this.#lane, own = this.#narrow, box = !this.#pick && !this.#hushed && this.#lined ? this.#traces : null, active = this.#pick || this.#lined ? null : this.#active, key = [this.#drawn().key, lane ?? '', this.group, own ? JSON.stringify(this.#spanOf(own)) : '', active ? `${active.from}|${active.to}|${active.side}|${active.lo}|${active.hi}|${spansKey(active.spans)}` : '', box ? `${box.t0}|${box.t1}|${box.p0}|${box.p1}` : '', view.t0, view.t1, view.p0, view.p1, x, y, pw, ph, touch].join();
     if (this.#dotHeld?.key !== key) this.#dotHeld = { key, dot: this.#readDot(x, y, view, pw, ph, touch, lane, own, active, box) };
     return this.#dotHeld.dot;
   }

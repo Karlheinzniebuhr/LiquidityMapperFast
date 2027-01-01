@@ -1,7 +1,8 @@
 import { el } from '../dom.ts';
+import { t } from '../i18n.ts';
 import { setTip } from '../tip.ts';
 import type { Mark } from './argus-state.ts';
-import { ARGUS, clockWords, type Says } from './argus-words.ts';
+import { ARGUS, clockWords, rowParts, rowWords, type Says } from './argus-words.ts';
 
 /**
  * Argus's clock. Its ring is full as a warning begins and empties over the hour, with the minutes left inside it; at rest it is a thin line, and a broken one
@@ -33,10 +34,16 @@ export function arrowIcon(way: 'up' | 'down' | null): SVGElement {
   const root = shape('svg', { class: 'ar-mark ar-way', viewBox: '0 0 9 9', 'aria-hidden': 'true' }); root.append(way ? shape('path', { d: way === 'up' ? 'M4.5 1.2 8.4 7.6H.6z' : 'M4.5 7.8.6 1.4h7.8z', fill: `var(--${way === 'up' ? 'bid' : 'ask'})` }) : shape('circle', { cx: '4.5', cy: '4.5', r: '1.6', fill: 'currentColor' })); return root;
 }
 
-/** Its place in the bar: one button, as wide whatever it says, which opens all of it. */
+/** Its place in the bar: one button, as wide whatever it says, which opens all of it. In a phone's Settings, where it is a row, it says how it stands (`.ar-says`). */
 export class ArgusKey {
   readonly button = el('button', { type: 'button', class: 'ar-key' }); readonly root = el('span', { class: 'split ar-split' }, this.button);
-  #ring = new ArgusRing(); #said = '';
-  constructor(press: (at: HTMLElement) => void) { this.button.append(el('span', { textContent: ARGUS }), this.#ring.root); this.button.onclick = () => { press(this.button); }; }
-  say(says: Says): void { this.#ring.turn(says); const words = clockWords(says); if (words === this.#said) return; this.#said = words; setTip(this.button, words); this.button.setAttribute('aria-label', words.startsWith(ARGUS) ? words : `${ARGUS}. ${words}`); }
+  #ring = new ArgusRing(); #said = ''; readonly #row = el('span', { class: 'ar-says' });
+  constructor(press: (at: HTMLElement) => void) { this.button.append(el('span', { class: 'ar-name', textContent: ARGUS }), this.#ring.root, this.#row); this.button.onclick = () => { press(this.button); }; }
+  say(says: Says): void {
+    this.#ring.turn(says); const words = clockWords(says); if (words === this.#said) return; this.#said = words;
+    // Until it has been read it takes the room of what it says as a rule, two lines on a narrow phone in some languages, as its place did before it came (toolbar.ts `heldPlace`): nothing under it moves.
+    const waits = says === 'loading'; this.#row.classList.toggle('waits', waits);
+    this.#row.replaceChildren(...(waits ? [el('span', { class: 'ar-room', textContent: t('No warning. Checked {time}', { time: '00:00' }) })] : []), ...rowParts(rowWords(says)).flatMap(part => [el('span', { textContent: part.trimEnd() }), part.endsWith(' ') ? ' ' : '']));
+    setTip(this.button, words); this.button.setAttribute('aria-label', words.startsWith(ARGUS) ? words : `${ARGUS}. ${words}`);
+  }
 }

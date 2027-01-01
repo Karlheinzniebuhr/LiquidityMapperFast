@@ -5,6 +5,8 @@ import { textOn } from '../theme.ts';
 import { CandleBatch, type BatchInk, type CandleKind } from '../candle-paint.ts';
 import { candleMinPx, candleShape, stickMinPx } from '../candle-shape.ts';
 import { compactBar } from '../device.ts';
+import { onceAwakeFor } from '../press.ts';
+import { merged } from '../touch.ts';
 import { deviceLength, pixelRatio, screenRatio, sharpens, unsharpen, type Sharpened } from '../pixel-ratio.ts';
 import { paintWatermark } from '../watermark.ts';
 import { TAG_H, paintKeyTags, placeKeyTags, type KeyTag } from '../keylevels/paint.ts';
@@ -86,7 +88,7 @@ export interface GuestRoom { readonly w: number; readonly h: number; readonly ax
 /** A part of the chart that can be taken by itself: where it stands (px from the chart's corner), and a panel's name. */
 export interface ChartPart { readonly is: 'price' | 'cost' | 'strip' | 'all'; readonly name: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** Something with a place of its own on the chart that a hand can take: the pointer goes down, along and up again. `grab`: whether it went down on it. */
-export interface ChartHands { grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean): boolean; cursor(x: number, y: number): string }
+export interface ChartHands { grab(x: number, y: number, touch: boolean): boolean; pull(x: number, y: number): void; drop(): void; click(x: number, y: number, touch: boolean): boolean; cursor(x: number, y: number): string; /** How to put back what is kept there now: a finger taken to rest (`pull`) may turn out to have tapped. */ keeps?(): () => void }
 /** The bells (bells-view.ts): what hangs at the strips' right ends, in whatever measure the chart is drawn, and is laid from the strips up to the price, under every word that follows the pointer. */
 export interface ChartBells extends ChartHands { /** How much of the plot's right end they take (px), and how much the whole history leaves them after the last mark of its own. */ readonly room: number; readonly column: number; /** Where the pointer is, told before anything that follows it is drawn; whether it is on a bell, its line or a day it rang on. */ heed(q: Pointer | null): boolean; threads(ctx: CanvasRenderingContext2D, r: GuestRoom): void }
 /**
@@ -154,6 +156,8 @@ const FAR_MOST = 0.2; export const MARKS_END = 13;
 const AIM_UP = 56;
 /** How long a mouse rests on a line before its card opens (ms): one that only passes over it opens none. */
 const RESTS = 180;
+/** How long a finger rests on the chart before it reads, aims or leads a guest's thing (ms), and how far it may stray meanwhile (px). */
+const HOLD_MS = 240, SLOP = 8;
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** How far along a movement is at each frame, 0 to 1. Its time runs from its first frame on and no faster than frames come, so a busy computer slows a movement down and never skips it. */
@@ -464,6 +468,9 @@ export class MacroChart {
   #gone(): void { this.pointer = null; this.#line = null; this.#edge = -1; this.tools?.leave(); this.#tellPrice(false); this.invalidateOver(); }
   /** A finger's touch leaves its day pointed at: this lets go of it. */
   letGo(): void { this.#unask(); if (this.pointer) { this.#tellPrice(false); this.pointer = null; this.invalidateOver(); } }
+  /** The view is left: whatever a hand holds here is let go of, and nothing it waited for comes any more. */
+  leave(): void { this.#lose(); this.letGo(); }
+  #lose: () => void = () => { /* once it listens */ };
   /** The prices follow the candles again. */
   follow(): void { this.#stop(); this.#follow(260); this.#changedView(); }
   fit(ms = 420): void { const w = this.whole; this.go(w.t0, w.t1, ms); }
@@ -1224,40 +1231,56 @@ export class MacroChart {
   #point(e: PointerEvent): void { const { x, y } = this.#at(e), touch = e.pointerType === 'touch'; this.pointer = { x, y, region: this.regionAt(x, y, touch && !this.tools?.cursor()), touch, alt: e.altKey, more: e.ctrlKey || e.metaKey || e.shiftKey }; }
 
   #listen(): void {
-    const over = this.over, held = new Map<number, { x: number; y: number }>();
-    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'read' | 'guest' | 'edge' | 'none'; region: Region; x: number; y: number; moved: boolean; from: number; line?: ChartLine; by?: number; /** Whose own thing is held. */ hands?: ChartHands; /** A strip's edge held: which strip, how far off the edge the hand is, and where the strip ends. */ edge?: { id: string; off: number; end: number; share: number } };
-    let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity, aiming = 0, aimsIn = '';
+    const over = this.over, held = new Map<number, { x: number; y: number }>(), still = (): void => { /* no finger is waited for */ };
+    type Hand = { mode: 'pan' | 'price' | 'time' | 'tool' | 'band' | 'pull' | 'aim' | 'read' | 'guest' | 'edge' | 'none'; region: Region; x: number; y: number; /** When it landed, by the browser's clock. */ at: number; moved: boolean; /** What it means once it has lain still for `HOLD_MS`, that it was taken to have done so, and that it has gone on since it landed; whether it would aim, and how to undo what it showed. */ rest?: () => void; rested?: boolean; went?: boolean; aims?: boolean; back?: () => void; from: number; line?: ChartLine; by?: number; /** Whose own thing is held. */ hands?: ChartHands; /** A strip's edge held: which strip, how far off the edge the hand is, and where the strip ends. */ edge?: { id: string; off: number; end: number; share: number } };
+    let hand: Hand | null = null, pinch: { d: number; x: number; span: number; t: number } | null = null, speed = { v: 0, at: 0 }, drew = -Infinity, aiming: () => void = still, aimsIn = '';
     // The day a finger chose, by a tap or by being held on the chart: it stays shown when the finger is gone, until the next touch.
     let kept: { x: number; y: number } | null = null;
     // The right button (Ctrl and a click on a Mac): dragged it zooms, let go where it was pressed it opens the menu.
     let right: { id: number; region: Region; x: number; y: number; zoom: ZoomPress; moved: boolean } | null = null;
-    const v = this.view, unaim = (): void => { window.clearTimeout(aiming); aiming = 0; if (this.#aim) this.#aims(false); this.#aim = null; };
+    const v = this.view, unaim = (): void => { aiming(); aiming = still; if (this.#aim) this.#aims(false); this.#aim = null; };
+    // A page at work can take a finger for one that lay still, or miss one that did (`onceAwakeFor`): when it goes on or lifts, its own times say which it was.
+    const rest = (h: Hand): void => { h.moved = h.rested = true; h.rest!(); }, long = (h: Hand, e: { readonly timeStamp: number }): boolean => e.timeStamp - h.at >= HOLD_MS;
+    const unrest = (h: Hand): void => { if (h.mode === 'guest') { if (!h.back) return; h.back(); } else { if (h.mode === 'aim') { unaim(); this.tools?.leave(); } h.mode = 'pan'; } h.moved = h.rested = false; };
+    // The tool may have been put away since it landed.
+    const aims = (h: Hand): boolean => h.aims === true && this.tools?.cursor() === 'crosshair';
+    // What a hand has hold of goes back: a second finger is down, to zoom, or the view is left.
+    const lose = (): void => { if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') { hand.hands!.drop(); this.#leads = null; } else if (hand?.mode === 'pull' && hand.moved) this.onPull(hand.line!.id, hand.by!, true); hand = null; unaim(); };
+    this.#lose = () => { lose(); held.clear(); pinch = right = kept = null; this.#dragging = false; };
+    // It goes on: when, says the first of the moves merged into this one that went anywhere (a browser that does not tell them apart leaves what is shown to stand).
+    const goes = (h: Hand, e: PointerEvent): void => {
+      h.went = true; const first = merged(e).find(one => { const at = this.#at(one); return Math.hypot(at.x - h.x, at.y - h.y) >= SLOP; });
+      if (h.rested) { if (!long(h, first ?? e)) unrest(h); } else if (!h.moved && first && long(h, first)) { aiming(); rest(h); }
+    };
     over.addEventListener('pointerdown', e => {
       if ((e.button === 2 || macMenuClick(e, macPointer())) && !held.size && !right) {
         this.#stop(); this.#point(e); const { x, y, region } = this.pointer!; right = { id: e.pointerId, region, x, y, moved: false, zoom: zoomPress(v, x, y, this.#still(x, y, region), { time: region !== 'axis' && region !== 'ladder', price: region !== 'strip' && region !== 'foot' }, this.auto) };
         try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ } over.focus({ preventScroll: true }); this.#line = null; this.#dragging = true; this.#edge = -1; this.#tellPrice(false); this.invalidateOver(); return;
       }
       if (e.button > 0 || right) return;
+      // The first finger on the page: one still counted here went without a word.
+      if (e.pointerType === 'touch' && e.isPrimary && held.size) this.#lose();
       this.#stop(); this.#point(e); const q = this.pointer!; held.set(e.pointerId, { x: q.x, y: q.y }); try { over.setPointerCapture(e.pointerId); } catch { /* gone already */ }
       over.focus({ preventScroll: true });
       if (held.size === 2) {
-        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2; if (hand?.mode === 'tool') this.tools?.cancel(); else if (hand?.mode === 'guest') { hand.hands!.drop(); this.#leads = null; } else if (hand?.mode === 'pull' && hand.moved) this.onPull(hand.line!.id, hand.by!, true);
-        hand = null; unaim(); this.#dragging = true; this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
+        const [a, b] = [...held.values()] as [{ x: number; y: number }, { x: number; y: number }], x = (a.x + b.x) / 2;
+        lose(); this.#dragging = true; this.#tellPrice(false); pinch = { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x, span: v.t1 - v.t0, t: v.tOf(x, this.plotW) }; return;
       }
       // Right of today a strip is as low as a finger is wide, and what a finger does there is point: its edges are taken by what is right on them.
       const edge = this.tools?.cursor() ? -1 : this.edgeAt(q.x, q.y, q.touch && !this.#ahead(q.x));
-      if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
+      if (edge >= 0) { const top = this.stripTop(edge); this.#edge = edge; hand = { mode: 'edge', region: q.region, x: q.x, y: q.y, at: e.timeStamp, moved: false, from: 0, edge: { id: this.strips[edge]!.id, off: q.y - top, end: top + this.stripTall(edge), share: 0 } }; this.#showCursor(); this.invalidateOver(); return; }
       const under = q.region === 'axis' ? this.tagAt(q.y) : q.region === 'plot' && !q.touch && !this.tools?.cursor() && !this.#guest?.owns?.() ? this.lineUnder(q.x, q.y) : null, pull = pulls(under) ? under : null;
       const hands = this.tools?.cursor() ? undefined : [this.bells, this.#guest].find(g => g?.grab(q.x, q.y, q.touch)) ?? undefined, mode: Hand['mode'] = hands ? 'guest' : q.region === 'axis' ? (pull ? 'pull' : q.touch && q.y >= this.plotH ? 'none' : 'price') : q.region === 'foot' ? 'time' : q.region === 'ladder' ? 'band' : this.#drawable(q) && this.tools?.down(q.x, q.y, q.touch) ? 'tool' : 'pan';
-      hand = { mode, region: q.region, x: q.x, y: q.y, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}), ...(hands ? { hands } : {}) }; speed = { v: 0, at: performance.now() };
+      hand = { mode, region: q.region, x: q.x, y: q.y, at: e.timeStamp, moved: false, from: v.pOf(q.y, this.plotH), ...(pull ? { line: pull, by: pull.by } : {}), ...(hands ? { hands } : {}) }; speed = { v: 0, at: performance.now() };
       // A finger on the coins' column is told of the price there, as a mouse is; one that goes along it pulls out a band.
       if (q.touch && mode === 'band') this.#tellPrice(true);
       // A finger held still with a tool in hand aims; one that moves on moves the chart, one that lifts places the point where it was.
-      if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair' && this.#drawable(q)) { const h = hand; unaim(); aimsIn = q.region === 'strip' ? this.stripAt(q.y)?.id ?? '' : ''; aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'aim'; h.moved = true; this.#aimAt(h.x, h.y, aimsIn); } }, 240); }
+      const h = hand; if (q.touch && mode === 'pan' && this.tools?.cursor() === 'crosshair' && this.#drawable(q)) { aimsIn = q.region === 'strip' ? this.stripAt(q.y)?.id ?? '' : ''; h.aims = true; }
       // Without a tool a finger held still takes hold of the days: it leads through them, as a mouse does, where one that moves at once moves the chart.
-      else if (q.touch && mode === 'pan') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.mode = 'read'; h.moved = true; this.invalidateOver(); } }, 240); }
+      if (q.touch && mode === 'pan') h.rest = () => { if (aims(h)) { h.mode = 'aim'; this.#aimAt(h.x, h.y, aimsIn); } else { h.mode = 'read'; this.invalidateOver(); } };
       // What the guest has under a finger shows as soon as it rests there: a second one may still be on its way, to zoom.
-      else if (q.touch && mode === 'guest') { const h = hand; unaim(); aiming = window.setTimeout(() => { if (hand === h && !h.moved && held.size === 1) { h.moved = true; h.hands!.pull(h.x, h.y); this.invalidate(); } }, 240); }
+      else if (q.touch && mode === 'guest') h.rest = () => { h.back = h.hands!.keeps?.(); h.hands!.pull(h.x, h.y); this.invalidate(); };
+      if (h.rest) { unaim(); aiming = onceAwakeFor(HOLD_MS, () => { if (hand === h && !h.moved && held.size === 1) rest(h); }); }
       this.invalidateOver();
     });
     over.addEventListener('pointermove', e => {
@@ -1273,8 +1296,9 @@ export class MacroChart {
         v.t0 = pinch.t - x / pw * span; v.t1 = v.t0 + span; this.#hold(); this.#changedView(); return;
       }
       if (hand && was) {
-        if (!hand.moved && Math.hypot(q.x - hand.x, q.y - hand.y) < (q.touch ? 8 : 3)) return;
+        const far = Math.hypot(q.x - hand.x, q.y - hand.y) >= (q.touch ? SLOP : 3); if (far && hand.rest && !hand.went) goes(hand, e); if (!hand.moved && !far) return;
         if (hand.mode === 'edge') { const g = hand.edge!; hand.moved = true; g.share = clamp((g.end - (q.y - g.off)) / this.#h, 0.03, 0.9); this.onTall(g.id, g.share, false); this.invalidate(); return; }
+        if (hand.mode === 'aim' && !aims(hand)) { unaim(); hand.mode = 'read'; }
         if (hand.mode === 'aim') { this.#aimAt(q.x, q.y, aimsIn); return; }
         // A finger that goes up or down in a strip reads it, row by row: nothing moves for it.
         if (!hand.moved && q.touch && hand.mode === 'pan' && hand.region === 'strip' && Math.abs(q.y - hand.y) > Math.abs(q.x - hand.x)) { hand.mode = 'read'; hand.moved = true; }
@@ -1307,8 +1331,13 @@ export class MacroChart {
         const stop = (m: Event): void => { m.preventDefault(); m.stopPropagation(); }; window.addEventListener('contextmenu', stop, true); window.setTimeout(() => window.removeEventListener('contextmenu', stop, true), 300);
         if (!taken && !moved) this.onMenu(e, region); return;
       }
-      const h = hand, aim = this.#aim, before = kept; kept = null; unaim(); held.delete(e.pointerId); if (held.size < 2) pinch = null; if (held.size) return; this.#dragging = false;
+      // One that went down elsewhere is none of the chart's.
+      if (!held.delete(e.pointerId)) return; const h = hand, aim = this.#aim, before = kept; if (h?.mode === 'aim' && !aims(h)) h.mode = 'read'; kept = null; unaim(); if (held.size < 2) pinch = null; if (held.size) return; this.#dragging = false;
       hand = null; if (!h) { if (e.pointerType === 'touch') this.pointer = null; this.invalidateOver(); return; }
+      // With a tool in hand the point goes where the finger was, however long it lay there without being shown where it aims.
+      const at = this.#at(e); if (Math.hypot(at.x - h.x, at.y - h.y) < SLOP) { if (h.rested && !long(h, e)) unrest(h); else if (h.rest && !h.moved && !taken && long(h, e) && !aims(h)) rest(h); }
+      // Lifted elsewhere with no move told of: no tap.
+      else if (e.pointerType === 'touch' && h.mode !== 'edge') h.moved = true;
       this.#point(e); const q = this.pointer!, p = v.pOf(clamp(q.y, 0, this.plotH), this.plotH);
       if (h.mode === 'edge') { if (h.moved) this.onTall(h.edge!.id, h.edge!.share, true); else if (!taken) this.onTall(h.edge!.id, null, true); this.#edge = -1; if (q.touch) this.pointer = null; }
       else if (h.mode === 'guest') { h.hands!.drop(); this.#leads = null; if (!taken && !h.moved) h.hands!.click(q.x, q.y, q.touch); if (q.touch) this.pointer = null; }
@@ -1331,6 +1360,8 @@ export class MacroChart {
     document.addEventListener('pointerdown', e => { if (e.target === over) return; if (kept) { kept = null; this.letGo(); } this.#guest?.untap?.(); }, { capture: true, passive: true, signal: this.#off.signal });
     over.addEventListener('pointerup', e => end(e, false));
     over.addEventListener('pointercancel', e => end(e, true));
+    // After a lift or a cancel this finds no hand.
+    over.addEventListener('lostpointercapture', e => end(e, true));
     over.addEventListener('pointerleave', e => { if (held.size || right || (kept && e.pointerType === 'touch')) return; const q = this.pointer; this.#gone(); if (q && e.pointerType !== 'touch' && e.relatedTarget && this.#legend?.contains(e.relatedTarget as Node)) { this.#unask(); this.pointer = { ...q, aside: true }; } });
     over.addEventListener('wheel', e => {
       e.preventDefault(); const { x, y } = this.#at(e), region = this.regionAt(x, y);

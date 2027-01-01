@@ -187,8 +187,8 @@ test('the cell under the pointer: its row and column (0 the name), none beside t
   assert.equal(held.tap({ x: at.left - 5, y: rowY(3) }), false, 'a tap beside the rows is not the table\'s');
   assert.equal(held.pointed, null, 'and lets go of the row');
   held.tap({ x: at.left + 1, y: rowY(0) });
-  held.release();
-  assert.equal(held.pointed, null, 'the pane no longer drawn');
+  // A finger taken to rest puts the row out; if it turns out to have tapped, the row is lit again before its tap, which lets go of it.
+  const again = held.keeps(); held.release(); assert.equal(held.pointed, null, 'the pane no longer drawn'); again(); assert.deepEqual(held.pointed, { row: 0, col: 0 }); held.tap({ x: at.left + 1, y: rowY(0) }); assert.equal(held.pointed, null); chosen.pop();
   held.tap({ x: at.left + 1, y: rowY(0) });
   held.owns(at.rights[1]! - 2, { y: 100 + rowY(4) });
   assert.deepEqual(held.pointed, { row: 4, col: 1 }, 'a mouse takes over from the finger');

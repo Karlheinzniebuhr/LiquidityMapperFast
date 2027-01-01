@@ -113,6 +113,8 @@ test('Both sides: a finger reads a row while it is down, a press keeps it, the s
   s.tap(right, y(8)); assert.equal(s.shared!.side, 'ask', 'a press on another row reads that one'); s.tap(right, y(8)); assert.equal(s.pinned, false); assert.equal(s.shared, null);
   s.tap(left, y(2)); assert.equal(s.reads(left, l.zone.y + 5), true); s.tap(left, l.zone.y + 5); assert.equal(s.pinned, false); assert.equal(s.reads(left, l.zone.y + 5), false, 'at rest the figures on top are no key');
   assert.equal(s.tap(left, 2), false);
+  // What was read is put back as it was (a finger's hold lets it go, and may turn out to have been a tap on it).
+  s.tap(left, y(3)); const kept = s.shared, back = s.keep(); s.letGo(); s.point({ x: right, y: y(8) }, true); assert.equal(s.pinned, false); back(); assert.equal(s.pinned, true); assert.deepEqual(s.shared, kept); s.tap(left, y(3)); assert.equal(s.pinned, false, 'one more tap on it lets it go'); s.keep()(); assert.equal(s.shared, null);
 });
 
 test('Both sides: a row that is read stays on its price while the price of the coin moves, and the keys go from row to row and to the other side', () => {

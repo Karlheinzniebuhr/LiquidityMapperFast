@@ -70,7 +70,7 @@ export class ArgusPanels {
   }
   /** The card of the warnings in a mark, beside `box`. A press on the mark whose card is open has closed it already, as a press anywhere outside it does: it stays closed. */
   card(set: readonly ArgusWarning[], box: { left: number; right: number; top: number; bottom: number }, began: number): void {
-    if (this.#closed.t === set[0]!.t && began - this.#closed.at < 50) return;
+    if (this.#closed.t === set[0]!.t && this.#closed.at >= began) return;
     const anchor = this.#anchor ??= document.body.appendChild(el('div')); Object.assign(anchor.style, { position: 'fixed', pointerEvents: 'none', left: `${box.left}px`, top: `${box.top}px`, width: '1px', height: '1px' });
     this.#start(anchor, set.length > 1 ? 360 : 300, this.#card, set).placeNear(box);
   }

@@ -45,7 +45,7 @@ class Skiron implements SkironOnChart {
 
   constructor(private readonly env: InnerEnv) {
     const { feeds, heat } = env;
-    this.#toggle = createSkironToggle({ on: () => this.#on, set: on => { this.#turn(on); } });
+    this.#toggle = createSkironToggle({ open: () => feeds.open, on: () => this.#on, set: on => { this.#turn(on); } });
     this.#why.classList.add('skiron-why'); this.#why.hidden = true; this.#why.onclick = () => { this.#toggle.open(this.#why); };
     heat.root.append(this.#why); heat.legendRows.push((ctx, room) => this.#legend(ctx, room));
     feeds.skiron.listen(() => { this.#said = null; const s = this.#now(); if ((s.map?.t ?? s.state) !== this.#drew) heat.invalidate(); });
@@ -65,7 +65,7 @@ class Skiron implements SkironOnChart {
     const { feeds, heat } = this.env, open = feeds.open; this.#said = null;
     if (open === (heat.skiron !== null)) return;
     heat.skiron = open ? this : null; this.#toggle.sync();
-    if (!open) { this.#block.rest(); setHidden(this.#why, true); }
+    if (!open) { this.#block.rest(); setHidden(this.#why, true); this.#toggle.close(); }
     heat.invalidate();
   }
   get #shown(): boolean { return this.#ask().open && this.#on; }

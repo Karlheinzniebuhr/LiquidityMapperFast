@@ -169,7 +169,7 @@ test('the pane closes on its own: the circles stay, the choice is kept, and a se
 test('without the tiers the page builds nothing of it: no button, no pane, no hook, no request, and the Chart deck as it was', () => {
   const main = fs.readFileSync('src/app/main.ts', 'utf8'), toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
   assert.match(main, /const positionFiles = plusTiers\(\) \? new PositionsSource\([\s\S]*const positions = positionFiles && followed \? new Positions\(/);
-  assert.match(main, /if \(positions && positionsToggle\) \{\n\s+toolbar\.placePositions\(positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
+  assert.match(main, /if \(positions && positionsToggle\) \{\n\s+\/\/ [^\n]*\n\s+toolbar\.placePositions\(positions\.switchState === 'hidden' \? null : positionsToggle\.root\);\n\s+toolbar\.positionsOffered = \(\) => positions\.offered;[^\n]*\n\s+heat\.positionsLayer = /, 'the button and the dots only under the tiers');
   assert.match(main, /if \(positions\) \{\n\s+const pane = positionsPane = new PositionsPane\(/, 'the pane only under the tiers');
   assert.match(toolbar, /\.\.\.\(this\.#plusDeckShown \? \[deck\('plus', PLUS_NAME, this\.#hasPositions\(\) \? \[this\.#positions!\] : \[\], INNER_CONTROLS\.flatMap\(id => this\.#innerNode\(id\) \?\? \[\]\)\)\] : \[\]\)/, 'Plus deck only appears for Plus subscribers when the page hands a button over');
   assert.match(toolbar, /#hasPositions\(\): boolean \{ return this\.#positions !== null && this\.positionsOffered\?\.\(\) === true; \}/, 'it stands there for a member alone');
@@ -456,10 +456,10 @@ test('dots at scale: a week of made-up files (some 40,000) culls to the view, an
   assert.equal(merged.count.reduce((a, b) => a + b, 0), total, 'every dot in some merged one');
   const day = { ...week, t0: END - DAY_MS }, oneDay = placeDots(sets, day, { margin: 0, group: 'profitable' });
   assert.ok(oneDay.n < total / 4, 'a day\'s view reads its own dots, of its group');
-  const h = entryHistogram(sets, 'all', END - DAY_MS + BLOCK_MS, END - DAY_MS + 2 * BLOCK_MS);
+  const h = entryHistogram(sets, 'all', [{ from: END - DAY_MS + BLOCK_MS, to: END - DAY_MS + 2 * BLOCK_MS }]);
   assert.ok(h && h.longs.length === 13 && h.n > 100);
   assert.equal(h.longs.reduce((a, b) => a + b, 0) + h.shorts.reduce((a, b) => a + b, 0) <= h.n, true, 'the far few left out of the rows');
-  assert.equal(entryHistogram(sets, 'all', END + DAY_MS, END + 2 * DAY_MS), null);
+  assert.equal(entryHistogram(sets, 'all', [{ from: END + DAY_MS, to: END + 2 * DAY_MS }]), null);
 });
 
 // ---- the reader ------------------------------------------------------------------------------------------------------------------------
@@ -1202,7 +1202,7 @@ test('the card\'s program is built beside the page and its limits are checked; a
   const layer = fs.readFileSync('src/app/positions/layer.ts', 'utf8');
   assert.match(layer, /if \(this\.#drawCard\(c, placed, looks, o\.palette, ratio, MARGIN, w, h, at\)\) return \{ path: 'gl'[^}]*\};\s+\}[\s\S]{0,700}?const placed = o\.items && !many \? placePicked\(o\.items, plot, MARGIN\) : placeDots\(o\.sets, plot, \{ margin: MARGIN, group: o\.group, \.\.\.span, /);
   const toolbar = fs.readFileSync('src/app/toolbar.ts', 'utf8');
-  assert.match(toolbar, /\.\.\.\(this\.#positions \? \[this\.#positions\] : \[\]\)/, 'in the Settings sheet\'s Chart tiles, on a phone too');
+  assert.match(toolbar, /#plusNode\(part: PlusPart\): HTMLElement \| null \{ return part === 'positions' \? this\.#positions : this\.#innerNode\(part\); \}/, 'in the plan\'s own section of the Settings sheet (sheet-plan.ts), on a phone too');
 });
 
 test('the pane\'s days: each held day\'s bars for the chosen traders, today\'s provisional, a largely unlabelled day said', async () => {

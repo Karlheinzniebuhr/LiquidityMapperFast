@@ -296,7 +296,7 @@ export function llmsText(): string {
     '',
     '> A liquidity heat map for crypto markets that runs in the browser: the order books, trades, liquidations and taker flow of many exchanges, read from their public APIs, with indicators people write as scripts.',
     '',
-    'The page has no API and no server of its own: it reads the exchanges directly from the visitor\'s browser, and a script runs in the visitor\'s browser too. Scripts are kept in the browser (exported and imported as files).',
+    'The page has no API for programs: it reads the exchanges directly from the visitor\'s browser, and a script runs in the visitor\'s browser too. Scripts are kept in the browser (exported and imported as files).',
     '',
     '## Scripts',
     '',
@@ -308,6 +308,10 @@ export function llmsText(): string {
     '',
     `- [LiquidityMapperFast](${SITE}): the map. Address parameters: ?coin=ETH (the coin), ?lang=de (the language), ?source=browser (read the exchanges from the browser), ?persist=0 (keep nothing in the browser); #guide opens the guide.`,
     '- In a browser that offers page tools to agents (WebMCP, document.modelContext), the open page offers: get_page, get_script_language, list_scripts, get_script, read_script, try_script (runs a script once over the chart; saves nothing), propose_script (opens a draft the person saves or drops), set_timeframe, get_toolbar (reads the desktop top bar arrangement, control catalog, or opt-in local usage summary) and propose_toolbar (previews a bar layout draft live for the person to keep or revert). No tool saves a script or bar layout, switches a feature on or reaches anything beyond the page.',
+    '',
+    '## Licence',
+    '',
+    `- MIT covers the code and the documentation of the open edition, github.com/Karlheinzniebuhr/LiquidityMapperFast. It gives no permission to reverse engineer or rebuild the servers behind the page, or what they make for Plus and Pro: [What is not open source](${SITE}terms/#not-open). For permission: support@liquiditymapper.com.`,
     '',
   ].join('\n');
 }

@@ -10,6 +10,8 @@
  * lands, the first finger's gesture ends and the pinch begins; when one finger lifts the other is ignored until it lifts too, because
  * letting it carry on as a pan would make the picture jump by the distance the pinch had moved.
  */
+import { onceAwakeFor } from './press.ts';
+
 export interface Pt { x: number; y: number }
 
 export interface PinchInfo {
@@ -23,10 +25,11 @@ export interface PinchInfo {
 export interface GestureHandlers {
   /** A first finger landed. */
   down?(p: Pt): void;
-  tap?(p: Pt): void;
-  doubleTap?(p: Pt): void;
-  /** The finger has stayed put long enough: the host should show whatever a hold shows. Without this handler, nothing is timed. */
-  hold?(p: Pt): void;
+  /** `began`: when the finger landed, on the clock of `pointerDown`'s `t`. */
+  tap?(p: Pt, began: number): void;
+  doubleTap?(p: Pt, began: number): void;
+  /** The finger has stayed put long enough: the host should show whatever a hold shows. The answer takes it back, should the finger turn out to have tapped. Without this handler, nothing is timed. */
+  hold?(p: Pt): void | (() => void);
   holdMove?(p: Pt): void;
   holdEnd?(p: Pt): void;
   panStart?(p: Pt): void;
@@ -44,7 +47,7 @@ export interface GestureHandlers {
 export interface GestureOptions {
   /** How far a finger may wander and still be a tap or a hold (px). */
   slop?: number;
-  /** How long a still finger takes to become a hold (ms). */
+  /** How long a still finger takes to become a hold (ms, of the time the page is awake: `onceAwakeFor`). */
   holdMs?: number;
   /** Two taps this close in time (ms) and place (px) are a double tap. */
   doubleTapMs?: number;
@@ -64,6 +67,10 @@ export class GestureRecognizer {
   #fingers = new Map<number, Finger>();
   #mode: Mode = 'idle';
   #timer: unknown = null;
+  /** Takes back what the hold under way showed. */
+  #unhold: (() => void) | null = null;
+  /** The finger holding has gone on: nothing it does now makes a tap or a swipe of it. */
+  #settled = false;
   #lastTap: { p: Pt; t: number } | null = null;
   #trail: { p: Pt; t: number }[] = [];
   #last: Pt = { x: 0, y: 0 };
@@ -73,19 +80,21 @@ export class GestureRecognizer {
   constructor(private h: GestureHandlers, options: GestureOptions = {}) {
     this.#o = {
       slop: 10, holdMs: 420, doubleTapMs: 300, doubleTapDistance: 32, velocityWindowMs: 90,
-      setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: id => clearTimeout(id as ReturnType<typeof setTimeout>), ...options,
+      setTimer: (fn, ms) => onceAwakeFor(ms, fn), clearTimer: stop => { (stop as () => void)(); }, ...options,
     };
   }
 
   /** True while any finger is down. */
   get active(): boolean { return this.#fingers.size > 0; }
   get mode(): Mode { return this.#mode; }
+  /** Whether it is still open what the finger down means. */
+  get open(): boolean { return this.#mode === 'pending' || (this.#mode === 'holding' && !this.#settled); }
 
   pointerDown(id: number, p: Pt, t: number): void {
     if (this.#fingers.has(id)) return;
     if (this.#fingers.size === 0) {
       this.#fingers.set(id, { p, start: p });
-      this.#mode = 'pending'; this.#last = p; this.#trail = [{ p, t }];
+      this.#mode = 'pending'; this.#settled = false; this.#last = p; this.#trail = [{ p, t }];
       this.h.down?.(p);
       if (this.h.hold) this.#timer = this.#o.setTimer(() => this.#holdFired(), this.#o.holdMs);
       return;
@@ -105,18 +114,24 @@ export class GestureRecognizer {
     this.#fingers.set(id, { p, start: p });
   }
 
-  pointerMove(id: number, p: Pt, t: number): void {
+  /** `whole`: every move of the finger so far has been told, each with its own time (`merged`). */
+  pointerMove(id: number, p: Pt, t: number, whole = true): void {
     const finger = this.#fingers.get(id); if (!finger) return;
     finger.p = p;
     switch (this.#mode) {
-      case 'pending':
-        if (dist(p, finger.start) <= this.#o.slop) return;
+      case 'pending': case 'holding': {
+        // When it first goes on, its own times say what it was, as at the lift (`pointerUp`): one that had lain there long enough leads what a hold shows, any other swipes.
+        const far = dist(p, finger.start) > this.#o.slop, held = this.#settled || this.#long(t);
+        if (far && this.#mode === 'pending' && held && whole && this.h.hold) { this.#clearTimer(); this.#holdFired(); }
+        if (this.#mode === 'holding' && (!far || held)) { this.#settled ||= far; this.#last = p; this.h.holdMove?.(p); return; }
+        if (!far) return;
+        if (this.#mode === 'holding') { this.h.holdEnd?.(this.#last); this.#unhold?.(); }
         this.#clearTimer(); this.#mode = 'panning'; this.#lastTap = null;
         this.h.panStart?.(finger.start);
         this.#pan(p, t, finger.start);
         return;
+      }
       case 'panning': this.#pan(p, t, this.#last); return;
-      case 'holding': this.#last = p; this.h.holdMove?.(p); return;
       case 'pinching': this.h.pinch?.(this.#pinchInfo(false)); return;
       default: return;
     }
@@ -127,15 +142,20 @@ export class GestureRecognizer {
     finger.p = p;
     this.#fingers.delete(id);
     switch (this.#mode) {
-      case 'pending': {
-        this.#clearTimer(); this.#mode = 'idle';
+      case 'pending': case 'holding': {
+        // A page at work can hear of a short tap after it showed a hold, and of a hold before it showed one (`onceAwakeFor`): the finger's own times say what it was.
+        const began = this.#trail[0]!.t, long = this.#long(t), near = dist(p, finger.start) <= this.#o.slop;
+        this.#clearTimer(); if (this.#mode === 'pending' && long && near && this.h.hold) this.#holdFired();
+        const held = this.#mode === 'holding'; this.#mode = 'idle';
+        if (held) { this.h.holdEnd?.(p); if (long || !near) return; this.#unhold?.(); }
+        // Lifted elsewhere with no move told of: no tap of the place it landed on, nor of the one it left.
+        if (!near) { this.#lastTap = null; return; }
         const last = this.#lastTap;
-        if (last && t - last.t <= this.#o.doubleTapMs && dist(last.p, p) <= this.#o.doubleTapDistance) { this.#lastTap = null; this.h.doubleTap?.(p); }
-        else { this.#lastTap = { p, t }; this.h.tap?.(p); }
+        if (last && t - last.t <= this.#o.doubleTapMs && dist(last.p, p) <= this.#o.doubleTapDistance) { this.#lastTap = null; this.h.doubleTap?.(p, began); }
+        else { this.#lastTap = { p, t }; this.h.tap?.(p, began); }
         return;
       }
       case 'panning': this.#mode = 'idle'; this.h.panEnd?.(this.#velocity(t)); return;
-      case 'holding': this.#mode = 'idle'; this.h.holdEnd?.(p); return;
       case 'pinching':
         this.h.pinchEnd?.();
         this.#mode = this.#fingers.size > 0 ? 'ignoring' : 'idle';
@@ -163,9 +183,11 @@ export class GestureRecognizer {
     this.#mode = 'holding';
     const finger = [...this.#fingers.values()][0];
     this.#last = finger?.p ?? this.#last;
-    this.h.hold?.(this.#last);
+    this.#unhold = this.h.hold?.(this.#last) ?? null;
   }
   #clearTimer(): void { if (this.#timer !== null) { this.#o.clearTimer(this.#timer); this.#timer = null; } }
+  /** Whether the finger, still in its place at `t`, has lain there long enough for a hold. */
+  #long(t: number): boolean { return t - this.#trail[0]!.t >= this.#o.holdMs; }
 
   #pan(p: Pt, t: number, from: Pt): void {
     const delta = { x: p.x - from.x, y: p.y - from.y };
@@ -211,6 +233,9 @@ export function axisPinchScale(from: number, to: number, floor = 24, ramp = 24):
   return Math.pow(ratio, weight);
 }
 
+/** The moves the browser made one of, each with its own place and time: a page that was at work is told of a long way in one piece. Empty where the browser does not say. */
+export const merged = (e: PointerEvent): readonly PointerEvent[] => e.getCoalescedEvents?.() ?? [];
+
 /** Position of a pointer event inside `el`, `dx` left of where its host's own coordinates begin. */
 const at = (el: HTMLElement, e: PointerEvent, dx: number): Pt => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left - dx, y: e.clientY - r.top }; };
 
@@ -223,16 +248,24 @@ export function bindTouch(el: HTMLElement, recognizer: GestureRecognizer, origin
   el.style.touchAction = 'none';
   const local = (target: HTMLElement, e: PointerEvent): Pt => at(target, e, originX());
   const own = (e: PointerEvent): boolean => e.pointerType === 'touch';
-  const down = (e: PointerEvent): void => { if (!own(e)) return; try { el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } recognizer.pointerDown(e.pointerId, local(el, e), e.timeStamp); };
-  const move = (e: PointerEvent): void => { if (own(e)) recognizer.pointerMove(e.pointerId, local(el, e), e.timeStamp); };
+  // The first finger on the page says that no other is on it: one still counted here went without a word (its lift was told to nobody).
+  const down = (e: PointerEvent): void => { if (!own(e)) return; if (e.isPrimary && recognizer.active) recognizer.cancel(); try { el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } recognizer.pointerDown(e.pointerId, local(el, e), e.timeStamp); };
+  const move = (e: PointerEvent): void => {
+    if (!own(e)) return;
+    const all = recognizer.open ? merged(e) : [];
+    if (all.length) for (const one of all) recognizer.pointerMove(e.pointerId, local(el, one), one.timeStamp);
+    else recognizer.pointerMove(e.pointerId, local(el, e), e.timeStamp, false);
+  };
   const up = (e: PointerEvent): void => { if (own(e)) { recognizer.pointerUp(e.pointerId, local(el, e), e.timeStamp); if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); } };
   const cancel = (e: PointerEvent): void => { if (own(e)) recognizer.pointerCancel(e.pointerId); };
   const menu = (e: Event): void => e.preventDefault();
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', cancel);
+  // After a lift or a cancel this finds no finger; without either the finger is the page's no more.
+  el.addEventListener('lostpointercapture', cancel);
   // A long press opens the browser's context menu on some phones; a hold means something here instead.
   el.addEventListener('contextmenu', menu);
   return () => {
-    el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', cancel);
+    el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', cancel); el.removeEventListener('lostpointercapture', cancel);
     el.removeEventListener('contextmenu', menu); recognizer.cancel();
   };
 }

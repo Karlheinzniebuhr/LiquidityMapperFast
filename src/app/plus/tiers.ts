@@ -24,6 +24,9 @@ export function tierStanding(state: PlusState, ent: number): TierStanding {
 export const plusLit = (): boolean => plusTiers() ? plusEnt() >= PLUS_ENT : plus().on;
 /** Whether the plan above it is on here: the key then wears that plan's name. */
 export const proLit = (): boolean => plusTiers() && plusEnt() >= PRO_ENT;
+/** The plan in force here, as what is dressed in it says it (`data-tier`: the Plus key, the plan's own section of a phone's Settings). */
+export type TierLit = 'none' | 'plus' | 'pro';
+export const tierLit = (): TierLit => proLit() ? 'pro' : plusLit() ? 'plus' : 'none';
 
 /**
  * The pass the Depth pane's history is read with (Addendum A). Under the tiers: the pass where its level opens Plus, else none, and the days

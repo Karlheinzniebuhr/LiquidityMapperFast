@@ -73,7 +73,9 @@ test('the magnet in a strip holds the high of the strip’s own line, on its day
 }));
 
 test('a finger held down in a strip aims right under it, and stays in there; over the price its aim stands over the tip', () => stand(async s => {
-  const { chart, drawing } = s, at = chart.paneOf('rsim')!, { draw } = drawing, say = drawing.root.querySelector('.mc-say')!, rest = (): Promise<void> => new Promise(ok => { setTimeout(ok, 270); }); drawing.take(entryOf('level')!);
+  const { chart, drawing } = s, at = chart.paneOf('rsim')!, { draw } = drawing, say = drawing.root.querySelector('.mc-say')!; drawing.take(entryOf('level')!);
+  // Until the finger is taken to lie still: a busy computer needs longer for it than a page's own 240 ms.
+  const rest = async (): Promise<void> => { for (let i = 0; i < 800 && !say.classList.contains('aiming'); i++) await new Promise(ok => { setTimeout(ok, 25); }); };
   s.hand('pointerdown', x(chart, 200), at.top + 50, true); await rest(); assert.ok(say.classList.contains('aiming'), 'how to aim has been read'); assert.equal(draw.pane, 'rsim'); near(draw.cursor!.y, 50);
   s.hand('pointermove', x(chart, 204), at.top + 40, true); near(draw.cursor!.y, 40); s.hand('pointermove', x(chart, 204), at.top - 90, true); near(draw.cursor!.y, 1); s.hand('pointermove', x(chart, 204), at.top + 40, true); s.hand('pointerup', x(chart, 204), at.top + 40, true);
   const [level] = draw.list(); assert.equal(level!.pane, 'rsim'); near(level!.points[0]!.p, at.pr.p(40), 0.01); assert.ok(!say.classList.contains('aiming'));

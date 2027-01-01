@@ -7,7 +7,7 @@ import {
   type CachedScaleMeta,
 } from '../src/app/heatmap/scale-preview.ts';
 import { closeMenus } from '../src/app/menu.ts';
-import { installClassicSelects, openSelectMenu, setSelectPreview } from '../src/app/touch-select.ts';
+import { LIST_CLOSED, installClassicSelects, openSelectMenu, setSelectPreview } from '../src/app/touch-select.ts';
 
 const VIEW: Bounds = { t0: 1_000, t1: 2_000, p0: 100, p1: 200 };
 /** Raster bounds with the pane's usual 20 % margin around VIEW. */
@@ -340,6 +340,8 @@ test('openSelectMenu calls registered preview with option values and null, and i
     const events: string[] = [];
     select.addEventListener('input', () => events.push('input'));
     select.addEventListener('change', () => events.push('change'));
+    // Told whenever its list has gone, by a choice or without one: what waits for that (toolbar.ts `refreshOpenPanel`) does so a turn later, behind the choice.
+    let closed = 0; select.addEventListener(LIST_CLOSED, () => { closed++; });
     setSelectPreview(select as unknown as HTMLSelectElement, value => seen.push(value));
 
     // Open menu: initial focus previews the chosen option's value (not its index).
@@ -358,7 +360,7 @@ test('openSelectMenu calls registered preview with option values and null, and i
     m1.close();
     assert.deepEqual(seen, ['apart', 'classic', 'walls', null, 'classic', null]);
     assert.equal(select.selectedIndex, 1);
-    assert.deepEqual(events, []);
+    assert.deepEqual(events, []); assert.equal(closed, 1);
 
     // Choosing a different row commits it via input + change and does NOT call preview(null) afterwards.
     seen.length = 0;
@@ -368,7 +370,7 @@ test('openSelectMenu calls registered preview with option values and null, and i
     rows2[2]!.onclick?.();
     assert.equal(select.selectedIndex, 2);
     assert.equal(select.value, 'walls');
-    assert.deepEqual(events, ['input', 'change']);
+    assert.deepEqual(events, ['input', 'change']); assert.equal(closed, 2);
     assert.equal(seen.at(-1), 'walls', 'choosing leaves the previewed scale committed without a restore null');
 
     // Hovering another row then clicking the already-selected row ends the preview with null (no change event fires).

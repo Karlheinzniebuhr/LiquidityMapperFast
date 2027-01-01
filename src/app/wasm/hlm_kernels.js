@@ -64,13 +64,16 @@ export function merge_by_distance(lo, usd, mid, step, is_bid) {
  * that falls inside the row's price band. `steps[i]` is instrument `i`'s grid step; `col_inst[c]` names a
  * column's instrument; `bins/bid/ask` hold every column's entries back to back (`col_count[c]` each).
  *
- * A pixel column that lies wholly inside one recorded column takes that column's value with weight exactly 1, so
- * the sum over instruments is computed once per recorded time slot and written to all of the slot's interior
- * pixel columns; only the (at most two) pixel columns that straddle a slot boundary need per-instrument weights.
- * Zoomed out, a slot spans dozens of pixel columns, which is where the time used to go.
+ * The recorded columns of one time are a slot. Where a slot is wider than a pixel column, the sum over its instruments is worked out and
+ * smoothed once and goes to all the pixel columns it touches, to the two it only partly fills by the time it has in them. Where slots are
+ * narrower, a pixel column adds up the ones that fall in it.
  *
- * `sigma` (rows; 0 for none) smooths the result vertically as `blur_rows` would, but on the per-slot sums and the few boundary
- * columns instead of on every pixel column: identical pixel columns are blurred once.
+ * The sums are made `LANES` at a time in a small buffer whose rows lie side by side as the raster's do, and the raster is written row by
+ * row. Written straight into it, each value of a pixel column is a row (some 20 KB) away from the last one, and a raster of four million
+ * cells spent most of its time waiting for memory (2026-12-30).
+ *
+ * `sigma` (rows; 0 for none) smooths the result vertically as `blur_rows` would. `spread_far` gives each entry of the far book back to all the
+ * bins the merge took it from (`Bins::add`).
  * @param {Float64Array} steps
  * @param {Uint32Array} col_inst
  * @param {Float64Array} col_time
@@ -86,9 +89,10 @@ export function merge_by_distance(lo, usd, mid, step, is_bid) {
  * @param {number} w
  * @param {number} h
  * @param {number} sigma
+ * @param {boolean} spread_far
  * @returns {Float32Array}
  */
-export function raster_columns(steps, col_inst, col_time, col_count, bins, bid, ask, step_ms, t0, t1, p0, p1, w, h, sigma) {
+export function raster_columns(steps, col_inst, col_time, col_count, bins, bid, ask, step_ms, t0, t1, p0, p1, w, h, sigma, spread_far) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passArrayF64ToWasm0(steps, wasm.__wbindgen_export);
@@ -105,7 +109,7 @@ export function raster_columns(steps, col_inst, col_time, col_count, bins, bid, 
         const len5 = WASM_VECTOR_LEN;
         const ptr6 = passArrayF32ToWasm0(ask, wasm.__wbindgen_export);
         const len6 = WASM_VECTOR_LEN;
-        wasm.raster_columns(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, step_ms, t0, t1, p0, p1, w, h, sigma);
+        wasm.raster_columns(retptr, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, ptr5, len5, ptr6, len6, step_ms, t0, t1, p0, p1, w, h, sigma, spread_far);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         var v8 = getArrayF32FromWasm0(r0, r1).slice();

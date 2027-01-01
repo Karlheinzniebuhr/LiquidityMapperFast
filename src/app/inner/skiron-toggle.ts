@@ -37,8 +37,9 @@ const topic = (): Explanation => ({
   ],
 });
 
-export interface SkironToggle { readonly root: HTMLElement; open(from: HTMLElement): void; sync(): void }
-export function createSkironToggle(o: { on: () => boolean; set: (on: boolean) => void }): SkironToggle {
+export interface SkironToggle { readonly root: HTMLElement; open(from: HTMLElement): void; close(): void; sync(): void }
+/** `open`: whether a pass opens it. Its keys can outlive that, in a folded deck that stays open: they do nothing then. */
+export function createSkironToggle(o: { open: () => boolean; on: () => boolean; set: (on: boolean) => void }): SkironToggle {
   const main = el('button', { type: 'button', class: 'led-btn skiron-btn', textContent: SKIRON });
   const keyLabel = `${t('Settings')}: ${SKIRON}`, key = el('button', { type: 'button', class: 'split-cfg', ariaLabel: keyLabel, tip: keyLabel });
   const root = el('span', { class: 'split skiron-split' }, main, key);
@@ -46,8 +47,8 @@ export function createSkironToggle(o: { on: () => boolean; set: (on: boolean) =>
   const build = (_tools: HTMLElement, body: HTMLElement): void => {
     body.append(switchRow(t('Show the next hour'), t('The block to the right of the newest candle, over any heatmap.'), o.on(), on => { o.set(on); })); explain(body, topic());
   };
-  const open = (from: HTMLElement): void => { panel = togglePanel(from, { title: SKIRON, width: 360, align: 'left', onClose: () => { panel = null; } }, build); };
-  main.onclick = () => { o.set(!o.on()); };
+  const open = (from: HTMLElement): void => { if (o.open()) panel = togglePanel(from, { title: SKIRON, width: 360, align: 'left', onClose: () => { panel = null; } }, build); };
+  main.onclick = () => { if (o.open()) o.set(!o.on()); };
   key.onclick = () => { open(key); };
   const sync = (): void => {
     const lit = o.on(), state = lit ? 'on' : 'off';
@@ -56,5 +57,5 @@ export function createSkironToggle(o: { on: () => boolean; set: (on: boolean) =>
     const box = panel?.body.querySelector<HTMLInputElement>('.field input'); if (box) box.checked = lit;
   };
   sync();
-  return { root, open, sync };
+  return { root, open, close: () => { panel?.close(); }, sync };
 }
